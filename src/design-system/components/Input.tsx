@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.text,
-    backgroundColor: theme.colors.background,
+    backgroundColor: theme.colors.surface,
     minHeight: 44,
   },
   inputError: {

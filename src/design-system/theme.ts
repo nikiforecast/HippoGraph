@@ -4,46 +4,46 @@
  */
 
 export const colors = {
-  // Primary colors
-  primary: '#4ECDC4',
-  primaryDark: '#3BA89F',
-  primaryLight: '#6ED9D1',
+  // Primary colors - Turquoise
+  primary: '#40E0D0', // Turquoise
+  primaryDark: '#2EC4B6', // Darker turquoise
+  primaryLight: '#7FFFD4', // Light turquoise (Aquamarine)
   
-  // Secondary colors
-  secondary: '#FF6B6B',
-  secondaryDark: '#E55555',
-  secondaryLight: '#FF8E8E',
+  // Secondary colors - Purple
+  secondary: '#9D4EDD', // Purple
+  secondaryDark: '#7B2CBF', // Darker purple
+  secondaryLight: '#C77DFF', // Light purple
   
-  // Neutral colors
-  background: '#FFFFFF',
-  surface: '#F8F9FA',
-  surfaceElevated: '#FFFFFF',
+  // Dark theme colors
+  background: '#0A0E27', // Very dark blue-black
+  surface: '#121629', // Dark blue-gray
+  surfaceElevated: '#1A1F3A', // Slightly lighter dark surface
   
-  text: '#333333',
-  textSecondary: '#666666',
-  textTertiary: '#999999',
+  text: '#FFFFFF', // White text
+  textSecondary: '#B4B8C9', // Light gray for secondary text
+  textTertiary: '#6B7280', // Medium gray for tertiary text
   
-  border: '#E0E0E0',
-  divider: '#F0F0F0',
+  border: '#2D3447', // Dark border
+  divider: '#1F2435', // Dark divider
   
-  // Semantic colors
-  success: '#4CAF50',
-  warning: '#FFA726',
-  error: '#EF5350',
-  info: '#42A5F5',
+  // Semantic colors (adjusted for dark theme)
+  success: '#10B981', // Green
+  warning: '#F59E0B', // Amber
+  error: '#EF4444', // Red
+  info: '#3B82F6', // Blue
   
-  // Event type colors (for charts/visualizations)
+  // Event type colors (vibrant colors that work on dark background)
   eventColors: [
-    '#FF6B6B', // Red
+    '#40E0D0', // Turquoise
+    '#9D4EDD', // Purple
+    '#FF6B9D', // Pink
+    '#FFB84D', // Orange
     '#4ECDC4', // Teal
-    '#45B7D1', // Blue
-    '#FFA07A', // Peach
-    '#98D8C8', // Mint
-    '#F7DC6F', // Yellow
-    '#BB8FCE', // Purple
-    '#85C1E2', // Sky Blue
-    '#F8B88B', // Orange
-    '#AED6F1', // Light Blue
+    '#A78BFA', // Light purple
+    '#60A5FA', // Light blue
+    '#34D399', // Green
+    '#F472B6', // Rose
+    '#818CF8', // Indigo
   ],
 };
 
@@ -96,24 +96,24 @@ export const borderRadius = {
 export const shadows = {
   sm: {
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 1},
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 3,
   },
   md: {
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 5,
   },
   lg: {
     shadowColor: '#000',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOffset: {width: 0, height: 8},
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 8,
   },
 };
 

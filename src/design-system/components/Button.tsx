@@ -28,7 +28,7 @@ export const Button: React.FC<ButtonProps> = ({
   title,
   onPress,
   variant = 'primary',
-  size = 'medium',
+  size = 'small',
   disabled = false,
   loading = false,
   fullWidth = false,

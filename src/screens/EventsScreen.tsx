@@ -1,6 +1,5 @@
 import React, {useState, useEffect} from 'react';
 import {View, StyleSheet, FlatList, TouchableOpacity} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
@@ -52,7 +51,7 @@ const EventsScreen = () => {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <View style={styles.container}>
       <View style={styles.header}>
         <Text variant="heading">Events</Text>
         <Text variant="body" color="textSecondary">
@@ -77,7 +76,6 @@ const EventsScreen = () => {
             eventTypes.map(type => (
               <Card
                 key={type.id}
-                elevated
                 padding="sm"
                 style={styles.eventTypeCard}>
                 <View style={styles.eventTypeRow}>
@@ -92,7 +90,7 @@ const EventsScreen = () => {
               </Card>
             ))
           ) : (
-            <Card elevated padding="md" style={styles.emptyTypesCard}>
+            <Card padding="md" style={styles.emptyTypesCard}>
               <Text variant="body" color="textSecondary" style={styles.emptyText}>
                 No event types yet.{'\n'}Create one to start tracking events!
               </Text>
@@ -111,7 +109,7 @@ const EventsScreen = () => {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           renderItem={({item}) => (
-            <Card elevated padding="md" style={styles.eventCard}>
+            <Card padding="md" style={styles.eventCard}>
               <View style={styles.eventRow}>
                 <View
                   style={[
@@ -131,7 +129,7 @@ const EventsScreen = () => {
             </Card>
           )}
           ListEmptyComponent={
-            <Card elevated padding="lg" style={styles.emptyCard}>
+            <Card padding="lg" style={styles.emptyCard}>
               <Text variant="body" color="textSecondary" style={styles.emptyText}>
                 No events recorded yet.{'\n'}Tap the + button to record your first event!
               </Text>
@@ -145,7 +143,7 @@ const EventsScreen = () => {
         onClose={() => setCreateModalVisible(false)}
         onEventTypeCreated={handleEventTypeCreated}
       />
-    </SafeAreaView>
+    </View>
   );
 };
 

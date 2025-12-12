@@ -1,7 +1,10 @@
 import React, {useState} from 'react';
 import {View, TouchableOpacity, StyleSheet} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import {theme} from '../design-system';
 import {Text} from '../design-system';
 import EventsScreen from '../screens/EventsScreen';
@@ -13,17 +16,22 @@ type Screen = 'events' | 'graph';
 const SimpleNavigator = () => {
   const [currentScreen, setCurrentScreen] = useState<Screen>('events');
   const [modalVisible, setModalVisible] = useState(false);
+  const insets = useSafeAreaInsets();
 
   return (
-    <View style={styles.container}>
-      <StatusBar style="auto" />
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <StatusBar style="light" />
+      <View style={styles.content}>
         {currentScreen === 'events' && <EventsScreen />}
         {currentScreen === 'graph' && <GraphScreen />}
-      </SafeAreaView>
+      </View>
 
       {/* Custom Tab Bar */}
-      <SafeAreaView edges={['bottom']} style={styles.tabBarContainer}>
+      <View
+        style={[
+          styles.tabBarContainer,
+          {paddingBottom: Math.max(insets.bottom, theme.spacing.md)},
+        ]}>
         <View style={styles.tabBar}>
           <TouchableOpacity
             style={styles.tab}
@@ -59,13 +67,13 @@ const SimpleNavigator = () => {
             </Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </View>
 
       <RecordEventModal
         visible={modalVisible}
         onClose={() => setModalVisible(false)}
       />
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -74,22 +82,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.surface,
   },
-  safeArea: {
+  content: {
     flex: 1,
   },
   tabBarContainer: {
     backgroundColor: theme.colors.surfaceElevated,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
+    paddingTop: theme.spacing.sm,
+    ...theme.shadows.md,
   },
   tabBar: {
     flexDirection: 'row',
-    height: 60,
+    height: 56,
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingBottom: theme.spacing.sm,
-    paddingTop: theme.spacing.sm,
-    ...theme.shadows.md,
+    position: 'relative',
   },
   tab: {
     flex: 1,
@@ -102,7 +110,7 @@ const styles = StyleSheet.create({
   },
   plusButton: {
     position: 'absolute',
-    bottom: 10,
+    bottom: -8, // Half extends below tab bar
     left: '50%',
     marginLeft: -30,
     width: 60,

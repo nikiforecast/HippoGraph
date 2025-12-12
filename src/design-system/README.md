@@ -62,10 +62,18 @@ const styles = StyleSheet.create({
 ### Card
 
 ```tsx
-<Card elevated padding="md">
+// Non-clickable card (no shadow)
+<Card padding="md">
   <Text>Card content</Text>
 </Card>
+
+// Clickable card (with shadow)
+<Card elevated padding="md" onPress={handlePress}>
+  <Text>Clickable card</Text>
+</Card>
 ```
+
+**Note**: Shadows are only applied when the card is clickable (`onPress` prop provided) AND `elevated` is true.
 
 ### Text
 

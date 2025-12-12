@@ -1,6 +1,5 @@
 import React, {useState, useEffect} from 'react';
 import {View, StyleSheet, Dimensions} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
 import {Card, Text, theme} from '../design-system';
 
 const screenWidth = Dimensions.get('window').width;
@@ -31,7 +30,7 @@ const GraphScreen = () => {
   const maxCount = Math.max(...data.map(d => d.count), 1);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <View style={styles.container}>
       <View style={styles.header}>
         <Text variant="heading">Graph</Text>
         <Text variant="body" color="textSecondary">
@@ -39,7 +38,7 @@ const GraphScreen = () => {
         </Text>
       </View>
 
-      <Card elevated padding="lg" style={styles.chartCard}>
+      <Card padding="lg" style={styles.chartCard}>
         {data.length > 0 ? (
           <View style={styles.chartContainer}>
             <View style={styles.chart}>
@@ -75,7 +74,7 @@ const GraphScreen = () => {
           </View>
         )}
       </Card>
-    </SafeAreaView>
+    </View>
   );
 };
 
