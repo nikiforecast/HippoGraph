@@ -89,7 +89,7 @@ const ConfigScreen = () => {
 
   const handleDelete = async (id: string) => {
     Alert.alert(
-      'Delete Event Type',
+      'Delete event type',
       'Are you sure you want to delete this event type? All associated events will be kept but may not display correctly.',
       [
         {text: 'Cancel', style: 'cancel'},
@@ -114,7 +114,7 @@ const ConfigScreen = () => {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Configure Events</Text>
+        <Text style={styles.title}>Configure events</Text>
         <Text style={styles.subtitle}>
           Add, edit, or remove event types
         </Text>
@@ -122,7 +122,7 @@ const ConfigScreen = () => {
         <TouchableOpacity
           style={styles.addButton}
           onPress={handleAddPress}>
-          <Text style={styles.addButtonText}>+ Add Event Type</Text>
+          <Text style={styles.addButtonText}>+ Add event type</Text>
         </TouchableOpacity>
 
         {eventTypes.length === 0 ? (
@@ -170,7 +170,7 @@ const ConfigScreen = () => {
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>
-                {editingEventType ? 'Edit Event Type' : 'New Event Type'}
+                {editingEventType ? 'Edit event type' : 'New event type'}
               </Text>
 
               <Text style={styles.inputLabel}>Name</Text>
