@@ -16,13 +16,16 @@ type Screen = 'events' | 'graph';
 const SimpleNavigator = () => {
   const [currentScreen, setCurrentScreen] = useState<Screen>('events');
   const [modalVisible, setModalVisible] = useState(false);
+  const [eventsRefreshKey, setEventsRefreshKey] = useState(0);
   const insets = useSafeAreaInsets();
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <StatusBar style="light" />
       <View style={styles.content}>
-        {currentScreen === 'events' && <EventsScreen />}
+        {currentScreen === 'events' && (
+          <EventsScreen key={`events-${eventsRefreshKey}`} />
+        )}
         {currentScreen === 'graph' && <GraphScreen />}
       </View>
 
@@ -72,6 +75,10 @@ const SimpleNavigator = () => {
       <RecordEventModal
         visible={modalVisible}
         onClose={() => setModalVisible(false)}
+        onEventRecorded={() => {
+          // Refresh events screen
+          setEventsRefreshKey(prev => prev + 1);
+        }}
       />
     </SafeAreaView>
   );

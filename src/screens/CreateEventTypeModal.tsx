@@ -145,7 +145,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   title="Cancel"
                   onPress={onClose}
                   variant="ghost"
-                  size="large"
+                  size="medium"
                   style={styles.cancelButton}
                 />
                 <Button

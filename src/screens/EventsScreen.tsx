@@ -4,11 +4,14 @@ import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
 import CreateEventTypeModal from './CreateEventTypeModal';
+import EditEventNoteModal from './EditEventNoteModal';
 
 const EventsScreen = () => {
   const [events, setEvents] = useState<Event[]>([]);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [editNoteModalVisible, setEditNoteModalVisible] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
 
   useEffect(() => {
     loadData();
@@ -27,17 +30,46 @@ const EventsScreen = () => {
     loadData();
   };
 
-  const formatTime = (timestamp: number) => {
+  const formatDateTime = (timestamp: number) => {
     const date = new Date(timestamp);
     const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const eventDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    
+    const timeStr = date.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
 
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `${diffHours}h ago`;
-    return date.toLocaleDateString();
+    if (eventDate.getTime() === today.getTime()) {
+      return `Today at ${timeStr}`;
+    }
+    
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (eventDate.getTime() === yesterday.getTime()) {
+      return `Yesterday at ${timeStr}`;
+    }
+
+    const dateStr = date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+    });
+    
+    return `${dateStr} at ${timeStr}`;
+  };
+
+  const handleEditNote = (event: Event) => {
+    setSelectedEvent(event);
+    setEditNoteModalVisible(true);
+  };
+
+  const handleNoteUpdated = () => {
+    loadData();
+    setEditNoteModalVisible(false);
+    setSelectedEvent(null);
   };
 
   const getEventTypeName = (typeId: string) => {
@@ -109,7 +141,11 @@ const EventsScreen = () => {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           renderItem={({item}) => (
-            <Card padding="md" style={styles.eventCard}>
+            <Card
+              padding="md"
+              style={styles.eventCard}
+              elevated
+              onPress={() => handleEditNote(item)}>
               <View style={styles.eventRow}>
                 <View
                   style={[
@@ -118,12 +154,24 @@ const EventsScreen = () => {
                   ]}
                 />
                 <View style={styles.eventContent}>
-                  <Text variant="body" bold>
-                    {getEventTypeName(item.typeId)}
+                  <View style={styles.eventHeader}>
+                    <Text variant="body" bold>
+                      {getEventTypeName(item.typeId)}
+                    </Text>
+                  </View>
+                  <Text variant="caption" color="textSecondary" style={styles.dateTime}>
+                    {formatDateTime(item.timestamp)}
                   </Text>
-                  <Text variant="caption" color="textSecondary">
-                    {formatTime(item.timestamp)}
-                  </Text>
+                  {item.note && (
+                    <Text variant="body" color="textSecondary" style={styles.note}>
+                      {item.note}
+                    </Text>
+                  )}
+                  {!item.note && (
+                    <Text variant="caption" color="textTertiary" style={styles.addNoteHint}>
+                      Tap to add a note
+                    </Text>
+                  )}
                 </View>
               </View>
             </Card>
@@ -143,6 +191,18 @@ const EventsScreen = () => {
         onClose={() => setCreateModalVisible(false)}
         onEventTypeCreated={handleEventTypeCreated}
       />
+
+      {selectedEvent && (
+        <EditEventNoteModal
+          visible={editNoteModalVisible}
+          event={selectedEvent}
+          onClose={() => {
+            setEditNoteModalVisible(false);
+            setSelectedEvent(null);
+          }}
+          onNoteUpdated={handleNoteUpdated}
+        />
+      )}
     </View>
   );
 };
@@ -211,6 +271,20 @@ const styles = StyleSheet.create({
   },
   eventContent: {
     flex: 1,
+  },
+  eventHeader: {
+    marginBottom: theme.spacing.xs,
+  },
+  dateTime: {
+    marginBottom: theme.spacing.xs,
+  },
+  note: {
+    marginTop: theme.spacing.xs,
+    fontStyle: 'italic',
+  },
+  addNoteHint: {
+    marginTop: theme.spacing.xs,
+    fontStyle: 'italic',
   },
   emptyCard: {
     marginTop: theme.spacing.md,

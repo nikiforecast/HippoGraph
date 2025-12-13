@@ -2,6 +2,7 @@ export interface Event {
   id: string;
   typeId: string;
   timestamp: number;
+  note?: string;
 }
 
 export interface EventType {
