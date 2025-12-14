@@ -1,0 +1,166 @@
+import React, {useEffect, useState, ReactNode} from 'react';
+import {
+  Modal,
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Keyboard,
+  Platform,
+  ViewStyle,
+} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {theme} from '../theme';
+import {Text} from './Text';
+
+interface BottomModalProps {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  maxHeight?: string;
+}
+
+/**
+ * BottomModal - A standardized bottom sheet modal component
+ * 
+ * Features:
+ * - Keyboard avoidance
+ * - Safe area handling
+ * - Sticky footer
+ * - Scrollable content
+ * - Backdrop dismiss
+ */
+export const BottomModal: React.FC<BottomModalProps> = ({
+  visible,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+  maxHeight = '85%',
+}) => {
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const insets = useSafeAreaInsets();
+
+  // Keyboard listeners
+  useEffect(() => {
+    const showListener = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => {
+        setKeyboardHeight(e.endCoordinates.height);
+      }
+    );
+    const hideListener = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => {
+        setKeyboardHeight(0);
+      }
+    );
+
+    return () => {
+      showListener.remove();
+      hideListener.remove();
+    };
+  }, []);
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent>
+      <View style={styles.overlay}>
+        <TouchableOpacity
+          style={styles.backdrop}
+          activeOpacity={1}
+          onPress={onClose}
+        />
+        <View
+          style={[
+            styles.modalContainer,
+            {maxHeight},
+            keyboardHeight > 0 && {
+              bottom: keyboardHeight - (Platform.OS === 'ios' ? insets.bottom : 0),
+            },
+          ]}>
+          <View style={styles.handle} />
+          
+          <View style={styles.header}>
+            <Text variant="heading">{title}</Text>
+            {subtitle && (
+              <Text variant="body" color="textSecondary">
+                {subtitle}
+              </Text>
+            )}
+          </View>
+
+          <ScrollView
+            style={styles.scrollView}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
+
+          {footer && (
+            <View style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
+              {footer}
+            </View>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
+  backdrop: {
+    flex: 1,
+  },
+  modalContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderTopLeftRadius: theme.borderRadius.xl,
+    borderTopRightRadius: theme.borderRadius.xl,
+    display: 'flex',
+    flexDirection: 'column',
+    ...theme.shadows.lg,
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    backgroundColor: theme.colors.border,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginTop: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+  },
+  header: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
+  },
+  scrollView: {
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollContent: {
+    padding: theme.spacing.lg,
+    paddingBottom: theme.spacing.xxl,
+  },
+  footerContainer: {
+    flexShrink: 0,
+    backgroundColor: theme.colors.surfaceElevated,
+  },
+});
+

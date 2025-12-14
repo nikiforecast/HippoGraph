@@ -1,0 +1,278 @@
+import React, {useState, useEffect} from 'react';
+import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated} from 'react-native';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import Swipeable from 'react-native-gesture-handler/Swipeable';
+import {Card, Text, theme} from '../design-system';
+import StorageService from '../services/StorageService';
+import {EventType} from '../types';
+import CreateEventTypeModal from './CreateEventTypeModal';
+
+interface SettingsScreenProps {
+  onBack?: () => void;
+}
+
+const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
+  const [eventTypes, setEventTypes] = useState<EventType[]>([]);
+  const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [editingEventType, setEditingEventType] = useState<EventType | undefined>(undefined);
+
+  useEffect(() => {
+    loadEventTypes();
+  }, []);
+
+  const loadEventTypes = async () => {
+    const types = await StorageService.getEventTypes();
+    setEventTypes(types);
+  };
+
+  const handleEventTypeCreated = () => {
+    loadEventTypes();
+  };
+
+  const handleDeleteEventType = async (typeId: string) => {
+    Alert.alert(
+      'Delete Event Type',
+      'Are you sure? This will not delete recorded events, but they will show as "Unknown".',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const types = await StorageService.getEventTypes();
+              const updatedTypes = types.filter(t => t.id !== typeId);
+              await StorageService.saveEventTypes(updatedTypes);
+              loadEventTypes();
+            } catch (error) {
+              console.error('Error deleting event type:', error);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleEditEventType = (type: EventType) => {
+    setEditingEventType(type);
+    setCreateModalVisible(true);
+  };
+
+  const handleModalClose = () => {
+    setCreateModalVisible(false);
+    setEditingEventType(undefined);
+  };
+
+  const renderRightActions = (
+    progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>,
+    type: EventType,
+  ) => {
+    const trans = dragX.interpolate({
+      inputRange: [-100, 0],
+      outputRange: [0, 100],
+      extrapolate: 'clamp',
+    });
+
+    return (
+      <Animated.View
+        style={[
+          styles.deleteButtonContainer,
+          {
+            transform: [{translateX: trans}],
+          },
+        ]}>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={() => handleDeleteEventType(type.id)}>
+          <Text style={styles.deleteButtonText}>Delete</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
+
+  return (
+    <GestureHandlerRootView style={styles.container}>
+      <View style={styles.header}>
+        <View>
+          <Text variant="heading">Settings</Text>
+          <Text variant="body" color="textSecondary">
+            Manage your event types
+          </Text>
+        </View>
+        {onBack && (
+          <TouchableOpacity onPress={onBack} style={styles.backButton}>
+            <Text style={styles.backButtonText}>✕</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+        {/* Event Types Section */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text variant="subheading">Event types</Text>
+            <TouchableOpacity
+              onPress={() => setCreateModalVisible(true)}
+              style={styles.addButton}>
+              <Text variant="label" color="primary">
+                + Add
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {eventTypes.length > 0 ? (
+            <View style={styles.eventTypesList}>
+              {eventTypes.map(type => (
+                <Swipeable
+                  key={type.id}
+                  renderRightActions={(progress, dragX) =>
+                    renderRightActions(progress, dragX, type)
+                  }
+                  overshootRight={false}
+                  friction={2}>
+                  <Card 
+                    padding="md" 
+                    style={styles.eventTypeCard}
+                    onPress={() => handleEditEventType(type)}>
+                    <View style={styles.eventTypeRow}>
+                      <View
+                        style={[
+                          styles.colorDot,
+                          {backgroundColor: type.color},
+                        ]}
+                      />
+                      <Text variant="body" style={styles.eventTypeName}>
+                        {type.name}
+                      </Text>
+                      <Text style={styles.chevron}>›</Text>
+                    </View>
+                  </Card>
+                </Swipeable>
+              ))}
+            </View>
+          ) : (
+            <Card padding="lg" style={styles.emptyCard}>
+              <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                No event types yet.{'\n'}Create one to start tracking events!
+              </Text>
+            </Card>
+          )}
+        </View>
+
+        {/* Future settings sections can go here */}
+      </ScrollView>
+
+      <CreateEventTypeModal
+        visible={createModalVisible}
+        onClose={handleModalClose}
+        onEventTypeCreated={handleEventTypeCreated}
+        eventType={editingEventType}
+      />
+    </GestureHandlerRootView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.colors.surface,
+  },
+  header: {
+    padding: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  backButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: theme.colors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  backButtonText: {
+    fontSize: 20,
+    color: theme.colors.text,
+    lineHeight: 20,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  content: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.xl,
+  },
+  section: {
+    marginBottom: theme.spacing.xl,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.md,
+  },
+  addButton: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+  },
+  eventTypesList: {
+    gap: theme.spacing.sm,
+  },
+  eventTypeCard: {
+    marginBottom: theme.spacing.sm,
+  },
+  eventTypeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  colorDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    marginRight: theme.spacing.md,
+  },
+  eventTypeName: {
+    flex: 1,
+  },
+  chevron: {
+    fontSize: 24,
+    color: theme.colors.textTertiary,
+    fontWeight: '300',
+  },
+  deleteButtonContainer: {
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    marginBottom: theme.spacing.sm,
+  },
+  deleteButton: {
+    backgroundColor: theme.colors.error,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: 80,
+    height: '100%',
+    borderTopRightRadius: theme.borderRadius.md,
+    borderBottomRightRadius: theme.borderRadius.md,
+  },
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: theme.typography.fontSize.md,
+  },
+  emptyCard: {
+    marginTop: theme.spacing.sm,
+  },
+  emptyText: {
+    textAlign: 'center',
+  },
+});
+
+export default SettingsScreen;
+

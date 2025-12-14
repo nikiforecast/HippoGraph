@@ -20,3 +20,5 @@ export type {TextProps, TextVariant} from './components/Text';
 export {Input} from './components/Input';
 export type {InputProps} from './components/Input';
 
+export {BottomModal} from './components/BottomModal';
+

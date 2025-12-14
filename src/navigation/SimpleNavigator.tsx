@@ -9,9 +9,10 @@ import {theme} from '../design-system';
 import {Text} from '../design-system';
 import EventsScreen from '../screens/EventsScreen';
 import GraphScreen from '../screens/GraphScreen';
+import SettingsScreen from '../screens/SettingsScreen';
 import RecordEventModal from '../screens/RecordEventModal';
 
-type Screen = 'events' | 'graph';
+type Screen = 'events' | 'graph' | 'settings';
 
 const SimpleNavigator = () => {
   const [currentScreen, setCurrentScreen] = useState<Screen>('events');
@@ -24,53 +25,66 @@ const SimpleNavigator = () => {
       <StatusBar style="light" />
       <View style={styles.content}>
         {currentScreen === 'events' && (
-          <EventsScreen key={`events-${eventsRefreshKey}`} />
+          <EventsScreen 
+            key={`events-${eventsRefreshKey}`} 
+            onOpenSettings={() => setCurrentScreen('settings')}
+          />
         )}
         {currentScreen === 'graph' && <GraphScreen />}
+        {currentScreen === 'settings' && (
+          <SettingsScreen 
+            onBack={() => {
+              setCurrentScreen('events');
+              setEventsRefreshKey(prev => prev + 1);
+            }} 
+          />
+        )}
       </View>
 
-      {/* Custom Tab Bar */}
-      <View
-        style={[
-          styles.tabBarContainer,
-          {paddingBottom: Math.max(insets.bottom, theme.spacing.md)},
-        ]}>
-        <View style={styles.tabBar}>
-          <TouchableOpacity
-            style={styles.tab}
-            onPress={() => setCurrentScreen('events')}
-            activeOpacity={0.7}>
-            <Text
-              variant="label"
-              color={currentScreen === 'events' ? 'primary' : 'textSecondary'}
-              style={styles.tabLabel}>
-              Events
-            </Text>
-          </TouchableOpacity>
+      {/* Custom Tab Bar - Hidden when in settings */}
+      {currentScreen !== 'settings' && (
+        <View
+          style={[
+            styles.tabBarContainer,
+            {paddingBottom: Math.max(insets.bottom, theme.spacing.md)},
+          ]}>
+          <View style={styles.tabBar}>
+            <TouchableOpacity
+              style={styles.tab}
+              onPress={() => setCurrentScreen('events')}
+              activeOpacity={0.7}>
+              <Text
+                variant="label"
+                color={currentScreen === 'events' ? 'primary' : 'textSecondary'}
+                style={styles.tabLabel}>
+                Events
+              </Text>
+            </TouchableOpacity>
 
-          {/* Center Plus Button */}
-          <TouchableOpacity
-            style={styles.plusButton}
-            onPress={() => setModalVisible(true)}
-            activeOpacity={0.8}>
-            <View style={styles.plusIcon}>
-              <Text variant="heading" style={styles.plusText}>+</Text>
-            </View>
-          </TouchableOpacity>
+            {/* Center Plus Button */}
+            <TouchableOpacity
+              style={styles.plusButton}
+              onPress={() => setModalVisible(true)}
+              activeOpacity={0.8}>
+              <View style={styles.plusIcon}>
+                <Text variant="heading" style={styles.plusText}>+</Text>
+              </View>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.tab}
-            onPress={() => setCurrentScreen('graph')}
-            activeOpacity={0.7}>
-            <Text
-              variant="label"
-              color={currentScreen === 'graph' ? 'primary' : 'textSecondary'}
-              style={styles.tabLabel}>
-              Graph
-            </Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.tab}
+              onPress={() => setCurrentScreen('graph')}
+              activeOpacity={0.7}>
+              <Text
+                variant="label"
+                color={currentScreen === 'graph' ? 'primary' : 'textSecondary'}
+                style={styles.tabLabel}>
+                Graph
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
 
       <RecordEventModal
         visible={modalVisible}

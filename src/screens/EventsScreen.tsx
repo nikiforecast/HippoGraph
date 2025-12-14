@@ -5,13 +5,15 @@ import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
-import CreateEventTypeModal from './CreateEventTypeModal';
 import EditEventNoteModal from './EditEventNoteModal';
 
-const EventsScreen = () => {
+interface EventsScreenProps {
+  onOpenSettings?: () => void;
+}
+
+const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
   const [events, setEvents] = useState<Event[]>([]);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
-  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [editNoteModalVisible, setEditNoteModalVisible] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
 
@@ -28,9 +30,6 @@ const EventsScreen = () => {
     setEvents(sorted);
   };
 
-  const handleEventTypeCreated = () => {
-    loadData();
-  };
 
   const formatDateTime = (timestamp: number) => {
     const date = new Date(timestamp);
@@ -142,50 +141,21 @@ const EventsScreen = () => {
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
-        <Text variant="heading">Events</Text>
-        <Text variant="body" color="textSecondary">
-          Your recorded events
-        </Text>
-      </View>
-
-      {/* Event Types Section */}
-      <View style={styles.eventTypesSection}>
-        <View style={styles.sectionHeader}>
-          <Text variant="subheading">Event types</Text>
-          <TouchableOpacity
-            onPress={() => setCreateModalVisible(true)}
-            style={styles.addButton}>
-            <Text variant="label" color="primary">
-              + Add
-            </Text>
-          </TouchableOpacity>
+        <View>
+          <Text variant="heading">Events</Text>
+          <Text variant="body" color="textSecondary">
+            Your recorded events
+          </Text>
         </View>
-        <View style={styles.eventTypesContainer}>
-          {eventTypes.length > 0 ? (
-            eventTypes.map(type => (
-              <Card
-                key={type.id}
-                padding="sm"
-                style={styles.eventTypeCard}>
-                <View style={styles.eventTypeRow}>
-                  <View
-                    style={[
-                      styles.colorDot,
-                      {backgroundColor: type.color},
-                    ]}
-                  />
-                  <Text variant="body">{type.name}</Text>
-                </View>
-              </Card>
-            ))
-          ) : (
-            <Card padding="md" style={styles.emptyTypesCard}>
-              <Text variant="body" color="textSecondary" style={styles.emptyText}>
-                No event types yet.{'\n'}Create one to start tracking events!
-              </Text>
-            </Card>
-          )}
-        </View>
+        <TouchableOpacity
+          onPress={onOpenSettings}
+          style={styles.settingsButton}>
+          <View style={styles.burgerMenu}>
+            <View style={styles.burgerLine} />
+            <View style={styles.burgerLine} />
+            <View style={styles.burgerLine} />
+          </View>
+        </TouchableOpacity>
       </View>
 
       {/* Recorded Events Section */}
@@ -207,7 +177,6 @@ const EventsScreen = () => {
               <Card
                 padding="md"
                 style={styles.eventCard}
-                elevated
                 onPress={() => handleEditNote(item)}>
                 <View style={styles.eventRow}>
                   <View
@@ -236,6 +205,7 @@ const EventsScreen = () => {
                       </Text>
                     )}
                   </View>
+                  <Text style={styles.chevron}>›</Text>
                 </View>
               </Card>
             </Swipeable>
@@ -249,12 +219,6 @@ const EventsScreen = () => {
           }
         />
       </View>
-
-      <CreateEventTypeModal
-        visible={createModalVisible}
-        onClose={() => setCreateModalVisible(false)}
-        onEventTypeCreated={handleEventTypeCreated}
-      />
 
       {selectedEvent && (
         <EditEventNoteModal
@@ -279,35 +243,24 @@ const styles = StyleSheet.create({
   header: {
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
-  },
-  eventTypesSection: {
-    paddingHorizontal: theme.spacing.lg,
-    paddingBottom: theme.spacing.md,
-  },
-  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: theme.spacing.sm,
+    alignItems: 'flex-start',
   },
-  addButton: {
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
+  settingsButton: {
+    padding: theme.spacing.sm,
   },
-  eventTypesContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
+  burgerMenu: {
+    width: 24,
+    height: 24,
+    justifyContent: 'space-between',
+    paddingVertical: 4,
   },
-  eventTypeCard: {
-    marginBottom: theme.spacing.sm,
-  },
-  eventTypeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  emptyTypesCard: {
-    width: '100%',
+  burgerLine: {
+    width: 24,
+    height: 2,
+    backgroundColor: theme.colors.text,
+    borderRadius: 1,
   },
   eventsSection: {
     flex: 1,
@@ -335,9 +288,16 @@ const styles = StyleSheet.create({
   },
   eventContent: {
     flex: 1,
+    marginRight: theme.spacing.sm,
   },
   eventHeader: {
     marginBottom: theme.spacing.xs,
+  },
+  chevron: {
+    fontSize: 24,
+    color: theme.colors.textTertiary,
+    fontWeight: '300',
+    alignSelf: 'center',
   },
   dateTime: {
     marginBottom: theme.spacing.xs,
