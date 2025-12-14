@@ -84,7 +84,9 @@ const GraphScreen = () => {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView 
+      style={styles.container}
+      contentContainerStyle={styles.scrollContent}>
       <View style={styles.header}>
         <Text variant="heading">Graph</Text>
         <Text variant="body" color="textSecondary">
@@ -115,18 +117,6 @@ const GraphScreen = () => {
                                 {
                                   height: Math.max(typeHeight, 4),
                                   backgroundColor: getEventTypeColor(typeId),
-                                  borderTopLeftRadius:
-                                    typeIndex === eventTypeIds.length - 1
-                                      ? theme.borderRadius.sm
-                                      : 0,
-                                  borderTopRightRadius:
-                                    typeIndex === eventTypeIds.length - 1
-                                      ? theme.borderRadius.sm
-                                      : 0,
-                                  borderBottomLeftRadius:
-                                    typeIndex === 0 ? theme.borderRadius.sm : 0,
-                                  borderBottomRightRadius:
-                                    typeIndex === 0 ? theme.borderRadius.sm : 0,
                                 },
                               ]}
                             />
@@ -134,7 +124,7 @@ const GraphScreen = () => {
                         })}
                       </View>
                     ) : (
-                      <View style={[styles.emptyBar]} />
+                      <View style={styles.emptyBar} />
                     )}
                     <Text variant="caption" style={styles.barLabel}>
                       {point.dayLabel}
@@ -183,6 +173,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.surface,
   },
+  scrollContent: {
+    paddingBottom: 120, // Extra padding for tab bar
+  },
   header: {
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
@@ -211,6 +204,8 @@ const styles = StyleSheet.create({
     width: '80%',
     flexDirection: 'column',
     justifyContent: 'flex-end',
+    borderRadius: theme.borderRadius.sm,
+    overflow: 'hidden',
   },
   barSegment: {
     width: '100%',

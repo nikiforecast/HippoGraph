@@ -11,6 +11,7 @@ import {
   Dimensions,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Animated,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -25,9 +26,11 @@ const ITEM_SPACING = 12;
 
 interface EditEventNoteModalProps {
   visible: boolean;
-  event: Event;
+  event?: Event; // Optional for record mode
   onClose: () => void;
   onNoteUpdated: () => void;
+  onRequestCreateType?: () => void;
+  mode?: 'edit' | 'record'; // Mode: edit existing or record new
 }
 
 const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
@@ -35,53 +38,116 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   event,
   onClose,
   onNoteUpdated,
+  onRequestCreateType,
+  mode = 'edit',
 }) => {
-  const [note, setNote] = useState(event.note || '');
+  const isRecordMode = mode === 'record';
+  const [note, setNote] = useState(event?.note || '');
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
-  const [selectedTypeId, setSelectedTypeId] = useState(event.typeId);
-  const [selectedDate, setSelectedDate] = useState(new Date(event.timestamp));
+  const [selectedTypeId, setSelectedTypeId] = useState(event?.typeId || '');
+  const [selectedDate, setSelectedDate] = useState(
+    event ? new Date(event.timestamp) : new Date()
+  );
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
-  const [showCreateForm, setShowCreateForm] = useState(false);
-  const [newTypeName, setNewTypeName] = useState('');
-  const [newTypeColor, setNewTypeColor] = useState(theme.colors.eventColors[0]);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
   const hasInitialized = useRef(false);
   const previousVisible = useRef(visible);
-  const nameInputRef = useRef<TextInput>(null);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(300)).current;
+  const [isClosing, setIsClosing] = useState(false);
 
   useEffect(() => {
     loadEventTypes();
   }, []);
 
+  // Animation for modal opening
+  useEffect(() => {
+    if (visible && !isClosing) {
+      setIsClosing(false);
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 14,
+          bounciness: 4,
+        }),
+      ]).start();
+    }
+  }, [visible, fadeAnim, slideAnim, isClosing]);
+
+  const handleClose = () => {
+    setIsClosing(true);
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 300,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setIsClosing(false);
+      onClose();
+    });
+  };
+
   // Only reset when modal transitions from closed to open
   useEffect(() => {
     if (visible && !previousVisible.current) {
-      // Modal just opened - reset everything
-      setNote(event.note || '');
-      setSelectedDate(new Date(event.timestamp));
-      hasInitialized.current = false;
+      // Modal just opened - reload event types and reset everything
+      loadEventTypes();
       
-      // Set selected type to the event's type, or first type if not found
-      if (eventTypes.length > 0) {
-        const typeExists = eventTypes.some(t => t.id === event.typeId);
-        if (typeExists) {
-          setSelectedTypeId(event.typeId);
-        } else {
+      if (isRecordMode) {
+        // Record mode: defaults
+        setNote('');
+        setSelectedDate(new Date());
+        hasInitialized.current = false;
+        
+        // Select first event type
+        if (eventTypes.length > 0) {
           setSelectedTypeId(eventTypes[0].id);
+        }
+      } else if (event) {
+        // Edit mode: load from event
+        setNote(event.note || '');
+        setSelectedDate(new Date(event.timestamp));
+        hasInitialized.current = false;
+        
+        // Set selected type to the event's type, or first type if not found
+        if (eventTypes.length > 0) {
+          const typeExists = eventTypes.some(t => t.id === event.typeId);
+          if (typeExists) {
+            setSelectedTypeId(event.typeId);
+          } else {
+            setSelectedTypeId(eventTypes[0].id);
+          }
         }
       }
     }
     
     // Track visible state for next time
     previousVisible.current = visible;
-  }, [visible, eventTypes, event.typeId, event.note, event.timestamp]);
+  }, [visible, eventTypes, event?.typeId, event?.note, event?.timestamp, isRecordMode]);
 
   const loadEventTypes = async () => {
     const types = await StorageService.getEventTypes();
     setEventTypes(types);
+    
+    // In record mode, auto-select first type if none selected
+    if (isRecordMode && !selectedTypeId && types.length > 0) {
+      setSelectedTypeId(types[0].id);
+    }
   };
 
   // Scroll to selected item when modal opens and event types are loaded
@@ -145,41 +211,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     }
   };
 
-  // Show keyboard with delay after sliding in
-  useEffect(() => {
-    if (showCreateForm) {
-      // Wait for slide animation, then show keyboard
-      setTimeout(() => {
-        nameInputRef.current?.focus();
-      }, 400);
-    }
-  }, [showCreateForm]);
-
-  const handleCreateEventType = async () => {
-    if (!newTypeName.trim()) return;
-
-    try {
-      const newType: EventType = {
-        id: Date.now().toString(),
-        name: newTypeName.trim(),
-        color: newTypeColor,
-      };
-      
-      const types = await StorageService.getEventTypes();
-      await StorageService.saveEventTypes([...types, newType]);
-      
-      // Reload types and select the new one
-      await loadEventTypes();
-      setSelectedTypeId(newType.id);
-      
-      // Reset form and go back
-      setNewTypeName('');
-      setNewTypeColor(theme.colors.eventColors[0]);
-      setShowCreateForm(false);
-    } catch (error) {
-      console.error('Error creating event type:', error);
-    }
-  };
 
   useEffect(() => {
     if (Platform.OS === 'ios') {
@@ -211,22 +242,37 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
 
   const handleSave = async () => {
     try {
-      const events = await StorageService.getEvents();
-      const updatedEvents = events.map(e =>
-        e.id === event.id
-          ? {
-              ...e,
-              typeId: selectedTypeId,
-              timestamp: selectedDate.getTime(),
-              note: note.trim() || undefined,
-            }
-          : e,
-      );
-      await StorageService.saveEvents(updatedEvents);
+      const timestamp = selectedDate.getTime();
+      
+      if (isRecordMode) {
+        // Record mode: create new event
+        const newEvent: Event = {
+          id: Date.now().toString(),
+          typeId: selectedTypeId,
+          timestamp,
+          note: note.trim() || undefined,
+        };
+        await StorageService.addEvent(newEvent);
+      } else if (event) {
+        // Edit mode: update existing event
+        const events = await StorageService.getEvents();
+        const updatedEvents = events.map(e =>
+          e.id === event.id
+            ? {
+                ...e,
+                typeId: selectedTypeId,
+                timestamp,
+                note: note.trim() || undefined,
+              }
+            : e,
+        );
+        await StorageService.saveEvents(updatedEvents);
+      }
+      
       onNoteUpdated();
-      onClose();
+      handleClose();
     } catch (error) {
-      console.error('Error updating event:', error);
+      console.error('Error saving event:', error);
     }
   };
 
@@ -283,49 +329,48 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   return (
     <>
     <Modal
-      visible={visible}
+      visible={visible || isClosing}
       transparent
-      animationType="slide"
-      onRequestClose={onClose}
+      animationType="none"
+      onRequestClose={handleClose}
       statusBarTranslucent>
-      <View style={styles.overlay}>
+      <Animated.View style={[styles.overlay, {opacity: fadeAnim}]}>
         <TouchableOpacity
           style={styles.backdrop}
           activeOpacity={1}
-          onPress={onClose}
+          onPress={handleClose}
         />
-        <View
+        <Animated.View
           style={[
             styles.modalContainer,
+            {transform: [{translateY: slideAnim}]},
             keyboardHeight > 0 && {
               bottom: keyboardHeight - (Platform.OS === 'ios' ? insets.bottom : 0),
             },
           ]}>
             <View style={styles.handle} />
             <View style={styles.header}>
-              {showCreateForm && (
-                <TouchableOpacity
-                  onPress={() => setShowCreateForm(false)}
-                  style={styles.backButton}>
-                  <Text style={styles.backButtonText}>← Back</Text>
-                </TouchableOpacity>
-              )}
-              <Text variant="heading" style={showCreateForm && styles.headingWithBack}>
-                {showCreateForm ? 'Create event type' : 'Edit event'}
-              </Text>
+              <Text variant="heading">{isRecordMode ? 'Record event' : 'Edit event'}</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  console.log('+ Add button pressed, onRequestCreateType:', onRequestCreateType);
+                  if (onRequestCreateType) {
+                    onRequestCreateType();
+                  } else {
+                    console.log('onRequestCreateType is undefined!');
+                  }
+                }}
+                style={styles.addButton}>
+                <Text style={styles.addButtonText}>+ Add</Text>
+              </TouchableOpacity>
             </View>
-
-            {!showCreateForm ? (
-            <>
             <ScrollView
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
               keyboardShouldPersistTaps="handled">
               {/* Event Type Selector */}
               <View style={styles.section}>
-                <Text variant="body" style={styles.label}>
-                  Event Type
-                </Text>
+               
                 <View style={styles.carouselContainer}>
                   <ScrollView
                     ref={typeScrollViewRef}
@@ -367,21 +412,11 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   {/* Center indicator */}
                   <View style={styles.centerIndicator} pointerEvents="none" />
                 </View>
-                
-                {/* Add Event Type Button */}
-                <TouchableOpacity
-                  style={styles.addTypeButton}
-                  onPress={() => setShowCreateForm(true)}
-                  activeOpacity={0.7}>
-                  <Text style={styles.addTypeButtonText}>+ Add event type</Text>
-                </TouchableOpacity>
               </View>
 
               {/* Date and Time Pickers */}
               <View style={styles.section}>
-                <Text variant="body" style={styles.label}>
-                  Date & Time
-                </Text>
+                
                 <TouchableOpacity
                   style={styles.dateTimeButtonFull}
                   onPress={() => setShowDatePicker(true)}>
@@ -398,14 +433,12 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
 
               {/* Note Input */}
               <View style={styles.section}>
-                <Text variant="body" style={styles.label}>
-                  Note (Optional)
-                </Text>
+                
                 <TextInput
                   style={styles.noteInput}
                   value={note}
                   onChangeText={setNote}
-                  placeholder="Add a note..."
+                  placeholder="Optional note..."
                   placeholderTextColor={theme.colors.textTertiary}
                   multiline
                   numberOfLines={4}
@@ -483,80 +516,29 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               />
             )}
             </ScrollView>
-            </>
-            ) : (
-              /* Create Event Type Form */
-              <>
-                <ScrollView
-                  style={styles.scrollView}
-                  contentContainerStyle={styles.scrollContent}
-                  keyboardShouldPersistTaps="handled">
-                  <View style={styles.section}>
-                    <Text variant="body" style={styles.label}>
-                      Event type name
-                    </Text>
-                    <TextInput
-                      ref={nameInputRef}
-                      style={styles.input}
-                      value={newTypeName}
-                      onChangeText={setNewTypeName}
-                      placeholder="e.g., Headache, Exercise..."
-                      placeholderTextColor={theme.colors.textTertiary}
-                    />
-                  </View>
-
-                  <View style={styles.section}>
-                    <Text variant="body" style={styles.label}>
-                      Color
-                    </Text>
-                    <View style={styles.colorGrid}>
-                      {theme.colors.eventColors.map(color => (
-                        <TouchableOpacity
-                          key={color}
-                          style={[
-                            styles.colorOption,
-                            {backgroundColor: color},
-                            newTypeColor === color && styles.colorOptionSelected,
-                          ]}
-                          onPress={() => setNewTypeColor(color)}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                </ScrollView>
-              </>
-            )}
             
             {/* Footer - Always visible at bottom */}
             <View style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
               <View style={styles.footer}>
                 <Button
                   title="Cancel"
-                  onPress={() => {
-                    if (showCreateForm) {
-                      setShowCreateForm(false);
-                      setNewTypeName('');
-                      setNewTypeColor(theme.colors.eventColors[0]);
-                    } else {
-                      onClose();
-                    }
-                  }}
+                  onPress={handleClose}
                   variant="ghost"
                   size="medium"
                   style={styles.cancelButton}
                 />
                 <Button
-                  title={showCreateForm ? 'Create' : 'Save'}
-                  onPress={showCreateForm ? handleCreateEventType : handleSave}
+                  title={isRecordMode ? 'Record' : 'Save'}
+                  onPress={handleSave}
                   variant="primary"
                   size="medium"
                   style={styles.saveButton}
-                  disabled={showCreateForm && !newTypeName.trim()}
+                  disabled={!selectedTypeId}
                 />
               </View>
             </View>
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   </>
   );
@@ -599,9 +581,21 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
     flexShrink: 0,
+  },
+  addButton: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+  },
+  addButtonText: {
+    color: theme.colors.primary,
+    fontSize: theme.typography.fontSize.md,
+    fontWeight: '600',
   },
   scrollView: {
     flex: 1,
@@ -613,10 +607,6 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: theme.spacing.lg,
-  },
-  label: {
-    marginBottom: theme.spacing.sm,
-    fontWeight: '600',
   },
   carouselContainer: {
     position: 'relative',
@@ -645,58 +635,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
     paddingHorizontal: theme.spacing.sm,
-  },
-  addTypeButton: {
-    marginTop: theme.spacing.md,
-    paddingVertical: theme.spacing.md,
-    paddingHorizontal: theme.spacing.lg,
-    alignSelf: 'center',
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.surface,
-  },
-  addTypeButtonText: {
-    color: theme.colors.primary,
-    fontSize: theme.typography.fontSize.md,
-    fontWeight: '600',
-  },
-  backButton: {
-    marginBottom: theme.spacing.xs,
-  },
-  backButtonText: {
-    color: theme.colors.primary,
-    fontSize: theme.typography.fontSize.md,
-    fontWeight: '600',
-  },
-  headingWithBack: {
-    marginTop: 0,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    fontSize: theme.typography.fontSize.md,
-    color: theme.colors.text,
-    backgroundColor: theme.colors.surface,
-  },
-  colorGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-  },
-  colorOption: {
-    width: 50,
-    height: 50,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  colorOptionSelected: {
-    borderColor: theme.colors.text,
-    borderWidth: 3,
   },
   centerIndicator: {
     position: 'absolute',

@@ -1,4 +1,4 @@
-import React, {useEffect, useState, ReactNode} from 'react';
+import React, {useEffect, useState, useRef, ReactNode} from 'react';
 import {
   Modal,
   View,
@@ -8,6 +8,7 @@ import {
   Keyboard,
   Platform,
   ViewStyle,
+  Animated,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {theme} from '../theme';
@@ -43,7 +44,53 @@ export const BottomModal: React.FC<BottomModalProps> = ({
   maxHeight = '85%',
 }) => {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [isClosing, setIsClosing] = useState(false);
   const insets = useSafeAreaInsets();
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(300)).current;
+
+  useEffect(() => {
+    console.log(`BottomModal (${title}) rendering, visible:`, visible);
+  }, [visible, title]);
+
+  // Animation for modal opening
+  useEffect(() => {
+    if (visible && !isClosing) {
+      setIsClosing(false);
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+        Animated.spring(slideAnim, {
+          toValue: 0,
+          useNativeDriver: true,
+          speed: 14,
+          bounciness: 4,
+        }),
+      ]).start();
+    }
+  }, [visible, fadeAnim, slideAnim, isClosing]);
+
+  const handleClose = () => {
+    setIsClosing(true);
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 300,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setIsClosing(false);
+      onClose();
+    });
+  };
 
   // Keyboard listeners
   useEffect(() => {
@@ -68,21 +115,24 @@ export const BottomModal: React.FC<BottomModalProps> = ({
 
   return (
     <Modal
-      visible={visible}
+      visible={visible || isClosing}
       transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      statusBarTranslucent>
-      <View style={styles.overlay}>
+      animationType="none"
+      onRequestClose={handleClose}
+      statusBarTranslucent
+      presentationStyle="overFullScreen"
+      hardwareAccelerated>
+      <Animated.View style={[styles.overlay, {opacity: fadeAnim}]}>
         <TouchableOpacity
           style={styles.backdrop}
           activeOpacity={1}
-          onPress={onClose}
+          onPress={handleClose}
         />
-        <View
+        <Animated.View
           style={[
             styles.modalContainer,
             {maxHeight},
+            {transform: [{translateY: slideAnim}]},
             keyboardHeight > 0 && {
               bottom: keyboardHeight - (Platform.OS === 'ios' ? insets.bottom : 0),
             },
@@ -111,8 +161,8 @@ export const BottomModal: React.FC<BottomModalProps> = ({
               {footer}
             </View>
           )}
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </Modal>
   );
 };

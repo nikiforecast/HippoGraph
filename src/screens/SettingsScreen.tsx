@@ -1,5 +1,6 @@
 import React, {useState, useEffect} from 'react';
 import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {Card, Text, theme} from '../design-system';
@@ -95,7 +96,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   };
 
   return (
-    <GestureHandlerRootView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
         <View>
           <Text variant="heading">Settings</Text>
@@ -133,7 +135,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                     renderRightActions(progress, dragX, type)
                   }
                   overshootRight={false}
-                  friction={2}>
+                  friction={1.5}
+                  rightThreshold={40}>
                   <Card 
                     padding="md" 
                     style={styles.eventTypeCard}
@@ -173,10 +176,15 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         eventType={editingEventType}
       />
     </GestureHandlerRootView>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: theme.colors.surface,
+  },
   container: {
     flex: 1,
     backgroundColor: theme.colors.surface,
@@ -189,9 +197,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   backButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: theme.colors.surfaceElevated,
     justifyContent: 'center',
     alignItems: 'center',
@@ -199,9 +207,9 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
   },
   backButtonText: {
-    fontSize: 20,
+    fontSize: 24,
     color: theme.colors.text,
-    lineHeight: 20,
+    lineHeight: 24,
   },
   scrollView: {
     flex: 1,
@@ -251,15 +259,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'flex-end',
     marginBottom: theme.spacing.sm,
+    marginRight: theme.spacing.md,
+    marginLeft: theme.spacing.sm,
   },
   deleteButton: {
     backgroundColor: theme.colors.error,
     justifyContent: 'center',
     alignItems: 'center',
-    width: 80,
+    width: 100,
     height: '100%',
-    borderTopRightRadius: theme.borderRadius.md,
-    borderBottomRightRadius: theme.borderRadius.md,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
   },
   deleteButtonText: {
     color: '#FFFFFF',

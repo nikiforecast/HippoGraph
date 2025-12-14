@@ -6,6 +6,7 @@ import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
 import EditEventNoteModal from './EditEventNoteModal';
+import CreateEventTypeModal from './CreateEventTypeModal';
 
 interface EventsScreenProps {
   onOpenSettings?: () => void;
@@ -16,6 +17,11 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [editNoteModalVisible, setEditNoteModalVisible] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+  const [createTypeModalVisible, setCreateTypeModalVisible] = useState(false);
+
+  useEffect(() => {
+    console.log('createTypeModalVisible changed to:', createTypeModalVisible);
+  }, [createTypeModalVisible]);
 
   useEffect(() => {
     loadData();
@@ -71,6 +77,17 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
     loadData();
     setEditNoteModalVisible(false);
     setSelectedEvent(null);
+  };
+
+  const handleEventTypeCreated = () => {
+    console.log('handleEventTypeCreated called');
+    loadData();
+    setCreateTypeModalVisible(false);
+  };
+
+  const handleRequestCreateType = () => {
+    console.log('handleRequestCreateType called, setting createTypeModalVisible to true');
+    setCreateTypeModalVisible(true);
   };
 
   const handleDeleteEvent = async (eventId: string) => {
@@ -143,9 +160,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
       <View style={styles.header}>
         <View>
           <Text variant="heading">Events</Text>
-          <Text variant="body" color="textSecondary">
-            Your recorded events
-          </Text>
+          
         </View>
         <TouchableOpacity
           onPress={onOpenSettings}
@@ -173,7 +188,8 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
                 renderRightActions(progress, dragX, item)
               }
               overshootRight={false}
-              friction={2}>
+              friction={1.5}
+              rightThreshold={40}>
               <Card
                 padding="md"
                 style={styles.eventCard}
@@ -199,11 +215,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
                         {item.note}
                       </Text>
                     )}
-                    {!item.note && (
-                      <Text variant="caption" color="textTertiary" style={styles.addNoteHint}>
-                        Tap to add a note
-                      </Text>
-                    )}
+                    
                   </View>
                   <Text style={styles.chevron}>›</Text>
                 </View>
@@ -222,15 +234,25 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
 
       {selectedEvent && (
         <EditEventNoteModal
-          visible={editNoteModalVisible}
+          visible={editNoteModalVisible && !createTypeModalVisible}
           event={selectedEvent}
           onClose={() => {
             setEditNoteModalVisible(false);
             setSelectedEvent(null);
           }}
           onNoteUpdated={handleNoteUpdated}
+          onRequestCreateType={handleRequestCreateType}
         />
       )}
+
+      <CreateEventTypeModal
+        visible={createTypeModalVisible}
+        onClose={() => {
+          console.log('CreateEventTypeModal closing');
+          setCreateTypeModalVisible(false);
+        }}
+        onEventTypeCreated={handleEventTypeCreated}
+      />
     </GestureHandlerRootView>
   );
 };
@@ -271,7 +293,7 @@ const styles = StyleSheet.create({
   },
   list: {
     paddingTop: theme.spacing.sm,
-    paddingBottom: theme.spacing.lg,
+    paddingBottom: 120, // Extra padding for tab bar
   },
   eventCard: {
     marginBottom: theme.spacing.md,
@@ -320,15 +342,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'flex-end',
     marginBottom: theme.spacing.md,
+    marginRight: theme.spacing.md,
+    marginLeft: theme.spacing.sm,
   },
   deleteButton: {
     backgroundColor: theme.colors.error,
     justifyContent: 'center',
     alignItems: 'center',
-    width: 80,
+    width: 100,
     height: '100%',
-    borderTopRightRadius: theme.borderRadius.md,
-    borderBottomRightRadius: theme.borderRadius.md,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
   },
   deleteButtonText: {
     color: '#FFFFFF',

@@ -1,6 +1,8 @@
-import React, {useState} from 'react';
-import {View, TouchableOpacity, StyleSheet} from 'react-native';
+import React, {useState, useRef} from 'react';
+import {View, TouchableOpacity, StyleSheet, Animated} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
+import * as Haptics from 'expo-haptics';
+import {Ionicons} from '@expo/vector-icons';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -10,7 +12,8 @@ import {Text} from '../design-system';
 import EventsScreen from '../screens/EventsScreen';
 import GraphScreen from '../screens/GraphScreen';
 import SettingsScreen from '../screens/SettingsScreen';
-import RecordEventModal from '../screens/RecordEventModal';
+import EditEventNoteModal from '../screens/EditEventNoteModal';
+import CreateEventTypeModal from '../screens/CreateEventTypeModal';
 
 type Screen = 'events' | 'graph' | 'settings';
 
@@ -18,10 +21,45 @@ const SimpleNavigator = () => {
   const [currentScreen, setCurrentScreen] = useState<Screen>('events');
   const [modalVisible, setModalVisible] = useState(false);
   const [eventsRefreshKey, setEventsRefreshKey] = useState(0);
+  const [createTypeModalVisible, setCreateTypeModalVisible] = useState(false);
   const insets = useSafeAreaInsets();
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePlusPress = () => {
+    // Haptic feedback
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    
+    // Scale animation
+    Animated.sequence([
+      Animated.spring(scaleAnim, {
+        toValue: 0.85,
+        useNativeDriver: true,
+        speed: 50,
+        bounciness: 8,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 20,
+        bounciness: 10,
+      }),
+    ]).start();
+    
+    setModalVisible(true);
+  };
+
+  const handleEventRecorded = () => {
+    setEventsRefreshKey(prev => prev + 1);
+    setModalVisible(false);
+  };
+
+  const handleEventTypeCreated = () => {
+    setEventsRefreshKey(prev => prev + 1);
+    setCreateTypeModalVisible(false);
+  };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar style="light" />
       <View style={styles.content}>
         {currentScreen === 'events' && (
@@ -46,13 +84,18 @@ const SimpleNavigator = () => {
         <View
           style={[
             styles.tabBarContainer,
-            {paddingBottom: Math.max(insets.bottom, theme.spacing.md)},
+            {paddingBottom: insets.bottom + theme.spacing.sm},
           ]}>
           <View style={styles.tabBar}>
             <TouchableOpacity
               style={styles.tab}
               onPress={() => setCurrentScreen('events')}
               activeOpacity={0.7}>
+              <Ionicons
+                name={currentScreen === 'events' ? 'list' : 'list-outline'}
+                size={24}
+                color={currentScreen === 'events' ? theme.colors.primary : theme.colors.textSecondary}
+              />
               <Text
                 variant="label"
                 color={currentScreen === 'events' ? 'primary' : 'textSecondary'}
@@ -64,17 +107,26 @@ const SimpleNavigator = () => {
             {/* Center Plus Button */}
             <TouchableOpacity
               style={styles.plusButton}
-              onPress={() => setModalVisible(true)}
-              activeOpacity={0.8}>
-              <View style={styles.plusIcon}>
+              onPress={handlePlusPress}
+              activeOpacity={1}>
+              <Animated.View 
+                style={[
+                  styles.plusIcon,
+                  {transform: [{scale: scaleAnim}]}
+                ]}>
                 <Text variant="heading" style={styles.plusText}>+</Text>
-              </View>
+              </Animated.View>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.tab}
               onPress={() => setCurrentScreen('graph')}
               activeOpacity={0.7}>
+              <Ionicons
+                name={currentScreen === 'graph' ? 'bar-chart' : 'bar-chart-outline'}
+                size={24}
+                color={currentScreen === 'graph' ? theme.colors.primary : theme.colors.textSecondary}
+              />
               <Text
                 variant="label"
                 color={currentScreen === 'graph' ? 'primary' : 'textSecondary'}
@@ -86,13 +138,18 @@ const SimpleNavigator = () => {
         </View>
       )}
 
-      <RecordEventModal
-        visible={modalVisible}
+      <EditEventNoteModal
+        visible={modalVisible && !createTypeModalVisible}
+        mode="record"
         onClose={() => setModalVisible(false)}
-        onEventRecorded={() => {
-          // Refresh events screen
-          setEventsRefreshKey(prev => prev + 1);
-        }}
+        onNoteUpdated={handleEventRecorded}
+        onRequestCreateType={() => setCreateTypeModalVisible(true)}
+      />
+
+      <CreateEventTypeModal
+        visible={createTypeModalVisible}
+        onClose={() => setCreateTypeModalVisible(false)}
+        onEventTypeCreated={handleEventTypeCreated}
       />
     </SafeAreaView>
   );
@@ -110,12 +167,12 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surfaceElevated,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
-    paddingTop: theme.spacing.sm,
+    paddingTop: theme.spacing.md,
     ...theme.shadows.md,
   },
   tabBar: {
     flexDirection: 'row',
-    height: 56,
+    height: 60,
     alignItems: 'center',
     justifyContent: 'space-around',
     position: 'relative',
@@ -125,25 +182,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     height: '100%',
+    gap: 4,
   },
   tabLabel: {
-    fontSize: theme.typography.fontSize.sm,
+    fontSize: theme.typography.fontSize.xs,
   },
   plusButton: {
     position: 'absolute',
-    bottom: -8, // Half extends below tab bar
+    bottom: 4, // Positioned above tab bar
     left: '50%',
-    marginLeft: -30,
-    width: 60,
-    height: 60,
+    marginLeft: -40, // Half of width (80/2)
+    width: 80,
+    height: 80,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
   },
   plusIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     backgroundColor: theme.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -151,9 +209,9 @@ const styles = StyleSheet.create({
   },
   plusText: {
     color: '#FFFFFF',
-    fontSize: theme.typography.fontSize.xxxl,
-    lineHeight: theme.typography.fontSize.xxxl,
-    marginTop: -4,
+    fontSize: 40,
+    lineHeight: 40,
+    fontWeight: '300',
   },
 });
 

@@ -17,7 +17,7 @@ interface CreateEventTypeModalProps {
   eventType?: EventType; // Optional: if provided, modal is in edit mode
 }
 
-const COLORS = theme.colors.eventColors;
+const COLORS = theme.colors.eventColors.slice(0, 6);
 
 const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   visible,
@@ -27,6 +27,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 }) => {
   const [formName, setFormName] = useState('');
   const [formColor, setFormColor] = useState(COLORS[0]);
+
+  // Debug logging
+  useEffect(() => {
+    console.log('CreateEventTypeModal visible prop changed to:', visible);
+  }, [visible]);
 
   // Update form when eventType changes (for edit mode)
   useEffect(() => {
