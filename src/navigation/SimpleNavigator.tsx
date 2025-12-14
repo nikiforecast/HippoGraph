@@ -22,6 +22,7 @@ const SimpleNavigator = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [eventsRefreshKey, setEventsRefreshKey] = useState(0);
   const [createTypeModalVisible, setCreateTypeModalVisible] = useState(false);
+  const [playReverseAnimation, setPlayReverseAnimation] = useState(false);
   const insets = useSafeAreaInsets();
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
@@ -66,12 +67,15 @@ const SimpleNavigator = () => {
           <EventsScreen 
             key={`events-${eventsRefreshKey}`} 
             onOpenSettings={() => setCurrentScreen('settings')}
+            playReverseAnimation={playReverseAnimation}
+            onReverseAnimationComplete={() => setPlayReverseAnimation(false)}
           />
         )}
         {currentScreen === 'graph' && <GraphScreen />}
         {currentScreen === 'settings' && (
           <SettingsScreen 
             onBack={() => {
+              setPlayReverseAnimation(true);
               setCurrentScreen('events');
               setEventsRefreshKey(prev => prev + 1);
             }} 

@@ -2,6 +2,7 @@ import React, {useState, useEffect, useRef} from 'react';
 import {View, StyleSheet, SectionList, TouchableOpacity, Animated, Alert} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
+import LottieView from 'lottie-react-native';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
@@ -10,14 +11,21 @@ import CreateEventTypeModal from './CreateEventTypeModal';
 
 interface EventsScreenProps {
   onOpenSettings?: () => void;
+  playReverseAnimation?: boolean;
+  onReverseAnimationComplete?: () => void;
 }
 
-const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
+const EventsScreen: React.FC<EventsScreenProps> = ({
+  onOpenSettings,
+  playReverseAnimation,
+  onReverseAnimationComplete,
+}) => {
   const [events, setEvents] = useState<Event[]>([]);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [editNoteModalVisible, setEditNoteModalVisible] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [createTypeModalVisible, setCreateTypeModalVisible] = useState(false);
+  const cogAnimationRef = useRef<LottieView>(null);
 
   useEffect(() => {
     console.log('createTypeModalVisible changed to:', createTypeModalVisible);
@@ -26,6 +34,20 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (playReverseAnimation && cogAnimationRef.current) {
+      // Play animation in reverse
+      cogAnimationRef.current.play(24, 0);
+      
+      // After 150ms, call the completion callback
+      setTimeout(() => {
+        if (onReverseAnimationComplete) {
+          onReverseAnimationComplete();
+        }
+      }, 150);
+    }
+  }, [playReverseAnimation, onReverseAnimationComplete]);
 
   const loadData = async () => {
     const types = await StorageService.getEventTypes();
@@ -150,6 +172,23 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
     return eventType?.color || theme.colors.textTertiary;
   };
 
+  const handleSettingsPress = () => {
+    if (cogAnimationRef.current) {
+      // Play the animation for 150ms
+      cogAnimationRef.current.play();
+      
+      // After 150ms, open settings
+      setTimeout(() => {
+        if (onOpenSettings) {
+          onOpenSettings();
+        }
+      }, 150);
+    } else if (onOpenSettings) {
+      // Fallback if ref is not available
+      onOpenSettings();
+    }
+  };
+
   const renderRightActions = (
     progress: Animated.AnimatedInterpolation<number>,
     dragX: Animated.AnimatedInterpolation<number>,
@@ -186,13 +225,15 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
           
         </View>
         <TouchableOpacity
-          onPress={onOpenSettings}
+          onPress={handleSettingsPress}
           style={styles.settingsButton}>
-          <View style={styles.burgerMenu}>
-            <View style={styles.burgerLine} />
-            <View style={styles.burgerLine} />
-            <View style={styles.burgerLine} />
-          </View>
+          <LottieView
+            ref={cogAnimationRef}
+            source={require('../../assets/animations/gear-spin.json')}
+            loop={false}
+            autoPlay={false}
+            style={styles.cogAnimation}
+          />
         </TouchableOpacity>
       </View>
 
@@ -292,7 +333,7 @@ const styles = StyleSheet.create({
   },
   header: {
     padding: theme.spacing.lg,
-    paddingBottom: theme.spacing.md,
+    paddingBottom: theme.spacing.xs,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
@@ -300,17 +341,9 @@ const styles = StyleSheet.create({
   settingsButton: {
     padding: theme.spacing.sm,
   },
-  burgerMenu: {
-    width: 24,
-    height: 24,
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  burgerLine: {
-    width: 24,
-    height: 2,
-    backgroundColor: theme.colors.text,
-    borderRadius: 1,
+  cogAnimation: {
+    width: 32,
+    height: 32,
   },
   eventsSection: {
     flex: 1,
@@ -320,12 +353,12 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.sm,
   },
   list: {
-    paddingTop: theme.spacing.sm,
+    paddingTop: 0,
     paddingBottom: 120, // Extra padding for tab bar
   },
   dayHeader: {
     paddingVertical: theme.spacing.sm,
-    paddingTop: theme.spacing.md,
+    paddingTop: theme.spacing.xs,
     backgroundColor: theme.colors.surface,
   },
   eventCard: {

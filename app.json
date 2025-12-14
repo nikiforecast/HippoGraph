@@ -25,7 +25,8 @@
         "backgroundColor": "#0A0E27"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.cowleyroad.hippograph"
     },
     "web": {
       "favicon": "./assets/favicon.png"

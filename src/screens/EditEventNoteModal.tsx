@@ -606,7 +606,7 @@ const styles = StyleSheet.create({
     paddingBottom: theme.spacing.xxl,
   },
   section: {
-    marginBottom: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
   },
   carouselContainer: {
     position: 'relative',
