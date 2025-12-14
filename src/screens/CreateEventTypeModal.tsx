@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState} from 'react';
 import {
   Modal,
   View,
@@ -7,10 +7,8 @@ import {
   ScrollView,
   TextInput,
   Alert,
-  Keyboard,
-  Platform,
 } from 'react-native';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType} from '../types';
@@ -21,7 +19,7 @@ interface CreateEventTypeModalProps {
   onEventTypeCreated: () => void;
 }
 
-const COLORS = theme.colors.eventColors.slice(0, 6);
+const COLORS = theme.colors.eventColors;
 
 const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   visible,
@@ -30,36 +28,6 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 }) => {
   const [formName, setFormName] = useState('');
   const [formColor, setFormColor] = useState(COLORS[0]);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const insets = useSafeAreaInsets();
-
-  useEffect(() => {
-    if (Platform.OS === 'ios') {
-      const showSubscription = Keyboard.addListener('keyboardWillShow', e => {
-        setKeyboardHeight(e.endCoordinates.height);
-      });
-      const hideSubscription = Keyboard.addListener('keyboardWillHide', () => {
-        setKeyboardHeight(0);
-      });
-
-      return () => {
-        showSubscription.remove();
-        hideSubscription.remove();
-      };
-    } else {
-      const showSubscription = Keyboard.addListener('keyboardDidShow', e => {
-        setKeyboardHeight(e.endCoordinates.height);
-      });
-      const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
-        setKeyboardHeight(0);
-      });
-
-      return () => {
-        showSubscription.remove();
-        hideSubscription.remove();
-      };
-    }
-  }, []);
 
   const handleSave = async () => {
     if (!formName.trim()) {
@@ -95,70 +63,73 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           activeOpacity={1}
           onPress={onClose}
         />
-        <View
-          style={[
-            styles.modalContainer,
-            keyboardHeight > 0 && {
-              bottom: keyboardHeight - (Platform.OS === 'ios' ? insets.bottom : 0),
-            },
-          ]}>
+        <View style={styles.modalContainer}>
           <SafeAreaView edges={['bottom']} style={styles.modalContent}>
-              <View style={styles.handle} />
-              
+            <View style={styles.handle} />
+            <View style={styles.header}>
+              <Text variant="heading">Create event type</Text>
+              <Text variant="body" color="textSecondary">
+                Add a new type of event to track
+              </Text>
+            </View>
 
-              <ScrollView
-                style={styles.scrollView}
-                contentContainerStyle={styles.scrollContent}
-                keyboardShouldPersistTaps="handled">
-                <View style={styles.inputSection}>
-                 
-                  <TextInput
-                    style={styles.input}
-                    value={formName}
-                    onChangeText={setFormName}
-                    placeholder="Enter event name"
-                    placeholderTextColor={theme.colors.textTertiary}
-                    autoFocus
-                  />
-                </View>
-
-                <View style={styles.inputSection}>
-                  
-                  <View style={styles.colorGrid}>
-                    {COLORS.map(color => (
-                      <TouchableOpacity
-                        key={color}
-                        style={[
-                          styles.colorOption,
-                          {backgroundColor: color},
-                          formColor === color && styles.colorOptionSelected,
-                        ]}
-                        onPress={() => setFormColor(color)}
-                      />
-                    ))}
-                  </View>
-                </View>
-              </ScrollView>
-
-              <View style={styles.footer}>
-                <Button
-                  title="Cancel"
-                  onPress={onClose}
-                  variant="ghost"
-                  size="medium"
-                  style={styles.cancelButton}
-                />
-                <Button
-                  title="Create"
-                  onPress={handleSave}
-                  variant="primary"
-                  size="medium"
-                  style={styles.createButton}
-                  disabled={!formName.trim()}
+            <ScrollView
+              style={styles.scrollView}
+              contentContainerStyle={styles.scrollContent}>
+              <View style={styles.inputSection}>
+                <Text variant="label" style={styles.inputLabel}>
+                  Name
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={formName}
+                  onChangeText={setFormName}
+                  placeholder="Enter event name"
+                  placeholderTextColor={theme.colors.textTertiary}
+                  autoFocus
                 />
               </View>
-            </SafeAreaView>
-          </View>
+
+              <View style={styles.inputSection}>
+                <Text variant="label" style={styles.inputLabel}>
+                  Color
+                </Text>
+                <View style={styles.colorGrid}>
+                  {COLORS.map(color => (
+                    <TouchableOpacity
+                      key={color}
+                      style={[
+                        styles.colorOption,
+                        {backgroundColor: color},
+                        formColor === color && styles.colorOptionSelected,
+                      ]}
+                      onPress={() => setFormColor(color)}
+                    />
+                  ))}
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={styles.footer}>
+              <Button
+                title="Create"
+                onPress={handleSave}
+                variant="primary"
+                size="large"
+                fullWidth
+                disabled={!formName.trim()}
+              />
+              <Button
+                title="Cancel"
+                onPress={onClose}
+                variant="ghost"
+                size="medium"
+                fullWidth
+                style={styles.cancelButton}
+              />
+            </View>
+          </SafeAreaView>
+        </View>
       </View>
     </Modal>
   );
@@ -219,7 +190,7 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.text,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.background,
     minHeight: 44,
   },
   colorGrid: {
@@ -240,18 +211,13 @@ const styles = StyleSheet.create({
     borderWidth: 3,
   },
   footer: {
-    flexDirection: 'row',
-    gap: theme.spacing.md,
     padding: theme.spacing.lg,
     paddingTop: theme.spacing.md,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
   },
   cancelButton: {
-    flex: 1,
-  },
-  createButton: {
-    flex: 1,
+    marginTop: theme.spacing.sm,
   },
 });
 

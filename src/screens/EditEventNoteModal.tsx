@@ -13,7 +13,8 @@ import {
   NativeSyntheticEvent,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import {Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
@@ -41,11 +42,15 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [selectedDate, setSelectedDate] = useState(new Date(event.timestamp));
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newTypeName, setNewTypeName] = useState('');
+  const [newTypeColor, setNewTypeColor] = useState(theme.colors.eventColors[0]);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
   const hasInitialized = useRef(false);
   const previousVisible = useRef(visible);
+  const nameInputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     loadEventTypes();
@@ -115,6 +120,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
       const newSelectedId = eventTypes[index].id;
       if (newSelectedId !== selectedTypeId) {
         setSelectedTypeId(newSelectedId);
+        // Trigger light haptic feedback when selection changes
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
     }
   };
@@ -135,6 +142,42 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
         animated: true,
       });
       setSelectedTypeId(eventTypes[index].id);
+    }
+  };
+
+  // Show keyboard with delay after sliding in
+  useEffect(() => {
+    if (showCreateForm) {
+      // Wait for slide animation, then show keyboard
+      setTimeout(() => {
+        nameInputRef.current?.focus();
+      }, 400);
+    }
+  }, [showCreateForm]);
+
+  const handleCreateEventType = async () => {
+    if (!newTypeName.trim()) return;
+
+    try {
+      const newType: EventType = {
+        id: Date.now().toString(),
+        name: newTypeName.trim(),
+        color: newTypeColor,
+      };
+      
+      const types = await StorageService.getEventTypes();
+      await StorageService.saveEventTypes([...types, newType]);
+      
+      // Reload types and select the new one
+      await loadEventTypes();
+      setSelectedTypeId(newType.id);
+      
+      // Reset form and go back
+      setNewTypeName('');
+      setNewTypeColor(theme.colors.eventColors[0]);
+      setShowCreateForm(false);
+    } catch (error) {
+      console.error('Error creating event type:', error);
     }
   };
 
@@ -238,11 +281,13 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const selectedEventType = eventTypes.find(t => t.id === selectedTypeId);
 
   return (
+    <>
     <Modal
       visible={visible}
       transparent
       animationType="slide"
-      onRequestClose={onClose}>
+      onRequestClose={onClose}
+      statusBarTranslucent>
       <View style={styles.overlay}>
         <TouchableOpacity
           style={styles.backdrop}
@@ -256,12 +301,22 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               bottom: keyboardHeight - (Platform.OS === 'ios' ? insets.bottom : 0),
             },
           ]}>
-          <SafeAreaView edges={['bottom']} style={styles.modalContent}>
             <View style={styles.handle} />
             <View style={styles.header}>
-              <Text variant="heading">Edit event</Text>
+              {showCreateForm && (
+                <TouchableOpacity
+                  onPress={() => setShowCreateForm(false)}
+                  style={styles.backButton}>
+                  <Text style={styles.backButtonText}>← Back</Text>
+                </TouchableOpacity>
+              )}
+              <Text variant="heading" style={showCreateForm && styles.headingWithBack}>
+                {showCreateForm ? 'Create event type' : 'Edit event'}
+              </Text>
             </View>
 
+            {!showCreateForm ? (
+            <>
             <ScrollView
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
@@ -269,7 +324,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               {/* Event Type Selector */}
               <View style={styles.section}>
                 <Text variant="body" style={styles.label}>
-                  Event Type (scroll to select)
+                  Event Type
                 </Text>
                 <View style={styles.carouselContainer}>
                   <ScrollView
@@ -312,6 +367,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   {/* Center indicator */}
                   <View style={styles.centerIndicator} pointerEvents="none" />
                 </View>
+                
+                {/* Add Event Type Button */}
+                <TouchableOpacity
+                  style={styles.addTypeButton}
+                  onPress={() => setShowCreateForm(true)}
+                  activeOpacity={0.7}>
+                  <Text style={styles.addTypeButtonText}>+ Add event type</Text>
+                </TouchableOpacity>
               </View>
 
               {/* Date and Time Pickers */}
@@ -348,9 +411,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   numberOfLines={4}
                 />
               </View>
-            </ScrollView>
-
-            {/* Date Picker Modal */}
+              {/* Date Picker Modal */}
             {showDatePicker && Platform.OS === 'ios' && (
               <View style={styles.pickerModalOverlay}>
                 <TouchableOpacity
@@ -421,27 +482,83 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 themeVariant="dark"
               />
             )}
+            </ScrollView>
+            </>
+            ) : (
+              /* Create Event Type Form */
+              <>
+                <ScrollView
+                  style={styles.scrollView}
+                  contentContainerStyle={styles.scrollContent}
+                  keyboardShouldPersistTaps="handled">
+                  <View style={styles.section}>
+                    <Text variant="body" style={styles.label}>
+                      Event type name
+                    </Text>
+                    <TextInput
+                      ref={nameInputRef}
+                      style={styles.input}
+                      value={newTypeName}
+                      onChangeText={setNewTypeName}
+                      placeholder="e.g., Headache, Exercise..."
+                      placeholderTextColor={theme.colors.textTertiary}
+                    />
+                  </View>
 
-            <View style={styles.footer}>
-              <Button
-                title="Cancel"
-                onPress={onClose}
-                variant="ghost"
-                size="medium"
-                style={styles.cancelButton}
-              />
-              <Button
-                title="Save"
-                onPress={handleSave}
-                variant="primary"
-                size="medium"
-                style={styles.saveButton}
-              />
+                  <View style={styles.section}>
+                    <Text variant="body" style={styles.label}>
+                      Color
+                    </Text>
+                    <View style={styles.colorGrid}>
+                      {theme.colors.eventColors.map(color => (
+                        <TouchableOpacity
+                          key={color}
+                          style={[
+                            styles.colorOption,
+                            {backgroundColor: color},
+                            newTypeColor === color && styles.colorOptionSelected,
+                          ]}
+                          onPress={() => setNewTypeColor(color)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                </ScrollView>
+              </>
+            )}
+            
+            {/* Footer - Always visible at bottom */}
+            <View style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
+              <View style={styles.footer}>
+                <Button
+                  title="Cancel"
+                  onPress={() => {
+                    if (showCreateForm) {
+                      setShowCreateForm(false);
+                      setNewTypeName('');
+                      setNewTypeColor(theme.colors.eventColors[0]);
+                    } else {
+                      onClose();
+                    }
+                  }}
+                  variant="ghost"
+                  size="medium"
+                  style={styles.cancelButton}
+                />
+                <Button
+                  title={showCreateForm ? 'Create' : 'Save'}
+                  onPress={showCreateForm ? handleCreateEventType : handleSave}
+                  variant="primary"
+                  size="medium"
+                  style={styles.saveButton}
+                  disabled={showCreateForm && !newTypeName.trim()}
+                />
+              </View>
             </View>
-          </SafeAreaView>
         </View>
       </View>
     </Modal>
+  </>
   );
 };
 
@@ -461,11 +578,15 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surfaceElevated,
     borderTopLeftRadius: theme.borderRadius.xl,
     borderTopRightRadius: theme.borderRadius.xl,
-    maxHeight: '80%',
+    maxHeight: '85%',
     ...theme.shadows.lg,
+    display: 'flex',
+    flexDirection: 'column',
   },
   modalContent: {
     flex: 1,
+    flexDirection: 'column',
+    minHeight: 0,
   },
   handle: {
     width: 40,
@@ -475,16 +596,20 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginTop: theme.spacing.sm,
     marginBottom: theme.spacing.md,
+    flexShrink: 0,
   },
   header: {
     paddingHorizontal: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
+    flexShrink: 0,
   },
   scrollView: {
     flex: 1,
+    minHeight: 0,
   },
   scrollContent: {
     padding: theme.spacing.lg,
+    paddingBottom: theme.spacing.xxl,
   },
   section: {
     marginBottom: theme.spacing.lg,
@@ -521,12 +646,64 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: theme.spacing.sm,
   },
+  addTypeButton: {
+    marginTop: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    alignSelf: 'center',
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 2,
+    borderColor: theme.colors.primary,
+    backgroundColor: theme.colors.surface,
+  },
+  addTypeButtonText: {
+    color: theme.colors.primary,
+    fontSize: theme.typography.fontSize.md,
+    fontWeight: '600',
+  },
+  backButton: {
+    marginBottom: theme.spacing.xs,
+  },
+  backButtonText: {
+    color: theme.colors.primary,
+    fontSize: theme.typography.fontSize.md,
+    fontWeight: '600',
+  },
+  headingWithBack: {
+    marginTop: 0,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.surface,
+  },
+  colorGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+  },
+  colorOption: {
+    width: 50,
+    height: 50,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  colorOptionSelected: {
+    borderColor: theme.colors.text,
+    borderWidth: 3,
+  },
   centerIndicator: {
     position: 'absolute',
-    left: (SCREEN_WIDTH - ITEM_WIDTH) / 2 - 2,
+    left: (SCREEN_WIDTH - ITEM_WIDTH) / 2 - 8,
     top: 0,
     bottom: 0,
-    width: ITEM_WIDTH + 4,
+    width: ITEM_WIDTH + 16,
     borderWidth: 2,
     borderColor: theme.colors.primary,
     borderRadius: theme.borderRadius.lg + 2,
@@ -564,6 +741,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     minHeight: 100,
     textAlignVertical: 'top',
+  },
+  footerContainer: {
+    flexShrink: 0,
+    backgroundColor: theme.colors.surfaceElevated,
   },
   footer: {
     flexDirection: 'row',

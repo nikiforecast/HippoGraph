@@ -1,5 +1,7 @@
-import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, FlatList, TouchableOpacity} from 'react-native';
+import React, {useState, useEffect, useRef} from 'react';
+import {View, StyleSheet, FlatList, TouchableOpacity, Animated, Alert} from 'react-native';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
@@ -72,6 +74,33 @@ const EventsScreen = () => {
     setSelectedEvent(null);
   };
 
+  const handleDeleteEvent = async (eventId: string) => {
+    Alert.alert(
+      'Delete Event',
+      'Are you sure you want to delete this event?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const allEvents = await StorageService.getEvents();
+              const updatedEvents = allEvents.filter(e => e.id !== eventId);
+              await StorageService.saveEvents(updatedEvents);
+              loadData();
+            } catch (error) {
+              console.error('Error deleting event:', error);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const getEventTypeName = (typeId: string) => {
     const eventType = eventTypes.find(et => et.id === typeId);
     return eventType?.name || 'Unknown';
@@ -82,8 +111,36 @@ const EventsScreen = () => {
     return eventType?.color || theme.colors.textTertiary;
   };
 
+  const renderRightActions = (
+    progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>,
+    item: Event,
+  ) => {
+    const trans = dragX.interpolate({
+      inputRange: [-100, 0],
+      outputRange: [0, 100],
+      extrapolate: 'clamp',
+    });
+
+    return (
+      <Animated.View
+        style={[
+          styles.deleteButtonContainer,
+          {
+            transform: [{translateX: trans}],
+          },
+        ]}>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={() => handleDeleteEvent(item.id)}>
+          <Text style={styles.deleteButtonText}>Delete</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
+
   return (
-    <View style={styles.container}>
+    <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
         <Text variant="heading">Events</Text>
         <Text variant="body" color="textSecondary">
@@ -141,40 +198,47 @@ const EventsScreen = () => {
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
           renderItem={({item}) => (
-            <Card
-              padding="md"
-              style={styles.eventCard}
-              elevated
-              onPress={() => handleEditNote(item)}>
-              <View style={styles.eventRow}>
-                <View
-                  style={[
-                    styles.colorDot,
-                    {backgroundColor: getEventTypeColor(item.typeId)},
-                  ]}
-                />
-                <View style={styles.eventContent}>
-                  <View style={styles.eventHeader}>
-                    <Text variant="body" bold>
-                      {getEventTypeName(item.typeId)}
+            <Swipeable
+              renderRightActions={(progress, dragX) =>
+                renderRightActions(progress, dragX, item)
+              }
+              overshootRight={false}
+              friction={2}>
+              <Card
+                padding="md"
+                style={styles.eventCard}
+                elevated
+                onPress={() => handleEditNote(item)}>
+                <View style={styles.eventRow}>
+                  <View
+                    style={[
+                      styles.colorDot,
+                      {backgroundColor: getEventTypeColor(item.typeId)},
+                    ]}
+                  />
+                  <View style={styles.eventContent}>
+                    <View style={styles.eventHeader}>
+                      <Text variant="body" bold>
+                        {getEventTypeName(item.typeId)}
+                      </Text>
+                    </View>
+                    <Text variant="caption" color="textSecondary" style={styles.dateTime}>
+                      {formatDateTime(item.timestamp)}
                     </Text>
+                    {item.note && (
+                      <Text variant="body" color="textSecondary" style={styles.note}>
+                        {item.note}
+                      </Text>
+                    )}
+                    {!item.note && (
+                      <Text variant="caption" color="textTertiary" style={styles.addNoteHint}>
+                        Tap to add a note
+                      </Text>
+                    )}
                   </View>
-                  <Text variant="caption" color="textSecondary" style={styles.dateTime}>
-                    {formatDateTime(item.timestamp)}
-                  </Text>
-                  {item.note && (
-                    <Text variant="body" color="textSecondary" style={styles.note}>
-                      {item.note}
-                    </Text>
-                  )}
-                  {!item.note && (
-                    <Text variant="caption" color="textTertiary" style={styles.addNoteHint}>
-                      Tap to add a note
-                    </Text>
-                  )}
                 </View>
-              </View>
-            </Card>
+              </Card>
+            </Swipeable>
           )}
           ListEmptyComponent={
             <Card padding="lg" style={styles.emptyCard}>
@@ -203,7 +267,7 @@ const EventsScreen = () => {
           onNoteUpdated={handleNoteUpdated}
         />
       )}
-    </View>
+    </GestureHandlerRootView>
   );
 };
 
@@ -291,6 +355,25 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: 'center',
+  },
+  deleteButtonContainer: {
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    marginBottom: theme.spacing.md,
+  },
+  deleteButton: {
+    backgroundColor: theme.colors.error,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: 80,
+    height: '100%',
+    borderTopRightRadius: theme.borderRadius.md,
+    borderBottomRightRadius: theme.borderRadius.md,
+  },
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: theme.typography.fontSize.md,
   },
 });
 
