@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, StyleSheet, FlatList, TouchableOpacity, Animated, Alert} from 'react-native';
+import {View, StyleSheet, SectionList, TouchableOpacity, Animated, Alert} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {Card, Text, Button, theme} from '../design-system';
@@ -37,35 +37,58 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
   };
 
 
-  const formatDateTime = (timestamp: number) => {
+  const formatTime = (timestamp: number) => {
+    const date = new Date(timestamp);
+    return date.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  };
+
+  const getDayLabel = (timestamp: number) => {
     const date = new Date(timestamp);
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const eventDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     
-    const timeStr = date.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-
     if (eventDate.getTime() === today.getTime()) {
-      return `Today at ${timeStr}`;
+      return 'Today';
     }
     
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
     if (eventDate.getTime() === yesterday.getTime()) {
-      return `Yesterday at ${timeStr}`;
+      return 'Yesterday';
     }
 
-    const dateStr = date.toLocaleDateString('en-US', {
+    return date.toLocaleDateString('en-US', {
+      weekday: 'long',
       month: 'short',
       day: 'numeric',
       year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
     });
+  };
+
+  const groupEventsByDay = (events: Event[]) => {
+    const groups: { [key: string]: Event[] } = {};
     
-    return `${dateStr} at ${timeStr}`;
+    events.forEach(event => {
+      const date = new Date(event.timestamp);
+      const dayKey = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime().toString();
+      
+      if (!groups[dayKey]) {
+        groups[dayKey] = [];
+      }
+      groups[dayKey].push(event);
+    });
+
+    return Object.keys(groups)
+      .sort((a, b) => parseInt(b) - parseInt(a))
+      .map(dayKey => ({
+        title: getDayLabel(parseInt(dayKey)),
+        data: groups[dayKey],
+      }));
   };
 
   const handleEditNote = (event: Event) => {
@@ -175,13 +198,18 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
 
       {/* Recorded Events Section */}
       <View style={styles.eventsSection}>
-        <Text variant="subheading" style={styles.sectionTitle}>
-          Recent events
-        </Text>
-        <FlatList
-          data={events}
+       
+        <SectionList
+          sections={groupEventsByDay(events)}
           keyExtractor={item => item.id}
           contentContainerStyle={styles.list}
+          renderSectionHeader={({section: {title}}) => (
+            <View style={styles.dayHeader}>
+              <Text variant="body" bold color="textSecondary">
+                {title}
+              </Text>
+            </View>
+          )}
           renderItem={({item}) => (
             <Swipeable
               renderRightActions={(progress, dragX) =>
@@ -208,7 +236,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({onOpenSettings}) => {
                       </Text>
                     </View>
                     <Text variant="caption" color="textSecondary" style={styles.dateTime}>
-                      {formatDateTime(item.timestamp)}
+                      {formatTime(item.timestamp)}
                     </Text>
                     {item.note && (
                       <Text variant="body" color="textSecondary" style={styles.note}>
@@ -294,6 +322,11 @@ const styles = StyleSheet.create({
   list: {
     paddingTop: theme.spacing.sm,
     paddingBottom: 120, // Extra padding for tab bar
+  },
+  dayHeader: {
+    paddingVertical: theme.spacing.sm,
+    paddingTop: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
   },
   eventCard: {
     marginBottom: theme.spacing.md,
