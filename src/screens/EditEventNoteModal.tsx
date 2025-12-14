@@ -658,6 +658,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    minHeight: 52,
   },
   dateTimeLabel: {
     color: theme.colors.textSecondary,
@@ -673,7 +674,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
     borderRadius: theme.borderRadius.md,
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
+    paddingVertical: theme.spacing.md,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.text,
     backgroundColor: theme.colors.surface,

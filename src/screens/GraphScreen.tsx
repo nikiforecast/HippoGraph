@@ -1,6 +1,7 @@
 import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, Dimensions, ScrollView} from 'react-native';
-import {Card, Text, theme} from '../design-system';
+import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Platform, Modal} from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
 
@@ -13,67 +14,237 @@ interface DataPoint {
   eventsByType: {[typeId: string]: number};
 }
 
+type DateRangePreset = '7days' | '30days' | '90days' | 'all' | 'custom';
+
 const GraphScreen = () => {
   const [data, setData] = useState<DataPoint[]>([]);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
+  const [dateRange, setDateRange] = useState<string>('');
+  const [selectedPreset, setSelectedPreset] = useState<DateRangePreset>('7days');
+  const [showPresetMenu, setShowPresetMenu] = useState(false);
+  const [customStartDate, setCustomStartDate] = useState(new Date());
+  const [customEndDate, setCustomEndDate] = useState(new Date());
+  const [showStartDatePicker, setShowStartDatePicker] = useState(false);
+  const [showEndDatePicker, setShowEndDatePicker] = useState(false);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [selectedPreset, customStartDate, customEndDate]);
 
   const loadData = async () => {
     try {
-      const events = await StorageService.getEvents();
+      const allEvents = await StorageService.getEvents();
       const types = await StorageService.getEventTypes();
       setEventTypes(types);
 
-      // Get last 7 days of data
-      const last7Days = getLast7Days();
-      const processedData = processEventsData(events, last7Days);
+      if (allEvents.length === 0) {
+        setData([]);
+        setTotalEvents(0);
+        setDateRange('');
+        return;
+      }
+
+      // Filter events based on selected date range
+      const {startDate, endDate} = getDateRangeFromPreset();
+      const filteredEvents = allEvents.filter(
+        e => e.timestamp >= startDate.getTime() && e.timestamp <= endDate.getTime()
+      );
+
+      if (filteredEvents.length === 0) {
+        setData([]);
+        setTotalEvents(0);
+        setDateRange('No events in this range');
+        return;
+      }
+
+      // Intelligently group and process data
+      const {processedData, rangeLabel} = processEventsIntelligently(filteredEvents, startDate, endDate);
       setData(processedData);
-      setTotalEvents(events.length);
+      setTotalEvents(filteredEvents.length);
+      setDateRange(rangeLabel);
     } catch (error) {
       console.error('Error loading graph data:', error);
     }
   };
 
-  const getLast7Days = (): Date[] => {
-    const days: Date[] = [];
+  const getDateRangeFromPreset = (): {startDate: Date, endDate: Date} => {
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    today.setHours(23, 59, 59, 999);
+    const endDate = new Date(today);
 
-    for (let i = 6; i >= 0; i--) {
-      const day = new Date(today);
-      day.setDate(today.getDate() - i);
-      days.push(day);
+    let startDate = new Date();
+    startDate.setHours(0, 0, 0, 0);
+
+    switch (selectedPreset) {
+      case '7days':
+        startDate.setDate(today.getDate() - 6);
+        break;
+      case '30days':
+        startDate.setDate(today.getDate() - 29);
+        break;
+      case '90days':
+        startDate.setDate(today.getDate() - 89);
+        break;
+      case 'custom':
+        startDate = new Date(customStartDate);
+        startDate.setHours(0, 0, 0, 0);
+        const customEnd = new Date(customEndDate);
+        customEnd.setHours(23, 59, 59, 999);
+        return {startDate, endDate: customEnd};
+      case 'all':
+      default:
+        // Return a date far in the past for 'all'
+        startDate = new Date(0);
+        break;
     }
-    return days;
+
+    return {startDate, endDate};
   };
 
-  const processEventsData = (events: Event[], days: Date[]): DataPoint[] => {
-    return days.map(day => {
-      const dayStart = day.getTime();
+  const processEventsIntelligently = (events: Event[], rangeStart: Date, rangeEnd: Date): {processedData: DataPoint[], rangeLabel: string} => {
+    const startDate = new Date(rangeStart);
+    startDate.setHours(0, 0, 0, 0);
+    
+    const endDate = new Date(rangeEnd);
+    endDate.setHours(0, 0, 0, 0);
+    
+    // Calculate days span
+    const daysSpan = Math.ceil((endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+    
+    let processedData: DataPoint[];
+    let rangeLabel: string;
+    
+    if (daysSpan <= 14) {
+      // Daily view for 2 weeks or less
+      processedData = processByDay(events, startDate, endDate);
+      rangeLabel = getPresetLabel();
+    } else if (daysSpan <= 90) {
+      // Weekly view for up to 3 months
+      processedData = processByWeek(events, startDate, endDate);
+      rangeLabel = getPresetLabel();
+    } else {
+      // Monthly view for longer periods
+      processedData = processByMonth(events, startDate, endDate);
+      rangeLabel = getPresetLabel();
+    }
+    
+    return {processedData, rangeLabel};
+  };
+
+  const getPresetLabel = (): string => {
+    switch (selectedPreset) {
+      case '7days':
+        return 'Last 7 days';
+      case '30days':
+        return 'Last 30 days';
+      case '90days':
+        return 'Last 90 days';
+      case 'custom':
+        const start = customStartDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+        const end = customEndDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+        return `${start} - ${end}`;
+      case 'all':
+      default:
+        return 'All time';
+    }
+  };
+
+  const processByDay = (events: Event[], startDate: Date, endDate: Date): DataPoint[] => {
+    const days: DataPoint[] = [];
+    const currentDay = new Date(startDate);
+    
+    while (currentDay <= endDate) {
+      const dayStart = currentDay.getTime();
       const dayEnd = dayStart + 24 * 60 * 60 * 1000;
-
-      // Filter events for this day
-      const dayEvents = events.filter(
-        e => e.timestamp >= dayStart && e.timestamp < dayEnd,
-      );
-
-      // Count events by type
+      
+      const dayEvents = events.filter(e => e.timestamp >= dayStart && e.timestamp < dayEnd);
       const eventsByType: {[typeId: string]: number} = {};
       dayEvents.forEach(event => {
         eventsByType[event.typeId] = (eventsByType[event.typeId] || 0) + 1;
       });
-
-      return {
-        date: day.toISOString().split('T')[0],
-        dayLabel: day.toLocaleDateString('en-US', {weekday: 'short'}),
+      
+      days.push({
+        date: currentDay.toISOString().split('T')[0],
+        dayLabel: currentDay.toLocaleDateString('en-US', {weekday: 'short'}),
         count: dayEvents.length,
         eventsByType,
-      };
-    });
+      });
+      
+      currentDay.setDate(currentDay.getDate() + 1);
+    }
+    
+    return days;
+  };
+
+  const processByWeek = (events: Event[], startDate: Date, endDate: Date): DataPoint[] => {
+    const weeks: DataPoint[] = [];
+    
+    // Start from the beginning of the week containing startDate
+    const currentWeekStart = new Date(startDate);
+    const dayOfWeek = currentWeekStart.getDay(); // 0 = Sunday
+    currentWeekStart.setDate(currentWeekStart.getDate() - dayOfWeek); // Go back to Sunday
+    
+    while (currentWeekStart <= endDate) {
+      const weekStart = currentWeekStart.getTime();
+      const weekEnd = weekStart + 7 * 24 * 60 * 60 * 1000;
+      
+      const weekEvents = events.filter(e => e.timestamp >= weekStart && e.timestamp < weekEnd);
+      const eventsByType: {[typeId: string]: number} = {};
+      weekEvents.forEach(event => {
+        eventsByType[event.typeId] = (eventsByType[event.typeId] || 0) + 1;
+      });
+      
+      // Label: "Dec 1" or "12/1" for the start of the week
+      const weekLabel = currentWeekStart.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+      
+      weeks.push({
+        date: currentWeekStart.toISOString().split('T')[0],
+        dayLabel: weekLabel,
+        count: weekEvents.length,
+        eventsByType,
+      });
+      
+      currentWeekStart.setDate(currentWeekStart.getDate() + 7);
+    }
+    
+    return weeks;
+  };
+
+  const processByMonth = (events: Event[], startDate: Date, endDate: Date): DataPoint[] => {
+    const months: DataPoint[] = [];
+    
+    // Start from the first day of the month containing startDate
+    const currentMonthStart = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+    
+    while (currentMonthStart <= endDate) {
+      const monthStart = currentMonthStart.getTime();
+      const nextMonth = new Date(currentMonthStart.getFullYear(), currentMonthStart.getMonth() + 1, 1);
+      const monthEnd = nextMonth.getTime();
+      
+      const monthEvents = events.filter(e => e.timestamp >= monthStart && e.timestamp < monthEnd);
+      const eventsByType: {[typeId: string]: number} = {};
+      monthEvents.forEach(event => {
+        eventsByType[event.typeId] = (eventsByType[event.typeId] || 0) + 1;
+      });
+      
+      // Label: "Dec" or "Dec '23" if not current year
+      const monthLabel = currentMonthStart.toLocaleDateString('en-US', {
+        month: 'short',
+        year: currentMonthStart.getFullYear() !== new Date().getFullYear() ? '2-digit' : undefined,
+      });
+      
+      months.push({
+        date: currentMonthStart.toISOString().split('T')[0],
+        dayLabel: monthLabel,
+        count: monthEvents.length,
+        eventsByType,
+      });
+      
+      currentMonthStart.setMonth(currentMonthStart.getMonth() + 1);
+    }
+    
+    return months;
   };
 
   const maxCount = Math.max(...data.map(d => d.count), 1);
@@ -83,16 +254,109 @@ const GraphScreen = () => {
     return type?.color || theme.colors.primary;
   };
 
+  const handlePresetChange = (preset: DateRangePreset) => {
+    setSelectedPreset(preset);
+    setShowPresetMenu(false);
+    
+    // Initialize custom dates to last 7 days if switching to custom
+    if (preset === 'custom') {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - 6);
+      setCustomStartDate(start);
+      setCustomEndDate(end);
+    }
+  };
+
   return (
     <ScrollView 
       style={styles.container}
       contentContainerStyle={styles.scrollContent}>
       <View style={styles.header}>
         <Text variant="heading">Graph</Text>
-        <Text variant="body" color="textSecondary">
-          Last 7 days • {totalEvents} total events
-        </Text>
+        {dateRange && (
+          <Text variant="body" color="textSecondary">
+            {totalEvents} events
+          </Text>
+        )}
       </View>
+
+      {/* Date Range Selector */}
+      <View style={styles.filterContainer}>
+        <TouchableOpacity
+          style={styles.filterButton}
+          onPress={() => setShowPresetMenu(!showPresetMenu)}>
+          <Text variant="body" style={styles.filterButtonText}>
+            {getPresetLabel()}
+          </Text>
+          <Text style={styles.filterButtonIcon}>▼</Text>
+        </TouchableOpacity>
+
+        {showPresetMenu && (
+          <View style={styles.presetMenu}>
+            <TouchableOpacity
+              style={[styles.presetOption, selectedPreset === '7days' && styles.presetOptionActive]}
+              onPress={() => handlePresetChange('7days')}>
+              <Text style={[styles.presetOptionText, selectedPreset === '7days' && styles.presetOptionTextActive]}>
+                Last 7 days
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.presetOption, selectedPreset === '30days' && styles.presetOptionActive]}
+              onPress={() => handlePresetChange('30days')}>
+              <Text style={[styles.presetOptionText, selectedPreset === '30days' && styles.presetOptionTextActive]}>
+                Last 30 days
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.presetOption, selectedPreset === '90days' && styles.presetOptionActive]}
+              onPress={() => handlePresetChange('90days')}>
+              <Text style={[styles.presetOptionText, selectedPreset === '90days' && styles.presetOptionTextActive]}>
+                Last 90 days
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.presetOption, selectedPreset === 'all' && styles.presetOptionActive]}
+              onPress={() => handlePresetChange('all')}>
+              <Text style={[styles.presetOptionText, selectedPreset === 'all' && styles.presetOptionTextActive]}>
+                All time
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.presetOption,
+                {borderBottomWidth: 0},
+                selectedPreset === 'custom' && styles.presetOptionActive
+              ]}
+              onPress={() => handlePresetChange('custom')}>
+              <Text style={[styles.presetOptionText, selectedPreset === 'custom' && styles.presetOptionTextActive]}>
+                Custom range
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+
+      {/* Custom Date Range Picker */}
+      {selectedPreset === 'custom' && (
+        <View style={styles.customDateContainer}>
+          <TouchableOpacity
+            style={styles.dateButton}
+            onPress={() => setShowStartDatePicker(true)}>
+            <Text variant="caption" color="textSecondary">From</Text>
+            <Text variant="body">{customStartDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}</Text>
+          </TouchableOpacity>
+
+          <Text variant="body" color="textSecondary">→</Text>
+
+          <TouchableOpacity
+            style={styles.dateButton}
+            onPress={() => setShowEndDatePicker(true)}>
+            <Text variant="caption" color="textSecondary">To</Text>
+            <Text variant="body">{customEndDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <Card padding="lg" style={styles.chartCard}>
         {data.length > 0 && data.some(d => d.count > 0) ? (
@@ -164,6 +428,103 @@ const GraphScreen = () => {
           </View>
         )}
       </Card>
+
+      {/* Date Pickers for Custom Range */}
+      {showStartDatePicker && Platform.OS === 'ios' && (
+        <Modal transparent animationType="fade">
+          <View style={styles.pickerModalOverlay}>
+            <TouchableOpacity
+              style={styles.pickerBackdrop}
+              activeOpacity={1}
+              onPress={() => setShowStartDatePicker(false)}
+            />
+            <View style={styles.pickerContainer}>
+              <View style={styles.pickerHeader}>
+                <TouchableOpacity onPress={() => setShowStartDatePicker(false)}>
+                  <Text style={styles.pickerButton}>Done</Text>
+                </TouchableOpacity>
+              </View>
+              <DateTimePicker
+                value={customStartDate}
+                mode="date"
+                display="spinner"
+                onChange={(event, date) => {
+                  if (date) {
+                    setCustomStartDate(date);
+                  }
+                }}
+                themeVariant="dark"
+                textColor={theme.colors.text}
+                maximumDate={customEndDate}
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {showStartDatePicker && Platform.OS === 'android' && (
+        <DateTimePicker
+          value={customStartDate}
+          mode="date"
+          display="default"
+          onChange={(event, date) => {
+            setShowStartDatePicker(false);
+            if (date) {
+              setCustomStartDate(date);
+            }
+          }}
+          maximumDate={customEndDate}
+        />
+      )}
+
+      {showEndDatePicker && Platform.OS === 'ios' && (
+        <Modal transparent animationType="fade">
+          <View style={styles.pickerModalOverlay}>
+            <TouchableOpacity
+              style={styles.pickerBackdrop}
+              activeOpacity={1}
+              onPress={() => setShowEndDatePicker(false)}
+            />
+            <View style={styles.pickerContainer}>
+              <View style={styles.pickerHeader}>
+                <TouchableOpacity onPress={() => setShowEndDatePicker(false)}>
+                  <Text style={styles.pickerButton}>Done</Text>
+                </TouchableOpacity>
+              </View>
+              <DateTimePicker
+                value={customEndDate}
+                mode="date"
+                display="spinner"
+                onChange={(event, date) => {
+                  if (date) {
+                    setCustomEndDate(date);
+                  }
+                }}
+                themeVariant="dark"
+                textColor={theme.colors.text}
+                minimumDate={customStartDate}
+                maximumDate={new Date()}
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {showEndDatePicker && Platform.OS === 'android' && (
+        <DateTimePicker
+          value={customEndDate}
+          mode="date"
+          display="default"
+          onChange={(event, date) => {
+            setShowEndDatePicker(false);
+            if (date) {
+              setCustomEndDate(date);
+            }
+          }}
+          minimumDate={customStartDate}
+          maximumDate={new Date()}
+        />
+      )}
     </ScrollView>
   );
 };
@@ -179,6 +540,79 @@ const styles = StyleSheet.create({
   header: {
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
+  },
+  filterContainer: {
+    paddingHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+    position: 'relative',
+    zIndex: 1000,
+  },
+  filterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+  },
+  filterButtonText: {
+    flex: 1,
+  },
+  filterButtonIcon: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginLeft: theme.spacing.xs,
+  },
+  presetMenu: {
+    position: 'absolute',
+    top: 50,
+    left: theme.spacing.lg,
+    right: theme.spacing.lg,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    ...theme.shadows.lg,
+    zIndex: 1001,
+  },
+  presetOption: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  presetOptionActive: {
+    backgroundColor: theme.colors.primary + '20',
+  },
+  presetOptionText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  presetOptionTextActive: {
+    color: theme.colors.primary,
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  customDateContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+    gap: theme.spacing.md,
+  },
+  dateButton: {
+    flex: 1,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    alignItems: 'center',
+    minHeight: 52,
   },
   chartCard: {
     margin: theme.spacing.md,
@@ -220,7 +654,8 @@ const styles = StyleSheet.create({
   },
   barLabel: {
     marginTop: theme.spacing.xs,
-    fontSize: theme.typography.fontSize.xs,
+    fontSize: 10,
+    textAlign: 'center',
   },
   barValue: {
     marginTop: 2,
@@ -255,6 +690,31 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: 'center',
+  },
+  pickerModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  pickerBackdrop: {
+    flex: 1,
+  },
+  pickerContainer: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderTopLeftRadius: theme.borderRadius.xl,
+    borderTopRightRadius: theme.borderRadius.xl,
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    padding: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  pickerButton: {
+    color: theme.colors.primary,
+    fontSize: theme.typography.fontSize.md,
+    fontWeight: theme.typography.fontWeight.semibold,
   },
 });
 
