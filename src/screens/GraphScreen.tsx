@@ -1,6 +1,7 @@
 import React, {useState, useEffect} from 'react';
 import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Platform, Modal} from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
@@ -27,10 +28,19 @@ const GraphScreen = () => {
   const [customEndDate, setCustomEndDate] = useState(new Date());
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [visibleEventTypes, setVisibleEventTypes] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadData();
   }, [selectedPreset, customStartDate, customEndDate]);
+
+  // Initialize visible event types when event types load
+  useEffect(() => {
+    if (eventTypes.length > 0 && visibleEventTypes.size === 0) {
+      setVisibleEventTypes(new Set(eventTypes.map(t => t.id)));
+    }
+  }, [eventTypes]);
 
   const loadData = async () => {
     try {
@@ -268,6 +278,46 @@ const GraphScreen = () => {
     }
   };
 
+  const toggleEventTypeVisibility = (typeId: string) => {
+    const newVisible = new Set(visibleEventTypes);
+    if (newVisible.has(typeId)) {
+      newVisible.delete(typeId);
+    } else {
+      newVisible.add(typeId);
+    }
+    setVisibleEventTypes(newVisible);
+  };
+
+  const selectAllEventTypes = () => {
+    setVisibleEventTypes(new Set(eventTypes.map(t => t.id)));
+  };
+
+  const deselectAllEventTypes = () => {
+    setVisibleEventTypes(new Set());
+  };
+
+  // Filter data based on visible event types
+  const filteredData = data.map(point => {
+    const filteredEventsByType: {[typeId: string]: number} = {};
+    let filteredCount = 0;
+    
+    Object.keys(point.eventsByType).forEach(typeId => {
+      if (visibleEventTypes.has(typeId)) {
+        filteredEventsByType[typeId] = point.eventsByType[typeId];
+        filteredCount += point.eventsByType[typeId];
+      }
+    });
+    
+    return {
+      ...point,
+      eventsByType: filteredEventsByType,
+      count: filteredCount,
+    };
+  });
+
+  const filteredMaxCount = Math.max(...filteredData.map(d => d.count), 1);
+  const visibleEventTypesArray = eventTypes.filter(t => visibleEventTypes.has(t.id));
+
   return (
     <ScrollView 
       style={styles.container}
@@ -281,7 +331,7 @@ const GraphScreen = () => {
         )}
       </View>
 
-      {/* Date Range Selector */}
+      {/* Date Range Selector and Filter */}
       <View style={styles.filterContainer}>
         <TouchableOpacity
           style={styles.filterButton}
@@ -290,6 +340,21 @@ const GraphScreen = () => {
             {getPresetLabel()}
           </Text>
           <Text style={styles.filterButtonIcon}>▼</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.typeFilterButton}
+          onPress={() => setShowFilterModal(true)}>
+          <Ionicons 
+            name="funnel-outline" 
+            size={22} 
+            color={theme.colors.text} 
+          />
+          {visibleEventTypes.size < eventTypes.length && (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{visibleEventTypes.size}</Text>
+            </View>
+          )}
         </TouchableOpacity>
 
         {showPresetMenu && (
@@ -359,11 +424,11 @@ const GraphScreen = () => {
       )}
 
       <Card padding="lg" style={styles.chartCard}>
-        {data.length > 0 && data.some(d => d.count > 0) ? (
+        {filteredData.length > 0 && filteredData.some(d => d.count > 0) ? (
           <View style={styles.chartContainer}>
             <View style={styles.chart}>
-              {data.map((point, index) => {
-                const height = (point.count / maxCount) * 200;
+              {filteredData.map((point, index) => {
+                const height = (point.count / filteredMaxCount) * 200;
                 const eventTypeIds = Object.keys(point.eventsByType);
 
                 return (
@@ -372,7 +437,7 @@ const GraphScreen = () => {
                       <View style={styles.barStack}>
                         {eventTypeIds.map((typeId, typeIndex) => {
                           const typeCount = point.eventsByType[typeId];
-                          const typeHeight = (typeCount / maxCount) * 200;
+                          const typeHeight = (typeCount / filteredMaxCount) * 200;
                           return (
                             <View
                               key={typeId}
@@ -405,7 +470,7 @@ const GraphScreen = () => {
 
             {/* Legend */}
             <View style={styles.legend}>
-              {eventTypes.map(type => (
+              {visibleEventTypesArray.map(type => (
                 <View key={type.id} style={styles.legendItem}>
                   <View
                     style={[
@@ -413,6 +478,9 @@ const GraphScreen = () => {
                       {backgroundColor: type.color},
                     ]}
                   />
+                  {type.icon && (
+                    <Text style={styles.legendEmoji}>{type.icon}</Text>
+                  )}
                   <Text variant="caption" style={styles.legendText}>
                     {type.name}
                   </Text>
@@ -525,6 +593,80 @@ const GraphScreen = () => {
           maximumDate={new Date()}
         />
       )}
+
+      {/* Event Type Filter Modal */}
+      {showFilterModal && (
+        <Modal transparent animationType="fade">
+          <View style={styles.filterModalOverlay}>
+            <TouchableOpacity
+              style={styles.filterModalBackdrop}
+              activeOpacity={1}
+              onPress={() => setShowFilterModal(false)}
+            />
+            <View style={styles.filterModalContainer}>
+              <View style={styles.filterModalHeader}>
+                <Text variant="subheading">Filter Event Types</Text>
+                <TouchableOpacity onPress={() => setShowFilterModal(false)}>
+                  <Text style={styles.filterModalClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.filterModalActions}>
+                <TouchableOpacity
+                  style={styles.filterModalActionButton}
+                  onPress={selectAllEventTypes}>
+                  <Text variant="label" color="primary">Select All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.filterModalActionButton}
+                  onPress={deselectAllEventTypes}>
+                  <Text variant="label" color="textSecondary">Deselect All</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={styles.filterModalList}>
+                {eventTypes.map(type => (
+                  <TouchableOpacity
+                    key={type.id}
+                    style={styles.filterModalItem}
+                    onPress={() => toggleEventTypeVisibility(type.id)}>
+                    <View style={styles.filterModalItemLeft}>
+                      <View
+                        style={[
+                          styles.filterModalCheckbox,
+                          visibleEventTypes.has(type.id) && styles.filterModalCheckboxChecked,
+                        ]}>
+                        {visibleEventTypes.has(type.id) && (
+                          <Text style={styles.filterModalCheckmark}>✓</Text>
+                        )}
+                      </View>
+                      <View
+                        style={[
+                          styles.filterModalColorDot,
+                          {backgroundColor: type.color},
+                        ]}
+                      />
+                      {type.icon && (
+                        <Text style={styles.filterModalEmoji}>{type.icon}</Text>
+                      )}
+                      <Text variant="body">{type.name}</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View style={styles.filterModalFooter}>
+                <Button
+                  title="Done"
+                  onPress={() => setShowFilterModal(false)}
+                  variant="primary"
+                  size="medium"
+                />
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
     </ScrollView>
   );
 };
@@ -542,12 +684,15 @@ const styles = StyleSheet.create({
     paddingBottom: theme.spacing.md,
   },
   filterContainer: {
+    flexDirection: 'row',
     paddingHorizontal: theme.spacing.lg,
     marginBottom: theme.spacing.md,
     position: 'relative',
     zIndex: 1000,
+    gap: theme.spacing.sm,
   },
   filterButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -569,8 +714,8 @@ const styles = StyleSheet.create({
   presetMenu: {
     position: 'absolute',
     top: 50,
-    left: theme.spacing.lg,
-    right: theme.spacing.lg,
+    left: 0,
+    right: 60,
     backgroundColor: theme.colors.surfaceElevated,
     borderRadius: theme.borderRadius.md,
     borderWidth: 1,
@@ -681,8 +826,137 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.sm,
     marginRight: theme.spacing.xs,
   },
+  legendEmoji: {
+    fontSize: 14,
+    marginRight: theme.spacing.xs,
+    lineHeight: 16,
+  },
   legendText: {
     color: theme.colors.textSecondary,
+  },
+  typeFilterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    minWidth: 48,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    backgroundColor: theme.colors.primary,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  filterBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: theme.typography.fontWeight.bold,
+  },
+  filterModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+  },
+  filterModalBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  filterModalContainer: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.xl,
+    width: '100%',
+    maxWidth: 400,
+    maxHeight: '80%',
+    overflow: 'hidden',
+  },
+  filterModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  filterModalClose: {
+    fontSize: 24,
+    color: theme.colors.text,
+    lineHeight: 24,
+  },
+  filterModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    padding: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  filterModalActionButton: {
+    padding: theme.spacing.xs,
+  },
+  filterModalList: {
+    maxHeight: 400,
+  },
+  filterModalItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  filterModalItemLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+  },
+  filterModalCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: theme.borderRadius.sm,
+    borderWidth: 2,
+    borderColor: theme.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterModalCheckboxChecked: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  filterModalCheckmark: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: theme.typography.fontWeight.bold,
+  },
+  filterModalColorDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+  },
+  filterModalEmoji: {
+    fontSize: 20,
+    lineHeight: 24,
+  },
+  filterModalFooter: {
+    padding: theme.spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
   },
   emptyState: {
     padding: theme.spacing.xxl,
