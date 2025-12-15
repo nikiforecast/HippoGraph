@@ -356,51 +356,67 @@ const GraphScreen = () => {
             </View>
           )}
         </TouchableOpacity>
-
-        {showPresetMenu && (
-          <View style={styles.presetMenu}>
-            <TouchableOpacity
-              style={[styles.presetOption, selectedPreset === '7days' && styles.presetOptionActive]}
-              onPress={() => handlePresetChange('7days')}>
-              <Text style={[styles.presetOptionText, selectedPreset === '7days' && styles.presetOptionTextActive]}>
-                Last 7 days
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.presetOption, selectedPreset === '30days' && styles.presetOptionActive]}
-              onPress={() => handlePresetChange('30days')}>
-              <Text style={[styles.presetOptionText, selectedPreset === '30days' && styles.presetOptionTextActive]}>
-                Last 30 days
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.presetOption, selectedPreset === '90days' && styles.presetOptionActive]}
-              onPress={() => handlePresetChange('90days')}>
-              <Text style={[styles.presetOptionText, selectedPreset === '90days' && styles.presetOptionTextActive]}>
-                Last 90 days
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.presetOption, selectedPreset === 'all' && styles.presetOptionActive]}
-              onPress={() => handlePresetChange('all')}>
-              <Text style={[styles.presetOptionText, selectedPreset === 'all' && styles.presetOptionTextActive]}>
-                All time
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.presetOption,
-                {borderBottomWidth: 0},
-                selectedPreset === 'custom' && styles.presetOptionActive
-              ]}
-              onPress={() => handlePresetChange('custom')}>
-              <Text style={[styles.presetOptionText, selectedPreset === 'custom' && styles.presetOptionTextActive]}>
-                Custom range
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
       </View>
+
+      {/* Date Range Preset Modal */}
+      {showPresetMenu && (
+        <Modal transparent animationType="fade">
+          <View style={styles.filterModalOverlay}>
+            <TouchableOpacity
+              style={styles.filterModalBackdrop}
+              activeOpacity={1}
+              onPress={() => setShowPresetMenu(false)}
+            />
+            <View style={styles.presetMenuModal}>
+              <View style={styles.filterModalHeader}>
+                <Text variant="subheading">Select Date Range</Text>
+                <TouchableOpacity onPress={() => setShowPresetMenu(false)}>
+                  <Text style={styles.filterModalClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity
+                style={[styles.presetOption, selectedPreset === '7days' && styles.presetOptionActive]}
+                onPress={() => handlePresetChange('7days')}>
+                <Text style={[styles.presetOptionText, selectedPreset === '7days' && styles.presetOptionTextActive]}>
+                  Last 7 days
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.presetOption, selectedPreset === '30days' && styles.presetOptionActive]}
+                onPress={() => handlePresetChange('30days')}>
+                <Text style={[styles.presetOptionText, selectedPreset === '30days' && styles.presetOptionTextActive]}>
+                  Last 30 days
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.presetOption, selectedPreset === '90days' && styles.presetOptionActive]}
+                onPress={() => handlePresetChange('90days')}>
+                <Text style={[styles.presetOptionText, selectedPreset === '90days' && styles.presetOptionTextActive]}>
+                  Last 90 days
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.presetOption, selectedPreset === 'all' && styles.presetOptionActive]}
+                onPress={() => handlePresetChange('all')}>
+                <Text style={[styles.presetOptionText, selectedPreset === 'all' && styles.presetOptionTextActive]}>
+                  All time
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.presetOption,
+                  {borderBottomWidth: 0},
+                  selectedPreset === 'custom' && styles.presetOptionActive
+                ]}
+                onPress={() => handlePresetChange('custom')}>
+                <Text style={[styles.presetOptionText, selectedPreset === 'custom' && styles.presetOptionTextActive]}>
+                  Custom range
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+      )}
 
       {/* Custom Date Range Picker */}
       {selectedPreset === 'custom' && (
@@ -687,8 +703,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: theme.spacing.lg,
     marginBottom: theme.spacing.md,
-    position: 'relative',
-    zIndex: 1000,
     gap: theme.spacing.sm,
   },
   filterButton: {
@@ -711,20 +725,15 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     marginLeft: theme.spacing.xs,
   },
-  presetMenu: {
-    position: 'absolute',
-    top: 50,
-    left: 0,
-    right: 60,
+  presetMenuModal: {
     backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    ...theme.shadows.lg,
-    zIndex: 1001,
+    borderRadius: theme.borderRadius.xl,
+    width: '100%',
+    maxWidth: 400,
+    overflow: 'hidden',
   },
   presetOption: {
-    paddingHorizontal: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
