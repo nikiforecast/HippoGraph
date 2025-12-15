@@ -650,18 +650,16 @@ const GraphScreen = () => {
                       <View
                         style={[
                           styles.filterModalCheckbox,
-                          visibleEventTypes.has(type.id) && styles.filterModalCheckboxChecked,
+                          {borderColor: type.color},
+                          visibleEventTypes.has(type.id) && {
+                            backgroundColor: type.color,
+                            borderColor: type.color,
+                          },
                         ]}>
                         {visibleEventTypes.has(type.id) && (
                           <Text style={styles.filterModalCheckmark}>✓</Text>
                         )}
                       </View>
-                      <View
-                        style={[
-                          styles.filterModalColorDot,
-                          {backgroundColor: type.color},
-                        ]}
-                      />
                       {type.icon && (
                         <Text style={styles.filterModalEmoji}>{type.icon}</Text>
                       )}
@@ -936,27 +934,19 @@ const styles = StyleSheet.create({
     gap: theme.spacing.md,
   },
   filterModalCheckbox: {
-    width: 24,
-    height: 24,
-    borderRadius: theme.borderRadius.sm,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     borderWidth: 2,
     borderColor: theme.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterModalCheckboxChecked: {
-    backgroundColor: theme.colors.primary,
-    borderColor: theme.colors.primary,
-  },
   filterModalCheckmark: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: theme.typography.fontWeight.bold,
-  },
-  filterModalColorDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    lineHeight: 20,
   },
   filterModalEmoji: {
     fontSize: 20,
