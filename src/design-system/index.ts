@@ -22,3 +22,6 @@ export type {InputProps} from './components/Input';
 
 export {BottomModal} from './components/BottomModal';
 
+export {Tabs} from './components/Tabs';
+export type {TabsProps, Tab} from './components/Tabs';
+

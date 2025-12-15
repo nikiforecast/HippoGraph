@@ -18,6 +18,7 @@ export interface EventType {
   icon?: string;
   valueType?: ValueType;
   unitType?: UnitType;
+  isPreset?: boolean; // True for built-in preset event types, false/undefined for user-created
 }
 
 export type TimeFrame = 'day' | 'week' | 'month' | 'custom';

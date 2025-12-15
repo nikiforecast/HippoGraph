@@ -5,29 +5,40 @@ const EVENTS_KEY = '@hippograph:events';
 const EVENT_TYPES_KEY = '@hippograph:eventTypes';
 
 class StorageService {
+  // Preset event types that come with the app
+  private getPresetEventTypes(): EventType[] {
+    return [
+      {id: 'preset_1', name: 'Headache', color: '#FF6B9D', icon: '🤕', isPreset: true, valueType: 'rating'},
+      {id: 'preset_2', name: 'Exercise', color: '#4ECDC4', icon: '💪', isPreset: true, valueType: 'units', unitType: 'time'},
+      {id: 'preset_3', name: 'Sleep', color: '#A78BFA', icon: '😴', isPreset: true, valueType: 'units', unitType: 'time'},
+      {id: 'preset_4', name: 'Mood', color: '#FFB84D', icon: '😊', isPreset: true, valueType: 'rating'},
+      {id: 'preset_5', name: 'Water', color: '#60A5FA', icon: '💧', isPreset: true, valueType: 'units', unitType: 'volume'},
+      {id: 'preset_6', name: 'Meditation', color: '#9D4EDD', icon: '🧘', isPreset: true, valueType: 'units', unitType: 'time'},
+      {id: 'preset_7', name: 'Caffeine', color: '#34D399', icon: '☕', isPreset: true, valueType: 'units', unitType: 'volume'},
+      {id: 'preset_8', name: 'Stress', color: '#F472B6', icon: '😰', isPreset: true, valueType: 'rating'},
+    ];
+  }
+
   // Event Types
   async getEventTypes(): Promise<EventType[]> {
     try {
       const data = await AsyncStorage.getItem(EVENT_TYPES_KEY);
-      if (data) {
-        return JSON.parse(data);
-      }
-      // Default event types
-      return [
-        {id: '1', name: 'Headache', color: '#FF6B6B'},
-        {id: '2', name: 'Exercise', color: '#4ECDC4'},
-        {id: '3', name: 'Sleep', color: '#45B7D1'},
-        {id: '4', name: 'Mood', color: '#FFA07A'},
-      ];
+      const customTypes: EventType[] = data ? JSON.parse(data) : [];
+      
+      // Always merge preset types with custom types
+      const presetTypes = this.getPresetEventTypes();
+      return [...presetTypes, ...customTypes];
     } catch (error) {
       console.error('Error getting event types:', error);
-      return [];
+      return this.getPresetEventTypes();
     }
   }
 
   async saveEventTypes(eventTypes: EventType[]): Promise<void> {
     try {
-      await AsyncStorage.setItem(EVENT_TYPES_KEY, JSON.stringify(eventTypes));
+      // Only save custom event types (filter out preset types)
+      const customTypes = eventTypes.filter(type => !type.isPreset);
+      await AsyncStorage.setItem(EVENT_TYPES_KEY, JSON.stringify(customTypes));
     } catch (error) {
       console.error('Error saving event types:', error);
       throw error;

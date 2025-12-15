@@ -113,6 +113,11 @@ export const BottomModal: React.FC<BottomModalProps> = ({
     };
   }, []);
 
+  // Adjust max height when keyboard is visible to prevent content going off screen
+  const adjustedMaxHeight = keyboardHeight > 0 
+    ? `${100 - ((keyboardHeight / 7.5))}%`  // Dynamically reduce height based on keyboard
+    : maxHeight;
+
   return (
     <Modal
       visible={visible || isClosing}
@@ -131,10 +136,10 @@ export const BottomModal: React.FC<BottomModalProps> = ({
         <Animated.View
           style={[
             styles.modalContainer,
-            {maxHeight},
+            {maxHeight: adjustedMaxHeight},
             {transform: [{translateY: slideAnim}]},
             keyboardHeight > 0 && {
-              bottom: keyboardHeight - (Platform.OS === 'ios' ? insets.bottom : 0),
+              marginBottom: keyboardHeight - (Platform.OS === 'ios' ? insets.bottom : 0),
             },
           ]}>
           <View style={styles.handle} />
@@ -150,7 +155,10 @@ export const BottomModal: React.FC<BottomModalProps> = ({
 
           <ScrollView
             style={styles.scrollView}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              footer && {paddingBottom: 100}
+            ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {children}
@@ -206,7 +214,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: theme.spacing.lg,
-    paddingBottom: theme.spacing.xxl,
+    paddingBottom: theme.spacing.lg,
   },
   footerContainer: {
     flexShrink: 0,

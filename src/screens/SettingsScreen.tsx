@@ -3,7 +3,7 @@ import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated} from 'r
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
-import {Card, Text, theme} from '../design-system';
+import {Card, Text, theme, Tabs} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType} from '../types';
 import CreateEventTypeModal from './CreateEventTypeModal';
@@ -16,6 +16,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [editingEventType, setEditingEventType] = useState<EventType | undefined>(undefined);
+  const [activeTab, setActiveTab] = useState<'preset' | 'custom'>('preset');
 
   useEffect(() => {
     loadEventTypes();
@@ -67,11 +68,25 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     setEditingEventType(undefined);
   };
 
+  // Filter event types based on active tab
+  const filteredEventTypes = eventTypes.filter(type => {
+    if (activeTab === 'preset') {
+      return type.isPreset === true;
+    } else {
+      return !type.isPreset; // Custom types (isPreset is false or undefined)
+    }
+  });
+
   const renderRightActions = (
     progress: Animated.AnimatedInterpolation<number>,
     dragX: Animated.AnimatedInterpolation<number>,
     type: EventType,
   ) => {
+    // Don't show delete for preset types
+    if (type.isPreset) {
+      return null;
+    }
+
     const trans = dragX.interpolate({
       inputRange: [-100, 0],
       outputRange: [0, 100],
@@ -117,18 +132,30 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text variant="subheading">Event types</Text>
-            <TouchableOpacity
-              onPress={() => setCreateModalVisible(true)}
-              style={styles.addButton}>
-              <Text variant="label" color="primary">
-                + Add event type
-              </Text>
-            </TouchableOpacity>
+            {activeTab === 'custom' && (
+              <TouchableOpacity
+                onPress={() => setCreateModalVisible(true)}
+                style={styles.addButton}>
+                <Text variant="label" color="primary">
+                  + Add event type
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
 
-          {eventTypes.length > 0 ? (
+          <Tabs
+            tabs={[
+              {key: 'preset', label: 'Preset'},
+              {key: 'custom', label: 'Custom'},
+            ]}
+            activeTab={activeTab}
+            onTabChange={(key) => setActiveTab(key as 'preset' | 'custom')}
+            style={styles.tabs}
+          />
+
+          {filteredEventTypes.length > 0 ? (
             <View style={styles.eventTypesList}>
-              {eventTypes.map(type => (
+              {filteredEventTypes.map(type => (
                 <Swipeable
                   key={type.id}
                   renderRightActions={(progress, dragX) =>
@@ -140,7 +167,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                   <Card 
                     padding="md" 
                     style={styles.eventTypeCard}
-                    onPress={() => handleEditEventType(type)}>
+                    onPress={() => !type.isPreset && handleEditEventType(type)}>
                     <View style={styles.eventTypeRow}>
                       <View
                         style={[
@@ -154,7 +181,9 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                       <Text variant="body" style={styles.eventTypeName}>
                         {type.name}
                       </Text>
-                      <Text style={styles.chevron}>›</Text>
+                      {!type.isPreset && (
+                        <Text style={styles.chevron}>›</Text>
+                      )}
                     </View>
                   </Card>
                 </Swipeable>
@@ -163,7 +192,9 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
           ) : (
             <Card padding="lg" style={styles.emptyCard}>
               <Text variant="body" color="textSecondary" style={styles.emptyText}>
-                No event types yet.{'\n'}Create one to start tracking events!
+                {activeTab === 'preset' 
+                  ? 'No preset event types yet.' 
+                  : 'No custom event types yet.\nTap "+ Add event type" to create one!'}
               </Text>
             </Card>
           )}
@@ -233,6 +264,9 @@ const styles = StyleSheet.create({
   addButton: {
     paddingHorizontal: theme.spacing.sm,
     paddingVertical: theme.spacing.xs,
+  },
+  tabs: {
+    marginBottom: theme.spacing.md,
   },
   eventTypesList: {
     gap: theme.spacing.sm,
