@@ -241,6 +241,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   }, []);
 
   const handleSave = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const timestamp = selectedDate.getTime();
       
@@ -361,7 +362,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   }
                 }}
                 style={styles.addButton}>
-                <Text style={styles.addButtonText}>+ Add</Text>
+                <Text style={styles.addButtonText}>+ Add event type</Text>
               </TouchableOpacity>
             </View>
             <ScrollView
@@ -404,7 +405,15 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               ],
                             },
                           ]}>
-                          <Text style={styles.typeCardText}>{type.name}</Text>
+                          {type.icon && (
+                            <Text style={styles.typeCardEmoji}>{type.icon}</Text>
+                          )}
+                          <Text 
+                            style={styles.typeCardText}
+                            numberOfLines={1}
+                            ellipsizeMode="tail">
+                            {type.name}
+                          </Text>
                         </View>
                       </View>
                     ))}
@@ -623,15 +632,21 @@ const styles = StyleSheet.create({
     marginRight: ITEM_SPACING,
   },
   typeCard: {
-    height: 70,
+    minHeight: 70,
     borderRadius: theme.borderRadius.lg,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingVertical: theme.spacing.sm,
     ...theme.shadows.md,
+  },
+  typeCardEmoji: {
+    fontSize: 28,
+    marginBottom: theme.spacing.xs,
+    lineHeight: 32,
   },
   typeCardText: {
     color: '#FFFFFF',
-    fontSize: theme.typography.fontSize.lg,
+    fontSize: theme.typography.fontSize.md,
     fontWeight: '600',
     textAlign: 'center',
     paddingHorizontal: theme.spacing.sm,

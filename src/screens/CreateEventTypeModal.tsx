@@ -27,6 +27,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 }) => {
   const [formName, setFormName] = useState('');
   const [formColor, setFormColor] = useState(COLORS[0]);
+  const [formEmoji, setFormEmoji] = useState('');
 
   // Debug logging
   useEffect(() => {
@@ -38,9 +39,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     if (eventType) {
       setFormName(eventType.name);
       setFormColor(eventType.color);
+      setFormEmoji(eventType.icon || '');
     } else {
       setFormName('');
       setFormColor(COLORS[0]);
+      setFormEmoji('');
     }
   }, [eventType, visible]);
 
@@ -57,6 +60,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           ...eventType,
           name: formName.trim(),
           color: formColor,
+          icon: formEmoji.trim() || undefined,
         };
         const allTypes = await StorageService.getEventTypes();
         const updatedTypes = allTypes.map(t =>
@@ -69,11 +73,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           id: Date.now().toString(),
           name: formName.trim(),
           color: formColor,
+          icon: formEmoji.trim() || undefined,
         };
         await StorageService.addEventType(newEventType);
       }
       setFormName('');
       setFormColor(COLORS[0]);
+      setFormEmoji('');
       onEventTypeCreated();
       onClose();
     } catch (error) {
@@ -124,6 +130,20 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
       <View style={styles.inputSection}>
         <Text variant="label" style={styles.inputLabel}>
+          Emoji (optional)
+        </Text>
+        <TextInput
+          style={styles.emojiInput}
+          value={formEmoji}
+          onChangeText={setFormEmoji}
+          placeholder=""
+          maxLength={10}
+          keyboardType="default"
+        />
+      </View>
+
+      <View style={styles.colorSection}>
+        <Text variant="label" style={styles.inputLabel}>
           Color
         </Text>
         <View style={styles.colorGrid}>
@@ -148,6 +168,9 @@ const styles = StyleSheet.create({
   inputSection: {
     marginBottom: theme.spacing.lg,
   },
+  colorSection: {
+    marginBottom: 0,
+  },
   inputLabel: {
     marginBottom: theme.spacing.xs,
   },
@@ -161,6 +184,18 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     backgroundColor: theme.colors.background,
     minHeight: 52,
+  },
+  emojiInput: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    fontSize: 32,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.background,
+    minHeight: 52,
+    textAlign: 'center',
   },
   colorGrid: {
     flexDirection: 'row',

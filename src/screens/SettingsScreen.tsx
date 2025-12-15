@@ -121,7 +121,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
               onPress={() => setCreateModalVisible(true)}
               style={styles.addButton}>
               <Text variant="label" color="primary">
-                + Add
+                + Add event type
               </Text>
             </TouchableOpacity>
           </View>
@@ -148,6 +148,9 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                           {backgroundColor: type.color},
                         ]}
                       />
+                      {type.icon && (
+                        <Text style={styles.emoji}>{type.icon}</Text>
+                      )}
                       <Text variant="body" style={styles.eventTypeName}>
                         {type.name}
                       </Text>
@@ -246,6 +249,11 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     marginRight: theme.spacing.md,
+  },
+  emoji: {
+    fontSize: 24,
+    marginRight: theme.spacing.sm,
+    lineHeight: 28,
   },
   eventTypeName: {
     flex: 1,
