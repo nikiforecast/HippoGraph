@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import {BottomModal, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {EventType} from '../types';
+import {EventType, ValueType, UnitType} from '../types';
 
 interface CreateEventTypeModalProps {
   visible: boolean;
@@ -19,6 +19,22 @@ interface CreateEventTypeModalProps {
 
 const COLORS = theme.colors.eventColors.slice(0, 6);
 
+const VALUE_TYPES: {value: ValueType, label: string}[] = [
+  {value: 'none', label: 'None'},
+  {value: 'units', label: 'Units'},
+  {value: 'rating', label: 'Rating'},
+  {value: 'size', label: 'Size'},
+  {value: 'rag', label: 'RAG'},
+];
+
+const UNIT_TYPES: {value: UnitType, label: string}[] = [
+  {value: 'volume', label: 'Volume'},
+  {value: 'time', label: 'Time'},
+  {value: 'distance', label: 'Distance'},
+  {value: 'weight', label: 'Weight'},
+  {value: 'height', label: 'Height'},
+];
+
 const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   visible,
   onClose,
@@ -28,6 +44,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [formName, setFormName] = useState('');
   const [formColor, setFormColor] = useState(COLORS[0]);
   const [formEmoji, setFormEmoji] = useState('');
+  const [formValueType, setFormValueType] = useState<ValueType>('none');
+  const [formUnitType, setFormUnitType] = useState<UnitType>('volume');
 
   // Debug logging
   useEffect(() => {
@@ -40,10 +58,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       setFormName(eventType.name);
       setFormColor(eventType.color);
       setFormEmoji(eventType.icon || '');
+      setFormValueType(eventType.valueType || 'none');
+      setFormUnitType(eventType.unitType || 'volume');
     } else {
       setFormName('');
       setFormColor(COLORS[0]);
       setFormEmoji('');
+      setFormValueType('none');
+      setFormUnitType('volume');
     }
   }, [eventType, visible]);
 
@@ -61,6 +83,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           name: formName.trim(),
           color: formColor,
           icon: formEmoji.trim() || undefined,
+          valueType: formValueType,
+          unitType: formValueType === 'units' ? formUnitType : undefined,
         };
         const allTypes = await StorageService.getEventTypes();
         const updatedTypes = allTypes.map(t =>
@@ -74,12 +98,16 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           name: formName.trim(),
           color: formColor,
           icon: formEmoji.trim() || undefined,
+          valueType: formValueType,
+          unitType: formValueType === 'units' ? formUnitType : undefined,
         };
         await StorageService.addEventType(newEventType);
       }
       setFormName('');
       setFormColor(COLORS[0]);
       setFormEmoji('');
+      setFormValueType('none');
+      setFormUnitType('volume');
       onEventTypeCreated();
       onClose();
     } catch (error) {
@@ -142,6 +170,58 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         />
       </View>
 
+      <View style={styles.inputSection}>
+        <Text variant="label" style={styles.inputLabel}>
+          Value Type
+        </Text>
+        <View style={styles.valueTypeGrid}>
+          {VALUE_TYPES.map(vt => (
+            <TouchableOpacity
+              key={vt.value}
+              style={[
+                styles.valueTypeOption,
+                formValueType === vt.value && styles.valueTypeOptionSelected,
+              ]}
+              onPress={() => setFormValueType(vt.value)}>
+              <Text 
+                style={[
+                  styles.valueTypeText,
+                  formValueType === vt.value && styles.valueTypeTextSelected,
+                ]}>
+                {vt.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {formValueType === 'units' && (
+        <View style={styles.inputSection}>
+          <Text variant="label" style={styles.inputLabel}>
+            Unit Type
+          </Text>
+          <View style={styles.unitTypeGrid}>
+            {UNIT_TYPES.map(ut => (
+              <TouchableOpacity
+                key={ut.value}
+                style={[
+                  styles.unitTypeOption,
+                  formUnitType === ut.value && styles.unitTypeOptionSelected,
+                ]}
+                onPress={() => setFormUnitType(ut.value)}>
+                <Text 
+                  style={[
+                    styles.unitTypeText,
+                    formUnitType === ut.value && styles.unitTypeTextSelected,
+                  ]}>
+                  {ut.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
+
       <View style={styles.colorSection}>
         <Text variant="label" style={styles.inputLabel}>
           Color
@@ -196,6 +276,58 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.background,
     minHeight: 52,
     textAlign: 'center',
+  },
+  valueTypeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.sm,
+  },
+  valueTypeOption: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.background,
+  },
+  valueTypeOptionSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  valueTypeText: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.text,
+  },
+  valueTypeTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  unitTypeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.sm,
+  },
+  unitTypeOption: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.background,
+  },
+  unitTypeOptionSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  unitTypeText: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.text,
+  },
+  unitTypeTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.semibold,
   },
   colorGrid: {
     flexDirection: 'row',

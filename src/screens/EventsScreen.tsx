@@ -179,6 +179,19 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     return eventType?.icon || '📝';
   };
 
+  const formatEventValue = (event: Event): string | null => {
+    const eventType = eventTypes.find(et => et.id === event.typeId);
+    if (!event.value || !eventType?.valueType || eventType.valueType === 'none') {
+      return null;
+    }
+    
+    if (eventType.valueType === 'units' && event.unitType) {
+      return `${event.value} ${event.unitType}`;
+    }
+    
+    return event.value.toString();
+  };
+
   const handleSettingsPress = () => {
     if (cogAnimationRef.current) {
       // Play the animation for 150ms
@@ -286,6 +299,11 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                       <Text variant="caption" color="textSecondary" style={styles.dateTime}>
                         {formatTime(item.timestamp)}
                       </Text>
+                      {formatEventValue(item) && (
+                        <Text variant="body" bold style={styles.eventValue}>
+                          {formatEventValue(item)}
+                        </Text>
+                      )}
                       {item.note && (
                         <Text variant="body" color="textSecondary" style={styles.note}>
                           {item.note}
@@ -401,6 +419,10 @@ const styles = StyleSheet.create({
   },
   dateTime: {
     marginBottom: theme.spacing.xs,
+  },
+  eventValue: {
+    marginTop: theme.spacing.xs,
+    color: theme.colors.primary,
   },
   note: {
     marginTop: theme.spacing.xs,

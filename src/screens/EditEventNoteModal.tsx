@@ -18,7 +18,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType} from '../types';
+import {Event, EventType, UnitType} from '../types';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const ITEM_WIDTH = 140; // Fixed width for each card
@@ -50,6 +50,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   );
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [eventValue, setEventValue] = useState<string>(event?.value?.toString() || '');
+  const [selectedUnitType, setSelectedUnitType] = useState<UnitType>(event?.unitType || 'volume');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
@@ -150,6 +152,28 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     }
   };
 
+  // Reset value when event type changes
+  useEffect(() => {
+    if (selectedTypeId && eventTypes.length > 0) {
+      const selectedType = eventTypes.find(t => t.id === selectedTypeId);
+      
+      // If changing to a different event type in record mode, reset value
+      if (isRecordMode && !event) {
+        setEventValue('');
+        if (selectedType?.valueType === 'units' && selectedType.unitType) {
+          setSelectedUnitType(selectedType.unitType);
+        }
+      }
+      // If editing an existing event, keep the value
+      else if (event && event.typeId === selectedTypeId) {
+        setEventValue(event.value?.toString() || '');
+        if (event.unitType) {
+          setSelectedUnitType(event.unitType);
+        }
+      }
+    }
+  }, [selectedTypeId, eventTypes]);
+
   // Scroll to selected item when modal opens and event types are loaded
   useEffect(() => {
     if (visible && eventTypes.length > 0 && !hasInitialized.current && selectedTypeId) {
@@ -244,6 +268,20 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const timestamp = selectedDate.getTime();
+      const selectedType = eventTypes.find(t => t.id === selectedTypeId);
+      
+      // Prepare value and unitType based on event type's valueType
+      let value: string | number | undefined;
+      let unitType: UnitType | undefined;
+      
+      if (selectedType?.valueType && selectedType.valueType !== 'none') {
+        if (selectedType.valueType === 'units') {
+          value = eventValue ? parseFloat(eventValue) : undefined;
+          unitType = selectedUnitType;
+        } else {
+          value = eventValue || undefined;
+        }
+      }
       
       if (isRecordMode) {
         // Record mode: create new event
@@ -252,6 +290,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           typeId: selectedTypeId,
           timestamp,
           note: note.trim() || undefined,
+          value,
+          unitType,
         };
         await StorageService.addEvent(newEvent);
       } else if (event) {
@@ -264,6 +304,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 typeId: selectedTypeId,
                 timestamp,
                 note: note.trim() || undefined,
+                value,
+                unitType,
               }
             : e,
         );
@@ -439,6 +481,141 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   <Text style={styles.dateTimeText}>{formatTime(selectedDate)}</Text>
                 </TouchableOpacity>
               </View>
+
+              {/* Value Input */}
+              {eventTypes.find(t => t.id === selectedTypeId)?.valueType && 
+               eventTypes.find(t => t.id === selectedTypeId)?.valueType !== 'none' && (
+                <View style={styles.section}>
+                  {(() => {
+                    const selectedType = eventTypes.find(t => t.id === selectedTypeId);
+                    const valueType = selectedType?.valueType;
+                    
+                    if (valueType === 'units') {
+                      const unitTypes: {value: UnitType, label: string}[] = [
+                        {value: 'volume', label: 'Volume'},
+                        {value: 'time', label: 'Time'},
+                        {value: 'distance', label: 'Distance'},
+                        {value: 'weight', label: 'Weight'},
+                        {value: 'height', label: 'Height'},
+                      ];
+                      
+                      return (
+                        <>
+                          <View style={styles.unitTypeSelector}>
+                            {unitTypes.map(ut => (
+                              <TouchableOpacity
+                                key={ut.value}
+                                style={[
+                                  styles.unitTypePill,
+                                  selectedUnitType === ut.value && styles.unitTypePillSelected,
+                                ]}
+                                onPress={() => setSelectedUnitType(ut.value)}>
+                                <Text 
+                                  style={[
+                                    styles.unitTypePillText,
+                                    selectedUnitType === ut.value && styles.unitTypePillTextSelected,
+                                  ]}>
+                                  {ut.label}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                          <TextInput
+                            style={styles.valueInput}
+                            value={eventValue}
+                            onChangeText={setEventValue}
+                            placeholder="Enter value..."
+                            placeholderTextColor={theme.colors.textTertiary}
+                            keyboardType="numeric"
+                          />
+                        </>
+                      );
+                    }
+                    
+                    if (valueType === 'rating') {
+                      const ratings = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
+                      return (
+                        <View style={styles.ratingSelector}>
+                          {ratings.map(rating => (
+                            <TouchableOpacity
+                              key={rating}
+                              style={[
+                                styles.ratingOption,
+                                eventValue === rating && styles.ratingOptionSelected,
+                              ]}
+                              onPress={() => setEventValue(rating)}>
+                              <Text 
+                                style={[
+                                  styles.ratingOptionText,
+                                  eventValue === rating && styles.ratingOptionTextSelected,
+                                ]}>
+                                {rating}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      );
+                    }
+                    
+                    if (valueType === 'size') {
+                      const sizes = ['X Small', 'Small', 'Medium', 'Large', 'X Large'];
+                      return (
+                        <View style={styles.sizeSelector}>
+                          {sizes.map(size => (
+                            <TouchableOpacity
+                              key={size}
+                              style={[
+                                styles.sizeOption,
+                                eventValue === size && styles.sizeOptionSelected,
+                              ]}
+                              onPress={() => setEventValue(size)}>
+                              <Text 
+                                style={[
+                                  styles.sizeOptionText,
+                                  eventValue === size && styles.sizeOptionTextSelected,
+                                ]}>
+                                {size}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      );
+                    }
+                    
+                    if (valueType === 'rag') {
+                      const rags = [
+                        {value: 'Red', color: '#EF4444'},
+                        {value: 'Amber', color: '#F59E0B'},
+                        {value: 'Blue', color: '#3B82F6'},
+                      ];
+                      return (
+                        <View style={styles.ragSelector}>
+                          {rags.map(rag => (
+                            <TouchableOpacity
+                              key={rag.value}
+                              style={[
+                                styles.ragOption,
+                                {borderColor: rag.color},
+                                eventValue === rag.value && {backgroundColor: rag.color},
+                              ]}
+                              onPress={() => setEventValue(rag.value)}>
+                              <Text 
+                                style={[
+                                  styles.ragOptionText,
+                                  eventValue === rag.value && styles.ragOptionTextSelected,
+                                ]}>
+                                {rag.value}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      );
+                    }
+                    
+                    return null;
+                  })()}
+                </View>
+              )}
 
               {/* Note Input */}
               <View style={styles.section}>
@@ -695,6 +872,113 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     minHeight: 100,
     textAlignVertical: 'top',
+  },
+  valueInput: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.surface,
+    minHeight: 52,
+  },
+  unitTypeSelector: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs,
+    marginBottom: theme.spacing.sm,
+  },
+  unitTypePill: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.full,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  unitTypePillSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  unitTypePillText: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.text,
+  },
+  unitTypePillTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  ratingSelector: {
+    gap: theme.spacing.sm,
+  },
+  ratingOption: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  ratingOptionSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  ratingOptionText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    textAlign: 'center',
+  },
+  ratingOptionTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  sizeSelector: {
+    gap: theme.spacing.sm,
+  },
+  sizeOption: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  sizeOptionSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  sizeOptionText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    textAlign: 'center',
+  },
+  sizeOptionTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  ragSelector: {
+    flexDirection: 'row',
+    gap: theme.spacing.md,
+    justifyContent: 'space-around',
+  },
+  ragOption: {
+    flex: 1,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.lg,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 2,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+  },
+  ragOptionText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  ragOptionTextSelected: {
+    color: '#FFFFFF',
   },
   footerContainer: {
     flexShrink: 0,
