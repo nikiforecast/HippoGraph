@@ -62,7 +62,7 @@ const HomeScreen = () => {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Record Events</Text>
+        <Text style={styles.title}>Record events</Text>
         <Text style={styles.subtitle}>
           Tap a button to record an event
         </Text>

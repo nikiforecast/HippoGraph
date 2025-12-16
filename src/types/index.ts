@@ -1,7 +1,14 @@
+export type ValueType = 'none' | 'units' | 'rating' | 'size' | 'rag';
+
+export type UnitType = 'volume' | 'time' | 'distance' | 'weight' | 'height';
+
 export interface Event {
   id: string;
   typeId: string;
   timestamp: number;
+  note?: string;
+  value?: string | number;
+  unitType?: UnitType;
 }
 
 export interface EventType {
@@ -9,6 +16,9 @@ export interface EventType {
   name: string;
   color: string;
   icon?: string;
+  valueType?: ValueType;
+  unitType?: UnitType;
+  isPreset?: boolean; // True for built-in preset event types, false/undefined for user-created
 }
 
 export type TimeFrame = 'day' | 'week' | 'month' | 'custom';
