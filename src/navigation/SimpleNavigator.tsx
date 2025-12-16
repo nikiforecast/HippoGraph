@@ -135,7 +135,7 @@ const SimpleNavigator = () => {
                 variant="label"
                 color={currentScreen === 'graph' ? 'primary' : 'textSecondary'}
                 style={styles.tabLabel}>
-                Graph
+                HippoGraphs
               </Text>
             </TouchableOpacity>
           </View>

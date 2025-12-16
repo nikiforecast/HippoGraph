@@ -1,5 +1,5 @@
 import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated} from 'react-native';
+import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
@@ -17,9 +17,11 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [editingEventType, setEditingEventType] = useState<EventType | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<'preset' | 'custom'>('preset');
+  const [enabledEventTypes, setEnabledEventTypes] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadEventTypes();
+    loadEnabledEventTypes();
   }, []);
 
   const loadEventTypes = async () => {
@@ -27,8 +29,64 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     setEventTypes(types);
   };
 
-  const handleEventTypeCreated = () => {
-    loadEventTypes();
+  const loadEnabledEventTypes = async () => {
+    try {
+      const types = await StorageService.getEventTypes();
+      const enabled = await StorageService.getEnabledEventTypes();
+      
+      if (enabled !== null) {
+        // Saved data exists (even if it's an empty array)
+        const enabledSet = new Set(enabled);
+        
+        // Add any new types that aren't in the enabled list yet (auto-enable new types)
+        let hasNewTypes = false;
+        types.forEach(type => {
+          if (!enabledSet.has(type.id)) {
+            enabledSet.add(type.id);
+            hasNewTypes = true;
+          }
+        });
+        
+        setEnabledEventTypes(enabledSet);
+        
+        // Save if we added new types
+        if (hasNewTypes) {
+          await StorageService.saveEnabledEventTypes(Array.from(enabledSet));
+        }
+      } else {
+        // No saved data at all - first time, enable all by default
+        const allIds = types.map(t => t.id);
+        setEnabledEventTypes(new Set(allIds));
+        await StorageService.saveEnabledEventTypes(allIds);
+      }
+    } catch (error) {
+      console.error('Error loading enabled event types:', error);
+    }
+  };
+
+  const toggleEventTypeEnabled = async (typeId: string) => {
+    try {
+      const newEnabled = new Set(enabledEventTypes);
+      if (newEnabled.has(typeId)) {
+        newEnabled.delete(typeId);
+      } else {
+        newEnabled.add(typeId);
+      }
+      
+      // Save to storage
+      const enabledArray = Array.from(newEnabled);
+      await StorageService.saveEnabledEventTypes(enabledArray);
+      
+      // Update state
+      setEnabledEventTypes(newEnabled);
+    } catch (error) {
+      console.error('Error toggling event type:', error);
+    }
+  };
+
+  const handleEventTypeCreated = async () => {
+    await loadEventTypes();
+    await loadEnabledEventTypes();
   };
 
   const handleDeleteEventType = async (typeId: string) => {
@@ -115,7 +173,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
         <View>
-          <Text variant="heading">Settings</Text>
+          <Text variant="heading">Event settings</Text>
           <Text variant="body" color="textSecondary">
             Manage your event types
           </Text>
@@ -131,7 +189,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         {/* Event Types Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text variant="subheading">Event types</Text>
+          
             {activeTab === 'custom' && (
               <TouchableOpacity
                 onPress={() => setCreateModalVisible(true)}
@@ -166,14 +224,19 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                   rightThreshold={40}>
                   <Card 
                     padding="md" 
-                    style={styles.eventTypeCard}
-                    onPress={() => !type.isPreset && handleEditEventType(type)}>
+                    style={styles.eventTypeCard}>
                     <View style={styles.eventTypeRow}>
-                      <View
-                        style={[
-                          styles.colorDot,
-                          {backgroundColor: type.color},
-                        ]}
+                      {/* Left side - Toggle and info */}
+                      <View style={styles.leftArea}>
+                        <Switch
+                          value={enabledEventTypes.has(type.id)}
+                          onValueChange={() => toggleEventTypeEnabled(type.id)}
+                          trackColor={{
+                            false: theme.colors.border,
+                            true: type.color,
+                          }}
+                          thumbColor="#FFFFFF"
+                          ios_backgroundColor={theme.colors.border}
                       />
                       {type.icon && (
                         <Text style={styles.emoji}>{type.icon}</Text>
@@ -181,9 +244,15 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                       <Text variant="body" style={styles.eventTypeName}>
                         {type.name}
                       </Text>
-                      {!type.isPreset && (
+                      </View>
+
+                      {/* Right side - Edit/Info area */}
+                      <TouchableOpacity
+                        style={styles.editArea}
+                        onPress={() => handleEditEventType(type)}
+                        activeOpacity={0.7}>
                         <Text style={styles.chevron}>›</Text>
-                      )}
+                      </TouchableOpacity>
                     </View>
                   </Card>
                 </Swipeable>
@@ -277,16 +346,20 @@ const styles = StyleSheet.create({
   eventTypeRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  colorDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    marginRight: theme.spacing.md,
+  leftArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: theme.spacing.md,
+  },
+  editArea: {
+    paddingLeft: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
   },
   emoji: {
     fontSize: 24,
-    marginRight: theme.spacing.sm,
     lineHeight: 28,
   },
   eventTypeName: {

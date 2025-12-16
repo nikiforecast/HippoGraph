@@ -75,3 +75,5 @@ const styles = StyleSheet.create({
 - **Accessible**: High contrast ratios meet WCAG standards
 
 
+
+

@@ -186,6 +186,21 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     }
     
     if (eventType.valueType === 'units' && event.unitType) {
+      // Special formatting for duration
+      if (event.unitType === 'duration') {
+        const totalMinutes = parseFloat(event.value.toString());
+        const hours = Math.floor(totalMinutes / 60);
+        const minutes = Math.floor(totalMinutes % 60);
+        const seconds = Math.round((totalMinutes % 1) * 60);
+        
+        const parts = [];
+        if (hours > 0) parts.push(`${hours}h`);
+        if (minutes > 0) parts.push(`${minutes}m`);
+        if (seconds > 0) parts.push(`${seconds}s`);
+        
+        return parts.length > 0 ? parts.join(' ') : '0s';
+      }
+      
       return `${event.value} ${event.unitType}`;
     }
     

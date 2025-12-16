@@ -10,6 +10,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType} from '../types';
+import DurationPicker from '../components/DurationPicker';
 
 interface RecordEventModalProps {
   visible: boolean;
@@ -24,6 +25,10 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
 }) => {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [selectedType, setSelectedType] = useState<string | null>(null);
+  const [value, setValue] = useState<string>('');
+  const [hours, setHours] = useState<string>('');
+  const [minutes, setMinutes] = useState<string>('');
+  const [seconds, setSeconds] = useState<string>('');
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -31,25 +36,66 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!visible) {
+    if (visible) {
+      // Reload event types when modal opens (to reflect any changes from settings)
+      loadEventTypes();
+    } else {
       // Reset form when modal closes
       setSelectedType(null);
+      setValue('');
+      setHours('');
+      setMinutes('');
+      setSeconds('');
     }
   }, [visible]);
 
   const loadEventTypes = async () => {
-    const types = await StorageService.getEventTypes();
-    setEventTypes(types);
+    const allTypes = await StorageService.getEventTypes();
+    const enabled = await StorageService.getEnabledEventTypes();
+    
+    // Filter to only show enabled types
+    if (enabled !== null) {
+      // We have saved preferences, use them (even if empty array)
+      const enabledSet = new Set(enabled);
+      const filteredTypes = allTypes.filter(t => enabledSet.has(t.id));
+      setEventTypes(filteredTypes);
+    } else {
+      // No saved preferences yet, show all (default behavior)
+      setEventTypes(allTypes);
+    }
   };
 
   const handleRecord = async () => {
     if (selectedType) {
       try {
-        const newEvent = {
+        const eventType = eventTypes.find(t => t.id === selectedType);
+        const newEvent: any = {
           id: Date.now().toString(),
           typeId: selectedType,
           timestamp: Date.now(),
         };
+        
+        // Add value if the event type requires it
+        if (eventType?.valueType && eventType.valueType !== 'none') {
+          // Special handling for duration
+          if (eventType.unitType === 'duration') {
+            const h = parseInt(hours) || 0;
+            const m = parseInt(minutes) || 0;
+            const s = parseInt(seconds) || 0;
+            const totalMinutes = h * 60 + m + s / 60;
+            
+            if (totalMinutes > 0) {
+              newEvent.value = totalMinutes.toString();
+              newEvent.unitType = eventType.unitType;
+            }
+          } else if (value) {
+            newEvent.value = value;
+            if (eventType.unitType) {
+              newEvent.unitType = eventType.unitType;
+            }
+          }
+        }
+        
         await StorageService.addEvent(newEvent);
         onEventRecorded?.();
         onClose();
@@ -57,6 +103,10 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
         console.error('Error recording event:', error);
       }
     }
+  };
+
+  const getSelectedEventType = () => {
+    return eventTypes.find(t => t.id === selectedType);
   };
 
   return (
@@ -98,7 +148,13 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                           ],
                         },
                       ]}
-                      onPress={() => setSelectedType(type.id)}
+                      onPress={() => {
+                        setSelectedType(type.id);
+                        setValue('');
+                        setHours('');
+                        setMinutes('');
+                        setSeconds('');
+                      }}
                       activeOpacity={0.8}>
                       <Text
                         variant="body"
@@ -109,6 +165,65 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                {/* Value Input Section */}
+                {selectedType && (() => {
+                  const eventType = getSelectedEventType();
+                  if (!eventType || !eventType.valueType || eventType.valueType === 'none') {
+                    return null;
+                  }
+
+                  // Special handling for duration
+                  if (eventType.unitType === 'duration') {
+                    return (
+                      <View style={styles.valueInputContainer}>
+                        <Text variant="label" style={styles.valueLabel}>
+                          Duration
+                        </Text>
+                        <DurationPicker
+                          hours={hours}
+                          minutes={minutes}
+                          seconds={seconds}
+                          onHoursChange={setHours}
+                          onMinutesChange={setMinutes}
+                          onSecondsChange={setSeconds}
+                        />
+                      </View>
+                    );
+                  }
+
+                  let placeholder = '';
+                  let keyboardType: 'default' | 'numeric' | 'decimal-pad' = 'default';
+
+                  if (eventType.valueType === 'rating') {
+                    placeholder = 'Enter rating (1-10)';
+                    keyboardType = 'numeric';
+                  } else if (eventType.valueType === 'units') {
+                    const unitLabel = eventType.unitType ? eventType.unitType.charAt(0).toUpperCase() + eventType.unitType.slice(1) : 'Value';
+                    placeholder = `Enter ${unitLabel.toLowerCase()}`;
+                    keyboardType = 'decimal-pad';
+                  } else if (eventType.valueType === 'size') {
+                    placeholder = 'Enter size';
+                    keyboardType = 'decimal-pad';
+                  } else if (eventType.valueType === 'traffic_lights') {
+                    placeholder = 'Enter traffic light status';
+                  }
+
+                  return (
+                    <View style={styles.valueInputContainer}>
+                      <Text variant="label" style={styles.valueLabel}>
+                        Value {eventType.unitType && `(${eventType.unitType})`}
+                      </Text>
+                      <Input
+                        value={value}
+                        onChangeText={setValue}
+                        placeholder={placeholder}
+                        keyboardType={keyboardType}
+                        autoFocus={false}
+                      />
+                    </View>
+                  );
+                })()}
               </ScrollView>
 
               <View style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
@@ -202,6 +317,15 @@ const styles = StyleSheet.create({
   eventTypeText: {
     color: '#FFFFFF',
     fontSize: theme.typography.fontSize.lg,
+  },
+  valueInputContainer: {
+    marginTop: theme.spacing.lg,
+    paddingTop: theme.spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  valueLabel: {
+    marginBottom: theme.spacing.sm,
   },
   footerContainer: {
     borderTopWidth: 1,

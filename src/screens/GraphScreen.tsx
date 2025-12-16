@@ -1,7 +1,6 @@
 import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Platform, Modal} from 'react-native';
+import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal} from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
@@ -15,246 +14,144 @@ interface DataPoint {
   eventsByType: {[typeId: string]: number};
 }
 
-type DateRangePreset = '7days' | '30days' | '90days' | 'all' | 'custom';
+type DateRangeOption = 'last7' | 'last30' | 'last90' | 'alltime' | 'custom';
 
 const GraphScreen = () => {
   const [data, setData] = useState<DataPoint[]>([]);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
-  const [dateRange, setDateRange] = useState<string>('');
-  const [selectedPreset, setSelectedPreset] = useState<DateRangePreset>('7days');
-  const [showPresetMenu, setShowPresetMenu] = useState(false);
+  const [selectedDateRange, setSelectedDateRange] = useState<DateRangeOption>('last7');
+  const [showDateRangeModal, setShowDateRangeModal] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [visibleEventTypes, setVisibleEventTypes] = useState<Set<string>>(new Set());
+  
+  // Custom date range state
   const [customStartDate, setCustomStartDate] = useState(new Date());
   const [customEndDate, setCustomEndDate] = useState(new Date());
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
-  const [showFilterModal, setShowFilterModal] = useState(false);
-  const [visibleEventTypes, setVisibleEventTypes] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadData();
-  }, [selectedPreset, customStartDate, customEndDate]);
+    loadVisibleEventTypes();
+  }, []);
 
-  // Initialize visible event types when event types load
   useEffect(() => {
-    if (eventTypes.length > 0 && visibleEventTypes.size === 0) {
-      setVisibleEventTypes(new Set(eventTypes.map(t => t.id)));
+    loadData();
+  }, [selectedDateRange, customStartDate, customEndDate]);
+
+  const loadVisibleEventTypes = async () => {
+    try {
+      const saved = await StorageService.getVisibleEventTypes();
+      if (saved !== null) {
+        setVisibleEventTypes(new Set(saved));
+      }
+    } catch (error) {
+      console.error('Error loading visible event types:', error);
     }
-  }, [eventTypes]);
+  };
+
+  const saveVisibleEventTypes = async (typeIds: string[]) => {
+    try {
+      await StorageService.saveVisibleEventTypes(typeIds);
+    } catch (error) {
+      console.error('Error saving visible event types:', error);
+    }
+  };
 
   const loadData = async () => {
     try {
-      const allEvents = await StorageService.getEvents();
+      const events = await StorageService.getEvents();
       const types = await StorageService.getEventTypes();
       setEventTypes(types);
 
-      if (allEvents.length === 0) {
-        setData([]);
-        setTotalEvents(0);
-        setDateRange('');
-        return;
+      // Initialize visible event types if empty
+      if (visibleEventTypes.size === 0 && types.length > 0) {
+        const allTypeIds = types.map(t => t.id);
+        setVisibleEventTypes(new Set(allTypeIds));
       }
 
-      // Filter events based on selected date range
-      const {startDate, endDate} = getDateRangeFromPreset();
-      const filteredEvents = allEvents.filter(
-        e => e.timestamp >= startDate.getTime() && e.timestamp <= endDate.getTime()
-      );
-
-      if (filteredEvents.length === 0) {
-        setData([]);
-        setTotalEvents(0);
-        setDateRange('No events in this range');
-        return;
-      }
-
-      // Intelligently group and process data
-      const {processedData, rangeLabel} = processEventsIntelligently(filteredEvents, startDate, endDate);
+      // Get date range based on selection
+      const days = getDaysForDateRange();
+      const processedData = processEventsData(events, days);
       setData(processedData);
-      setTotalEvents(filteredEvents.length);
-      setDateRange(rangeLabel);
+      setTotalEvents(events.length);
     } catch (error) {
       console.error('Error loading graph data:', error);
     }
   };
 
-  const getDateRangeFromPreset = (): {startDate: Date, endDate: Date} => {
+  const getDaysForDateRange = (): Date[] => {
+    const days: Date[] = [];
     const today = new Date();
-    today.setHours(23, 59, 59, 999);
-    const endDate = new Date(today);
+    today.setHours(0, 0, 0, 0);
 
-    let startDate = new Date();
-    startDate.setHours(0, 0, 0, 0);
+    let startDate: Date;
+    let endDate: Date = new Date(today);
 
-    switch (selectedPreset) {
-      case '7days':
-        startDate.setDate(today.getDate() - 6);
-        break;
-      case '30days':
-        startDate.setDate(today.getDate() - 29);
-        break;
-      case '90days':
-        startDate.setDate(today.getDate() - 89);
-        break;
-      case 'custom':
-        startDate = new Date(customStartDate);
-        startDate.setHours(0, 0, 0, 0);
-        const customEnd = new Date(customEndDate);
-        customEnd.setHours(23, 59, 59, 999);
-        return {startDate, endDate: customEnd};
-      case 'all':
-      default:
-        // Return a date far in the past for 'all'
-        startDate = new Date(0);
-        break;
-    }
-
-    return {startDate, endDate};
-  };
-
-  const processEventsIntelligently = (events: Event[], rangeStart: Date, rangeEnd: Date): {processedData: DataPoint[], rangeLabel: string} => {
-    const startDate = new Date(rangeStart);
-    startDate.setHours(0, 0, 0, 0);
-    
-    const endDate = new Date(rangeEnd);
-    endDate.setHours(0, 0, 0, 0);
-    
-    // Calculate days span
-    const daysSpan = Math.ceil((endDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000)) + 1;
-    
-    let processedData: DataPoint[];
-    let rangeLabel: string;
-    
-    if (daysSpan <= 14) {
-      // Daily view for 2 weeks or less
-      processedData = processByDay(events, startDate, endDate);
-      rangeLabel = getPresetLabel();
-    } else if (daysSpan <= 90) {
-      // Weekly view for up to 3 months
-      processedData = processByWeek(events, startDate, endDate);
-      rangeLabel = getPresetLabel();
+    if (selectedDateRange === 'custom') {
+      startDate = new Date(customStartDate);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(customEndDate);
+      endDate.setHours(0, 0, 0, 0);
     } else {
-      // Monthly view for longer periods
-      processedData = processByMonth(events, startDate, endDate);
-      rangeLabel = getPresetLabel();
-    }
-    
-    return {processedData, rangeLabel};
-  };
-
-  const getPresetLabel = (): string => {
-    switch (selectedPreset) {
-      case '7days':
-        return 'Last 7 days';
-      case '30days':
-        return 'Last 30 days';
-      case '90days':
-        return 'Last 90 days';
-      case 'custom':
-        const start = customStartDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        const end = customEndDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        return `${start} - ${end}`;
-      case 'all':
-      default:
-        return 'All time';
-    }
-  };
-
-  const processByDay = (events: Event[], startDate: Date, endDate: Date): DataPoint[] => {
-    const days: DataPoint[] = [];
-    const currentDay = new Date(startDate);
-    
-    while (currentDay <= endDate) {
-      const dayStart = currentDay.getTime();
-      const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+      let numDays: number;
+      switch (selectedDateRange) {
+        case 'last7':
+          numDays = 7;
+          break;
+        case 'last30':
+          numDays = 30;
+          break;
+        case 'last90':
+          numDays = 90;
+          break;
+        case 'alltime':
+          numDays = 365; // Max 1 year
+          break;
+        default:
+          numDays = 7;
+      }
       
-      const dayEvents = events.filter(e => e.timestamp >= dayStart && e.timestamp < dayEnd);
+      startDate = new Date(today);
+      startDate.setDate(today.getDate() - (numDays - 1));
+    }
+
+    const currentDate = new Date(startDate);
+    while (currentDate <= endDate) {
+      days.push(new Date(currentDate));
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+    return days;
+  };
+
+  const processEventsData = (events: Event[], days: Date[]): DataPoint[] => {
+    // Filter events by visible event types
+    const filteredEvents = visibleEventTypes.size > 0 
+      ? events.filter(e => visibleEventTypes.has(e.typeId))
+      : events;
+    return days.map(day => {
+      const dayStart = day.getTime();
+      const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+
+      // Filter events for this day
+      const dayEvents = filteredEvents.filter(
+        e => e.timestamp >= dayStart && e.timestamp < dayEnd,
+      );
+
+      // Count events by type
       const eventsByType: {[typeId: string]: number} = {};
       dayEvents.forEach(event => {
         eventsByType[event.typeId] = (eventsByType[event.typeId] || 0) + 1;
       });
-      
-      days.push({
-        date: currentDay.toISOString().split('T')[0],
-        dayLabel: currentDay.toLocaleDateString('en-US', {weekday: 'short'}),
+
+      return {
+        date: day.toISOString().split('T')[0],
+        dayLabel: day.toLocaleDateString('en-US', {weekday: 'short'}),
         count: dayEvents.length,
         eventsByType,
-      });
-      
-      currentDay.setDate(currentDay.getDate() + 1);
-    }
-    
-    return days;
-  };
-
-  const processByWeek = (events: Event[], startDate: Date, endDate: Date): DataPoint[] => {
-    const weeks: DataPoint[] = [];
-    
-    // Start from the beginning of the week containing startDate
-    const currentWeekStart = new Date(startDate);
-    const dayOfWeek = currentWeekStart.getDay(); // 0 = Sunday
-    currentWeekStart.setDate(currentWeekStart.getDate() - dayOfWeek); // Go back to Sunday
-    
-    while (currentWeekStart <= endDate) {
-      const weekStart = currentWeekStart.getTime();
-      const weekEnd = weekStart + 7 * 24 * 60 * 60 * 1000;
-      
-      const weekEvents = events.filter(e => e.timestamp >= weekStart && e.timestamp < weekEnd);
-      const eventsByType: {[typeId: string]: number} = {};
-      weekEvents.forEach(event => {
-        eventsByType[event.typeId] = (eventsByType[event.typeId] || 0) + 1;
-      });
-      
-      // Label: "Dec 1" or "12/1" for the start of the week
-      const weekLabel = currentWeekStart.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-      
-      weeks.push({
-        date: currentWeekStart.toISOString().split('T')[0],
-        dayLabel: weekLabel,
-        count: weekEvents.length,
-        eventsByType,
-      });
-      
-      currentWeekStart.setDate(currentWeekStart.getDate() + 7);
-    }
-    
-    return weeks;
-  };
-
-  const processByMonth = (events: Event[], startDate: Date, endDate: Date): DataPoint[] => {
-    const months: DataPoint[] = [];
-    
-    // Start from the first day of the month containing startDate
-    const currentMonthStart = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
-    
-    while (currentMonthStart <= endDate) {
-      const monthStart = currentMonthStart.getTime();
-      const nextMonth = new Date(currentMonthStart.getFullYear(), currentMonthStart.getMonth() + 1, 1);
-      const monthEnd = nextMonth.getTime();
-      
-      const monthEvents = events.filter(e => e.timestamp >= monthStart && e.timestamp < monthEnd);
-      const eventsByType: {[typeId: string]: number} = {};
-      monthEvents.forEach(event => {
-        eventsByType[event.typeId] = (eventsByType[event.typeId] || 0) + 1;
-      });
-      
-      // Label: "Dec" or "Dec '23" if not current year
-      const monthLabel = currentMonthStart.toLocaleDateString('en-US', {
-        month: 'short',
-        year: currentMonthStart.getFullYear() !== new Date().getFullYear() ? '2-digit' : undefined,
-      });
-      
-      months.push({
-        date: currentMonthStart.toISOString().split('T')[0],
-        dayLabel: monthLabel,
-        count: monthEvents.length,
-        eventsByType,
-      });
-      
-      currentMonthStart.setMonth(currentMonthStart.getMonth() + 1);
-    }
-    
-    return months;
+      };
+    });
   };
 
   const maxCount = Math.max(...data.map(d => d.count), 1);
@@ -262,20 +159,6 @@ const GraphScreen = () => {
   const getEventTypeColor = (typeId: string): string => {
     const type = eventTypes.find(t => t.id === typeId);
     return type?.color || theme.colors.primary;
-  };
-
-  const handlePresetChange = (preset: DateRangePreset) => {
-    setSelectedPreset(preset);
-    setShowPresetMenu(false);
-    
-    // Initialize custom dates to last 7 days if switching to custom
-    if (preset === 'custom') {
-      const end = new Date();
-      const start = new Date();
-      start.setDate(end.getDate() - 6);
-      setCustomStartDate(start);
-      setCustomEndDate(end);
-    }
   };
 
   const toggleEventTypeVisibility = (typeId: string) => {
@@ -286,165 +169,108 @@ const GraphScreen = () => {
       newVisible.add(typeId);
     }
     setVisibleEventTypes(newVisible);
+    saveVisibleEventTypes(Array.from(newVisible));
+    loadData();
   };
 
   const selectAllEventTypes = () => {
-    setVisibleEventTypes(new Set(eventTypes.map(t => t.id)));
+    const allTypeIds = eventTypes.map(t => t.id);
+    setVisibleEventTypes(new Set(allTypeIds));
+    saveVisibleEventTypes(allTypeIds);
+    loadData();
   };
 
   const deselectAllEventTypes = () => {
     setVisibleEventTypes(new Set());
+    saveVisibleEventTypes([]);
+    loadData();
   };
 
-  // Filter data based on visible event types
-  const filteredData = data.map(point => {
-    const filteredEventsByType: {[typeId: string]: number} = {};
-    let filteredCount = 0;
-    
-    Object.keys(point.eventsByType).forEach(typeId => {
-      if (visibleEventTypes.has(typeId)) {
-        filteredEventsByType[typeId] = point.eventsByType[typeId];
-        filteredCount += point.eventsByType[typeId];
-      }
-    });
-    
-    return {
-      ...point,
-      eventsByType: filteredEventsByType,
-      count: filteredCount,
-    };
-  });
+  const getDateRangeLabel = (): string => {
+    switch (selectedDateRange) {
+      case 'last7':
+        return 'Last 7 days';
+      case 'last30':
+        return 'Last 30 days';
+      case 'last90':
+        return 'Last 90 days';
+      case 'alltime':
+        return 'All time';
+      case 'custom':
+        const start = customStartDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const end = customEndDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return `${start} - ${end}`;
+      default:
+        return 'Last 7 days';
+    }
+  };
 
-  const filteredMaxCount = Math.max(...filteredData.map(d => d.count), 1);
+  const formatDateForPicker = (date: Date): string => {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+
   const visibleEventTypesArray = eventTypes.filter(t => visibleEventTypes.has(t.id));
+  const hiddenCount = eventTypes.length - visibleEventTypesArray.length;
 
   return (
-    <ScrollView 
-      style={styles.container}
-      contentContainerStyle={styles.scrollContent}>
+    <ScrollView style={styles.container}>
       <View style={styles.header}>
-        <Text variant="heading">Graph</Text>
-        {dateRange && (
-          <Text variant="body" color="textSecondary">
-            {totalEvents} events
-          </Text>
+        <View style={styles.headerTop}>
+          <Text variant="heading">Graph</Text>
+          {/* Filter Button */}
+          <TouchableOpacity
+            style={styles.filterButton}
+            onPress={() => setShowFilterModal(true)}>
+            <Text style={styles.filterButtonText}>🎨</Text>
+            {hiddenCount > 0 && (
+              <View style={styles.filterBadge}>
+                <Text style={styles.filterBadgeText}>{hiddenCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
+        <Text variant="body" color="textSecondary">
+          {totalEvents} events
+        </Text>
+
+        {/* Date Range Selector Row */}
+        <View style={styles.dateRangeRow}>
+          <TouchableOpacity
+            style={styles.dateRangeDropdown}
+            onPress={() => setShowDateRangeModal(true)}>
+            <Text style={styles.dateRangeDropdownText}>{getDateRangeLabel()}</Text>
+            <Text style={styles.dropdownArrow}>▼</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Custom Date Range Picker Cards */}
+        {selectedDateRange === 'custom' && (
+          <View style={styles.customDatePickerRow}>
+            <TouchableOpacity
+              style={styles.datePickerCard}
+              onPress={() => setShowStartDatePicker(true)}>
+              <Text style={styles.datePickerLabel}>From</Text>
+              <Text style={styles.datePickerValue}>{formatDateForPicker(customStartDate)}</Text>
+            </TouchableOpacity>
+            
+            <Text style={styles.dateArrow}>→</Text>
+            
+            <TouchableOpacity
+              style={styles.datePickerCard}
+              onPress={() => setShowEndDatePicker(true)}>
+              <Text style={styles.datePickerLabel}>To</Text>
+              <Text style={styles.datePickerValue}>{formatDateForPicker(customEndDate)}</Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
-      {/* Date Range Selector and Filter */}
-      <View style={styles.filterContainer}>
-        <TouchableOpacity
-          style={styles.filterButton}
-          onPress={() => setShowPresetMenu(!showPresetMenu)}>
-          <Text variant="body" style={styles.filterButtonText}>
-            {getPresetLabel()}
-          </Text>
-          <Text style={styles.filterButtonIcon}>▼</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.typeFilterButton}
-          onPress={() => setShowFilterModal(true)}>
-          <Ionicons 
-            name="funnel-outline" 
-            size={22} 
-            color={theme.colors.text} 
-          />
-          {visibleEventTypes.size < eventTypes.length && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{visibleEventTypes.size}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Date Range Preset Modal */}
-      {showPresetMenu && (
-        <Modal transparent animationType="fade">
-          <View style={styles.filterModalOverlay}>
-            <TouchableOpacity
-              style={styles.filterModalBackdrop}
-              activeOpacity={1}
-              onPress={() => setShowPresetMenu(false)}
-            />
-            <View style={styles.presetMenuModal}>
-              <View style={styles.filterModalHeader}>
-                <Text variant="subheading">Select Date Range</Text>
-                <TouchableOpacity onPress={() => setShowPresetMenu(false)}>
-                  <Text style={styles.filterModalClose}>✕</Text>
-                </TouchableOpacity>
-              </View>
-              <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === '7days' && styles.presetOptionActive]}
-                onPress={() => handlePresetChange('7days')}>
-                <Text style={[styles.presetOptionText, selectedPreset === '7days' && styles.presetOptionTextActive]}>
-                  Last 7 days
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === '30days' && styles.presetOptionActive]}
-                onPress={() => handlePresetChange('30days')}>
-                <Text style={[styles.presetOptionText, selectedPreset === '30days' && styles.presetOptionTextActive]}>
-                  Last 30 days
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === '90days' && styles.presetOptionActive]}
-                onPress={() => handlePresetChange('90days')}>
-                <Text style={[styles.presetOptionText, selectedPreset === '90days' && styles.presetOptionTextActive]}>
-                  Last 90 days
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === 'all' && styles.presetOptionActive]}
-                onPress={() => handlePresetChange('all')}>
-                <Text style={[styles.presetOptionText, selectedPreset === 'all' && styles.presetOptionTextActive]}>
-                  All time
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.presetOption,
-                  {borderBottomWidth: 0},
-                  selectedPreset === 'custom' && styles.presetOptionActive
-                ]}
-                onPress={() => handlePresetChange('custom')}>
-                <Text style={[styles.presetOptionText, selectedPreset === 'custom' && styles.presetOptionTextActive]}>
-                  Custom range
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-      )}
-
-      {/* Custom Date Range Picker */}
-      {selectedPreset === 'custom' && (
-        <View style={styles.customDateContainer}>
-          <TouchableOpacity
-            style={styles.dateButton}
-            onPress={() => setShowStartDatePicker(true)}>
-            <Text variant="caption" color="textSecondary">From</Text>
-            <Text variant="body">{customStartDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}</Text>
-          </TouchableOpacity>
-
-          <Text variant="body" color="textSecondary">→</Text>
-
-          <TouchableOpacity
-            style={styles.dateButton}
-            onPress={() => setShowEndDatePicker(true)}>
-            <Text variant="caption" color="textSecondary">To</Text>
-            <Text variant="body">{customEndDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
       <Card padding="lg" style={styles.chartCard}>
-        {filteredData.length > 0 && filteredData.some(d => d.count > 0) ? (
+        {data.length > 0 && data.some(d => d.count > 0) ? (
           <View style={styles.chartContainer}>
             <View style={styles.chart}>
-              {filteredData.map((point, index) => {
-                const height = (point.count / filteredMaxCount) * 200;
+              {data.map((point, index) => {
+                const height = (point.count / maxCount) * 200;
                 const eventTypeIds = Object.keys(point.eventsByType);
 
                 return (
@@ -453,7 +279,7 @@ const GraphScreen = () => {
                       <View style={styles.barStack}>
                         {eventTypeIds.map((typeId, typeIndex) => {
                           const typeCount = point.eventsByType[typeId];
-                          const typeHeight = (typeCount / filteredMaxCount) * 200;
+                          const typeHeight = (typeCount / maxCount) * 200;
                           return (
                             <View
                               key={typeId}
@@ -462,6 +288,18 @@ const GraphScreen = () => {
                                 {
                                   height: Math.max(typeHeight, 4),
                                   backgroundColor: getEventTypeColor(typeId),
+                                  borderTopLeftRadius:
+                                    typeIndex === eventTypeIds.length - 1
+                                      ? theme.borderRadius.sm
+                                      : 0,
+                                  borderTopRightRadius:
+                                    typeIndex === eventTypeIds.length - 1
+                                      ? theme.borderRadius.sm
+                                      : 0,
+                                  borderBottomLeftRadius:
+                                    typeIndex === 0 ? theme.borderRadius.sm : 0,
+                                  borderBottomRightRadius:
+                                    typeIndex === 0 ? theme.borderRadius.sm : 0,
                                 },
                               ]}
                             />
@@ -469,7 +307,7 @@ const GraphScreen = () => {
                         })}
                       </View>
                     ) : (
-                      <View style={styles.emptyBar} />
+                      <View style={[styles.emptyBar]} />
                     )}
                     <Text variant="caption" style={styles.barLabel}>
                       {point.dayLabel}
@@ -484,7 +322,7 @@ const GraphScreen = () => {
               })}
             </View>
 
-            {/* Legend */}
+            {/* Legend - Only show visible event types */}
             <View style={styles.legend}>
               {visibleEventTypesArray.map(type => (
                 <View key={type.id} style={styles.legendItem}>
@@ -494,9 +332,6 @@ const GraphScreen = () => {
                       {backgroundColor: type.color},
                     ]}
                   />
-                  {type.icon && (
-                    <Text style={styles.legendEmoji}>{type.icon}</Text>
-                  )}
                   <Text variant="caption" style={styles.legendText}>
                     {type.name}
                   </Text>
@@ -513,102 +348,54 @@ const GraphScreen = () => {
         )}
       </Card>
 
-      {/* Date Pickers for Custom Range */}
-      {showStartDatePicker && Platform.OS === 'ios' && (
-        <Modal transparent animationType="fade">
-          <View style={styles.pickerModalOverlay}>
-            <TouchableOpacity
-              style={styles.pickerBackdrop}
-              activeOpacity={1}
-              onPress={() => setShowStartDatePicker(false)}
-            />
-            <View style={styles.pickerContainer}>
-              <View style={styles.pickerHeader}>
-                <TouchableOpacity onPress={() => setShowStartDatePicker(false)}>
-                  <Text style={styles.pickerButton}>Done</Text>
-                </TouchableOpacity>
-              </View>
-              <DateTimePicker
-                value={customStartDate}
-                mode="date"
-                display="spinner"
-                onChange={(event, date) => {
-                  if (date) {
-                    setCustomStartDate(date);
-                  }
-                }}
-                themeVariant="dark"
-                textColor={theme.colors.text}
-                maximumDate={customEndDate}
-              />
+      {/* Date Range Selection Modal */}
+      <Modal
+        visible={showDateRangeModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDateRangeModal(false)}>
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={styles.modalBackdrop}
+            activeOpacity={1}
+            onPress={() => setShowDateRangeModal(false)}
+          />
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Date Range</Text>
+              <TouchableOpacity onPress={() => setShowDateRangeModal(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
             </View>
+            
+            {[
+              {label: 'Last 7 days', value: 'last7' as DateRangeOption},
+              {label: 'Last 30 days', value: 'last30' as DateRangeOption},
+              {label: 'Last 90 days', value: 'last90' as DateRangeOption},
+              {label: 'All time', value: 'alltime' as DateRangeOption},
+              {label: 'Custom range', value: 'custom' as DateRangeOption},
+            ].map(option => (
+              <TouchableOpacity
+                key={option.value}
+                style={[
+                  styles.dateRangeOption,
+                  selectedDateRange === option.value && styles.dateRangeOptionSelected
+                ]}
+                onPress={() => {
+                  setSelectedDateRange(option.value);
+                  setShowDateRangeModal(false);
+                }}>
+                <Text style={[
+                  styles.dateRangeOptionText,
+                  selectedDateRange === option.value && styles.dateRangeOptionTextSelected
+                ]}>
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
-        </Modal>
-      )}
-
-      {showStartDatePicker && Platform.OS === 'android' && (
-        <DateTimePicker
-          value={customStartDate}
-          mode="date"
-          display="default"
-          onChange={(event, date) => {
-            setShowStartDatePicker(false);
-            if (date) {
-              setCustomStartDate(date);
-            }
-          }}
-          maximumDate={customEndDate}
-        />
-      )}
-
-      {showEndDatePicker && Platform.OS === 'ios' && (
-        <Modal transparent animationType="fade">
-          <View style={styles.pickerModalOverlay}>
-            <TouchableOpacity
-              style={styles.pickerBackdrop}
-              activeOpacity={1}
-              onPress={() => setShowEndDatePicker(false)}
-            />
-            <View style={styles.pickerContainer}>
-              <View style={styles.pickerHeader}>
-                <TouchableOpacity onPress={() => setShowEndDatePicker(false)}>
-                  <Text style={styles.pickerButton}>Done</Text>
-                </TouchableOpacity>
-              </View>
-              <DateTimePicker
-                value={customEndDate}
-                mode="date"
-                display="spinner"
-                onChange={(event, date) => {
-                  if (date) {
-                    setCustomEndDate(date);
-                  }
-                }}
-                themeVariant="dark"
-                textColor={theme.colors.text}
-                minimumDate={customStartDate}
-                maximumDate={new Date()}
-              />
-            </View>
-          </View>
-        </Modal>
-      )}
-
-      {showEndDatePicker && Platform.OS === 'android' && (
-        <DateTimePicker
-          value={customEndDate}
-          mode="date"
-          display="default"
-          onChange={(event, date) => {
-            setShowEndDatePicker(false);
-            if (date) {
-              setCustomEndDate(date);
-            }
-          }}
-          minimumDate={customStartDate}
-          maximumDate={new Date()}
-        />
-      )}
+        </View>
+      </Modal>
 
       {/* Event Type Filter Modal */}
       {showFilterModal && (
@@ -681,6 +468,30 @@ const GraphScreen = () => {
           </View>
         </Modal>
       )}
+
+      {/* Date Pickers */}
+      {showStartDatePicker && (
+        <DateTimePicker
+          value={customStartDate}
+          mode="date"
+          display="default"
+          onChange={(event, date) => {
+            setShowStartDatePicker(false);
+            if (date) setCustomStartDate(date);
+          }}
+        />
+      )}
+      {showEndDatePicker && (
+        <DateTimePicker
+          value={customEndDate}
+          mode="date"
+          display="default"
+          onChange={(event, date) => {
+            setShowEndDatePicker(false);
+            if (date) setCustomEndDate(date);
+          }}
+        />
+      )}
     </ScrollView>
   );
 };
@@ -690,81 +501,102 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.surface,
   },
-  scrollContent: {
-    paddingBottom: 120, // Extra padding for tab bar
-  },
   header: {
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
   },
-  filterContainer: {
+  headerTop: {
     flexDirection: 'row',
-    paddingHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
-    gap: theme.spacing.sm,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.xs,
   },
-  filterButton: {
+  dateRangeRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.md,
+    marginBottom: theme.spacing.md,
+  },
+  dateRangeDropdown: {
     flex: 1,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: theme.colors.surfaceElevated,
+    alignItems: 'center',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.borderRadius.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
   },
-  filterButtonText: {
-    flex: 1,
-  },
-  filterButtonIcon: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginLeft: theme.spacing.xs,
-  },
-  presetMenuModal: {
-    backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.xl,
-    width: '100%',
-    maxWidth: 400,
-    overflow: 'hidden',
-  },
-  presetOption: {
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
-  presetOptionActive: {
-    backgroundColor: theme.colors.primary + '20',
-  },
-  presetOptionText: {
+  dateRangeDropdownText: {
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.text,
   },
-  presetOptionTextActive: {
-    color: theme.colors.primary,
-    fontWeight: theme.typography.fontWeight.semibold,
+  dropdownArrow: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
   },
-  customDateContainer: {
+  customDatePickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: theme.spacing.lg,
-    marginBottom: theme.spacing.md,
     gap: theme.spacing.md,
+    marginBottom: theme.spacing.md,
   },
-  dateButton: {
+  datePickerCard: {
     flex: 1,
-    backgroundColor: theme.colors.surfaceElevated,
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.borderRadius.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.md,
     alignItems: 'center',
-    minHeight: 52,
+  },
+  datePickerLabel: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.textSecondary,
+    marginBottom: theme.spacing.xs,
+  },
+  datePickerValue: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  dateArrow: {
+    fontSize: 20,
+    color: theme.colors.textSecondary,
+  },
+  filterButton: {
+    position: 'relative',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  filterButtonText: {
+    fontSize: 20,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: theme.colors.primary,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  filterBadgeText: {
+    fontSize: 11,
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.bold,
+    lineHeight: 20,
   },
   chartCard: {
     margin: theme.spacing.md,
@@ -790,8 +622,6 @@ const styles = StyleSheet.create({
     width: '80%',
     flexDirection: 'column',
     justifyContent: 'flex-end',
-    borderRadius: theme.borderRadius.sm,
-    overflow: 'hidden',
   },
   barSegment: {
     width: '100%',
@@ -806,8 +636,7 @@ const styles = StyleSheet.create({
   },
   barLabel: {
     marginTop: theme.spacing.xs,
-    fontSize: 10,
-    textAlign: 'center',
+    fontSize: theme.typography.fontSize.xs,
   },
   barValue: {
     marginTop: 2,
@@ -833,42 +662,72 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.sm,
     marginRight: theme.spacing.xs,
   },
-  legendEmoji: {
-    fontSize: 14,
-    marginRight: theme.spacing.xs,
-    lineHeight: 16,
-  },
   legendText: {
     color: theme.colors.textSecondary,
   },
-  typeFilterButton: {
-    flexDirection: 'row',
+  emptyState: {
+    padding: theme.spacing.xxl,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    backgroundColor: theme.colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    minWidth: 48,
   },
-  filterBadge: {
+  emptyText: {
+    textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+  },
+  modalBackdrop: {
     position: 'absolute',
-    top: -6,
-    right: -6,
-    backgroundColor: theme.colors.primary,
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
-  filterBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 12,
+  modalContainer: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.xl,
+    padding: theme.spacing.lg,
+    ...theme.shadows.lg,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  modalTitle: {
+    fontSize: theme.typography.fontSize.xl,
     fontWeight: theme.typography.fontWeight.bold,
+    color: theme.colors.text,
+  },
+  modalClose: {
+    fontSize: 24,
+    color: theme.colors.textSecondary,
+    fontWeight: theme.typography.fontWeight.regular,
+  },
+  dateRangeOption: {
+    paddingVertical: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+  },
+  dateRangeOptionSelected: {
+    backgroundColor: theme.colors.primary + '20',
+  },
+  dateRangeOptionText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  dateRangeOptionTextSelected: {
+    color: theme.colors.primary,
+    fontWeight: theme.typography.fontWeight.semibold,
   },
   filterModalOverlay: {
     flex: 1,
@@ -956,38 +815,6 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
-  },
-  emptyState: {
-    padding: theme.spacing.xxl,
-    alignItems: 'center',
-  },
-  emptyText: {
-    textAlign: 'center',
-  },
-  pickerModalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  pickerBackdrop: {
-    flex: 1,
-  },
-  pickerContainer: {
-    backgroundColor: theme.colors.surfaceElevated,
-    borderTopLeftRadius: theme.borderRadius.xl,
-    borderTopRightRadius: theme.borderRadius.xl,
-  },
-  pickerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    padding: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
-  pickerButton: {
-    color: theme.colors.primary,
-    fontSize: theme.typography.fontSize.md,
-    fontWeight: theme.typography.fontWeight.semibold,
   },
 });
 

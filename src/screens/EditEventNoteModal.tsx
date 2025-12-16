@@ -19,6 +19,7 @@ import * as Haptics from 'expo-haptics';
 import {Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType, UnitType} from '../types';
+import DurationPicker from '../components/DurationPicker';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const ITEM_WIDTH = 140; // Fixed width for each card
@@ -52,6 +53,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [eventValue, setEventValue] = useState<string>(event?.value?.toString() || '');
   const [selectedUnitType, setSelectedUnitType] = useState<UnitType>(event?.unitType || 'volume');
+  const [hours, setHours] = useState<string>('');
+  const [minutes, setMinutes] = useState<string>('');
+  const [seconds, setSeconds] = useState<string>('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
@@ -160,13 +164,33 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
       // If changing to a different event type in record mode, reset value
       if (isRecordMode && !event) {
         setEventValue('');
+        setHours('');
+        setMinutes('');
+        setSeconds('');
         if (selectedType?.valueType === 'units' && selectedType.unitType) {
           setSelectedUnitType(selectedType.unitType);
         }
       }
       // If editing an existing event, keep the value
       else if (event && event.typeId === selectedTypeId) {
+        // Special handling for duration - parse into hours/minutes/seconds
+        if (event.unitType === 'duration' && event.value) {
+          const totalMinutes = parseFloat(event.value.toString());
+          const h = Math.floor(totalMinutes / 60);
+          const m = Math.floor(totalMinutes % 60);
+          const s = Math.round((totalMinutes % 1) * 60);
+          
+          setHours(h > 0 ? h.toString() : '');
+          setMinutes(m > 0 ? m.toString() : '');
+          setSeconds(s > 0 ? s.toString() : '');
+          setEventValue('');
+        } else {
         setEventValue(event.value?.toString() || '');
+          setHours('');
+          setMinutes('');
+          setSeconds('');
+        }
+        
         if (event.unitType) {
           setSelectedUnitType(event.unitType);
         }
@@ -276,8 +300,19 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
       
       if (selectedType?.valueType && selectedType.valueType !== 'none') {
         if (selectedType.valueType === 'units') {
+          // Use the event type's configured unit type if available, otherwise use selected
+          unitType = selectedType.unitType || selectedUnitType;
+          
+          // Special handling for duration
+          if (unitType === 'duration') {
+            const h = parseInt(hours) || 0;
+            const m = parseInt(minutes) || 0;
+            const s = parseInt(seconds) || 0;
+            const totalMinutes = h * 60 + m + s / 60;
+            value = totalMinutes > 0 ? totalMinutes : undefined;
+          } else {
           value = eventValue ? parseFloat(eventValue) : undefined;
-          unitType = selectedUnitType;
+          }
         } else {
           value = eventValue || undefined;
         }
@@ -411,6 +446,23 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
               keyboardShouldPersistTaps="handled">
+              {/* Date and Time Pickers */}
+              <View style={styles.section}>
+                
+                <TouchableOpacity
+                  style={styles.dateTimeButtonFull}
+                  onPress={() => setShowDatePicker(true)}>
+                  <Text style={styles.dateTimeLabel}>Date</Text>
+                  <Text style={styles.dateTimeText}>{formatDate(selectedDate)}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.dateTimeButtonFull}
+                  onPress={() => setShowTimePicker(true)}>
+                  <Text style={styles.dateTimeLabel}>Time</Text>
+                  <Text style={styles.dateTimeText}>{formatTime(selectedDate)}</Text>
+                </TouchableOpacity>
+              </View>
+
               {/* Event Type Selector */}
               <View style={styles.section}>
                
@@ -465,23 +517,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 </View>
               </View>
 
-              {/* Date and Time Pickers */}
-              <View style={styles.section}>
-                
-                <TouchableOpacity
-                  style={styles.dateTimeButtonFull}
-                  onPress={() => setShowDatePicker(true)}>
-                  <Text style={styles.dateTimeLabel}>Date</Text>
-                  <Text style={styles.dateTimeText}>{formatDate(selectedDate)}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.dateTimeButtonFull}
-                  onPress={() => setShowTimePicker(true)}>
-                  <Text style={styles.dateTimeLabel}>Time</Text>
-                  <Text style={styles.dateTimeText}>{formatTime(selectedDate)}</Text>
-                </TouchableOpacity>
-              </View>
-
               {/* Value Input */}
               {eventTypes.find(t => t.id === selectedTypeId)?.valueType && 
                eventTypes.find(t => t.id === selectedTypeId)?.valueType !== 'none' && (
@@ -491,9 +526,52 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     const valueType = selectedType?.valueType;
                     
                     if (valueType === 'units') {
+                      // If the event type has a configured unit type, use it and don't show selector
+                      const configuredUnitType = selectedType?.unitType;
+                      
+                      if (configuredUnitType) {
+                        // Special handling for duration
+                        if (configuredUnitType === 'duration') {
+                          return (
+                            <>
+                              <Text variant="label" style={styles.unitTypeLabel}>
+                                Duration
+                              </Text>
+                              <DurationPicker
+                                hours={hours}
+                                minutes={minutes}
+                                seconds={seconds}
+                                onHoursChange={setHours}
+                                onMinutesChange={setMinutes}
+                                onSecondsChange={setSeconds}
+                              />
+                            </>
+                          );
+                        }
+                        
+                        // Other unit types - just show the value input
+                        const unitLabel = configuredUnitType.charAt(0).toUpperCase() + configuredUnitType.slice(1);
+                        
+                        return (
+                          <>
+                            <Text variant="label" style={styles.unitTypeLabel}>
+                              {unitLabel}
+                            </Text>
+                            <TextInput
+                              style={styles.valueInput}
+                              value={eventValue}
+                              onChangeText={setEventValue}
+                              placeholder={`Enter ${unitLabel.toLowerCase()}...`}
+                              placeholderTextColor={theme.colors.textTertiary}
+                              keyboardType="numeric"
+                            />
+                          </>
+                        );
+                      } else {
+                        // Legacy: Show unit type selector for event types without configured unit type
                       const unitTypes: {value: UnitType, label: string}[] = [
                         {value: 'volume', label: 'Volume'},
-                        {value: 'time', label: 'Time'},
+                          {value: 'duration', label: 'Duration'},
                         {value: 'distance', label: 'Distance'},
                         {value: 'weight', label: 'Weight'},
                         {value: 'height', label: 'Height'},
@@ -530,6 +608,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                           />
                         </>
                       );
+                      }
                     }
                     
                     if (valueType === 'rating') {
@@ -582,29 +661,29 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                       );
                     }
                     
-                    if (valueType === 'rag') {
-                      const rags = [
+                    if (valueType === 'traffic_lights') {
+                      const trafficLights = [
                         {value: 'Red', color: '#EF4444'},
                         {value: 'Amber', color: '#F59E0B'},
-                        {value: 'Blue', color: '#3B82F6'},
+                        {value: 'Green', color: '#10B981'},
                       ];
                       return (
                         <View style={styles.ragSelector}>
-                          {rags.map(rag => (
+                          {trafficLights.map(light => (
                             <TouchableOpacity
-                              key={rag.value}
+                              key={light.value}
                               style={[
                                 styles.ragOption,
-                                {borderColor: rag.color},
-                                eventValue === rag.value && {backgroundColor: rag.color},
+                                {borderColor: light.color},
+                                eventValue === light.value && {backgroundColor: light.color},
                               ]}
-                              onPress={() => setEventValue(rag.value)}>
+                              onPress={() => setEventValue(light.value)}>
                               <Text 
                                 style={[
                                   styles.ragOptionText,
-                                  eventValue === rag.value && styles.ragOptionTextSelected,
+                                  eventValue === light.value && styles.ragOptionTextSelected,
                                 ]}>
-                                {rag.value}
+                                {light.value}
                               </Text>
                             </TouchableOpacity>
                           ))}
@@ -630,7 +709,32 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   numberOfLines={4}
                 />
               </View>
-              {/* Date Picker Modal */}
+            </ScrollView>
+            
+            {/* Footer - Always visible at bottom */}
+            <View style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
+              <View style={styles.footer}>
+                <Button
+                  title="Cancel"
+                  onPress={handleClose}
+                  variant="ghost"
+                  size="medium"
+                  style={styles.cancelButton}
+                />
+                <Button
+                  title={isRecordMode ? 'Record' : 'Save'}
+                  onPress={handleSave}
+                  variant="primary"
+                  size="medium"
+                  style={styles.saveButton}
+                  disabled={!selectedTypeId}
+                />
+              </View>
+            </View>
+        </Animated.View>
+      </Animated.View>
+
+      {/* Date Picker Modal - Outside main modal for proper z-index */}
             {showDatePicker && Platform.OS === 'ios' && (
               <View style={styles.pickerModalOverlay}>
                 <TouchableOpacity
@@ -666,7 +770,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               />
             )}
 
-            {/* Time Picker Modal */}
+      {/* Time Picker Modal - Outside main modal for proper z-index */}
             {showTimePicker && Platform.OS === 'ios' && (
               <View style={styles.pickerModalOverlay}>
                 <TouchableOpacity
@@ -701,30 +805,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 themeVariant="dark"
               />
             )}
-            </ScrollView>
-            
-            {/* Footer - Always visible at bottom */}
-            <View style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
-              <View style={styles.footer}>
-                <Button
-                  title="Cancel"
-                  onPress={handleClose}
-                  variant="ghost"
-                  size="medium"
-                  style={styles.cancelButton}
-                />
-                <Button
-                  title={isRecordMode ? 'Record' : 'Save'}
-                  onPress={handleSave}
-                  variant="primary"
-                  size="medium"
-                  style={styles.saveButton}
-                  disabled={!selectedTypeId}
-                />
-              </View>
-            </View>
-        </Animated.View>
-      </Animated.View>
     </Modal>
   </>
   );
@@ -890,6 +970,9 @@ const styles = StyleSheet.create({
     gap: theme.spacing.xs,
     marginBottom: theme.spacing.sm,
   },
+  unitTypeLabel: {
+    marginBottom: theme.spacing.sm,
+  },
   unitTypePill: {
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.xs,
@@ -1006,10 +1089,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     justifyContent: 'flex-end',
     zIndex: 1000,
+    elevation: 1000, // For Android
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
   pickerBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
   },
   pickerContainer: {
     backgroundColor: theme.colors.surfaceElevated,
