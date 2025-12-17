@@ -6,7 +6,11 @@ import {
   TextInput,
   Alert,
   ScrollView,
+  Animated,
 } from 'react-native';
+import {Ionicons} from '@expo/vector-icons';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {BottomModal, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig} from '../types';
@@ -82,6 +86,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [newValueType, setNewValueType] = useState<ValueType>('units');
   const [newUnitType, setNewUnitType] = useState<UnitType>('duration');
   const [newSpecificUnit, setNewSpecificUnit] = useState<SpecificUnit>('minutes');
+  
+  // State for navigation stack and value selection
+  const [navigationStack, setNavigationStack] = useState<string[]>([]);
+  const [selectedValueTypes, setSelectedValueTypes] = useState<Set<ValueType>>(new Set());
+  const [selectedUnitTypes, setSelectedUnitTypes] = useState<Set<UnitType>>(new Set());
 
   // Debug logging
   useEffect(() => {
@@ -103,6 +112,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     }
     setIsAddingValue(false);
     setEditingValueId(null);
+    setNavigationStack([]);
+    setSelectedValueTypes(new Set());
+    setSelectedUnitTypes(new Set());
   }, [eventType, visible]);
 
   // When unit type changes in the value editor, reset specific unit
@@ -131,52 +143,111 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
   const handleAddValue = () => {
     console.log('handleAddValue called');
-    const label = generateValueLabel(newValueType, newUnitType, newSpecificUnit);
-    console.log('Generated label:', label);
-
-    const newConfig: ValueConfig = {
-      id: Date.now().toString(),
-      label,
-      valueType: newValueType,
-      unitType: newValueType === 'units' ? newUnitType : undefined,
-      specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
-    };
-    console.log('New config:', newConfig);
+    console.log('Selected value types:', Array.from(selectedValueTypes));
+    console.log('Selected unit types:', Array.from(selectedUnitTypes));
 
     if (editingValueId) {
-      // Update existing value config
-      console.log('Updating existing value config:', editingValueId);
+      // Edit mode: update single existing value config
+      const label = generateValueLabel(newValueType, newUnitType, newSpecificUnit);
+      const newConfig: ValueConfig = {
+        id: editingValueId,
+        label,
+        valueType: newValueType,
+        unitType: newValueType === 'units' ? newUnitType : undefined,
+        specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
+      };
       setValueConfigs(prev => prev.map(vc => 
-        vc.id === editingValueId ? {...newConfig, id: editingValueId} : vc
+        vc.id === editingValueId ? newConfig : vc
       ));
+      // Reset form
+      setNewValueType('units');
+      setNewUnitType('duration');
+      setNewSpecificUnit('minutes');
+      setIsAddingValue(false);
+      setEditingValueId(null);
+      setNavigationStack([]);
+      setSelectedValueTypes(new Set());
+      setSelectedUnitTypes(new Set());
     } else {
-      // Add new value config
-      console.log('Adding new value config');
-      setValueConfigs(prev => {
-        const updated = [...prev, newConfig];
-        console.log('Updated valueConfigs:', updated);
-        return updated;
+      // Add mode: create ValueConfigs for all selected value types
+      const newConfigs: ValueConfig[] = [];
+      const baseTimestamp = Date.now();
+      let counter = 0;
+      
+      // Add units if selected - create one ValueConfig for each selected unit type
+      if (selectedValueTypes.has('units') && selectedUnitTypes.size > 0) {
+        selectedUnitTypes.forEach(unitType => {
+          // Use the first specific unit for the selected unit type as default
+          const defaultSpecificUnit = SPECIFIC_UNITS[unitType]?.[0]?.value || 'minutes';
+          const label = generateValueLabel('units', unitType, defaultSpecificUnit);
+          newConfigs.push({
+            id: `${baseTimestamp}_${counter++}_units_${unitType}`,
+            label,
+            valueType: 'units',
+            unitType: unitType,
+            specificUnit: defaultSpecificUnit,
+          });
+        });
+      }
+      
+      // Add other selected value types
+      ['rating', 'size', 'traffic_lights'].forEach(valueType => {
+        if (selectedValueTypes.has(valueType as ValueType)) {
+          const label = generateValueLabel(valueType as ValueType);
+          newConfigs.push({
+            id: `${baseTimestamp}_${counter++}_${valueType}`,
+            label,
+            valueType: valueType as ValueType,
+          });
+        }
       });
+
+      if (newConfigs.length > 0) {
+        console.log('Adding new value configs:', newConfigs);
+        setValueConfigs(prev => [...prev, ...newConfigs]);
+      }
+
+      // Reset form
+      setNewValueType('units');
+      setNewUnitType('duration');
+      setNewSpecificUnit('minutes');
+      setIsAddingValue(false);
+      setNavigationStack([]);
+      setSelectedValueTypes(new Set());
+      setSelectedUnitTypes(new Set());
     }
-
-    // Reset form
-    setNewValueType('units');
-    setNewUnitType('duration');
-    setNewSpecificUnit('minutes');
-    setIsAddingValue(false);
-    setEditingValueId(null);
-  };
-
-  const handleEditValue = (config: ValueConfig) => {
-    setNewValueType(config.valueType);
-    setNewUnitType(config.unitType || 'duration');
-    setNewSpecificUnit(config.specificUnit || 'minutes');
-    setEditingValueId(config.id);
-    setIsAddingValue(true);
   };
 
   const handleDeleteValue = (id: string) => {
     setValueConfigs(prev => prev.filter(vc => vc.id !== id));
+  };
+
+  const renderRightActions = (
+    progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>,
+    config: ValueConfig,
+  ) => {
+    const trans = dragX.interpolate({
+      inputRange: [-100, 0],
+      outputRange: [0, 100],
+      extrapolate: 'clamp',
+    });
+
+    return (
+      <Animated.View
+        style={[
+          styles.deleteButtonContainer,
+          {
+            transform: [{translateX: trans}],
+          },
+        ]}>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={() => handleDeleteValue(config.id)}>
+          <Text style={styles.deleteButtonText}>Delete</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    );
   };
 
   const handleCancelAddValue = () => {
@@ -186,6 +257,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setNewSpecificUnit('minutes');
     setIsAddingValue(false);
     setEditingValueId(null);
+    setNavigationStack([]);
+    setSelectedValueTypes(new Set());
+    setSelectedUnitTypes(new Set());
   };
 
   // Debug logging for isAddingValue state
@@ -244,32 +318,226 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   return (
     <BottomModal
         visible={visible}
-        onClose={onClose}
-        title={eventType ? 'Edit event type' : 'Create event type'}
-        subtitle={eventType
-          ? 'Update the event type details'
-          : 'Add a new type of event to track'}
+        onClose={isAddingValue ? handleCancelAddValue : onClose}
+        title={isAddingValue ? 'Add value' : (eventType ? 'Edit event type' : 'Create event type')}
+        subtitle={isAddingValue 
+          ? undefined 
+          : (eventType ? 'Update the event type details' : 'Add a new type of event to track')}
       footer={
-        <View style={styles.footer}>
-          <Button
-            title="Cancel"
-            onPress={onClose}
-            variant="ghost"
-            size="medium"
-            style={styles.cancelButton}
-          />
-          <Button
-            title={eventType ? 'Save' : 'Create'}
-            onPress={handleSave}
-            variant="primary"
-            size="medium"
-            style={styles.saveButton}
-            disabled={!formName.trim()}
-          />
-        </View>
+        isAddingValue ? (
+          <View style={styles.doneButtonContainer}>
+            <Button
+              title="Done"
+              onPress={handleAddValue}
+              variant="primary"
+              size="medium"
+              fullWidth
+            />
+          </View>
+        ) : (
+          <View style={styles.footer}>
+            <Button
+              title="Cancel"
+              onPress={onClose}
+              variant="ghost"
+              size="medium"
+              style={styles.cancelButton}
+            />
+            <Button
+              title={eventType ? 'Save' : 'Create'}
+              onPress={handleSave}
+              variant="primary"
+              size="medium"
+              style={styles.saveButton}
+              disabled={!formName.trim()}
+            />
+          </View>
+        )
       }>
-      <>
-        <View style={styles.inputSection}>
+      {isAddingValue ? (
+        // Add Value View  
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {navigationStack.length === 0 ? (
+            // Main menu
+            <View style={styles.listContainer}>
+              {/* Units - with chevron for navigation and checkbox when selected */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => setNavigationStack(['units'])}>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Units</Text>
+                    <Text style={styles.listItemSubtitle}>Measurable quantities</Text>
+                  </View>
+                </View>
+                <View style={styles.listItemRight}>
+                  {selectedValueTypes.has('units') && (
+                    <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
+                      <Text style={styles.listItemCheckmarkSmall}>✓</Text>
+                    </View>
+                  )}
+                  <Text style={styles.listItemChevron}>›</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Rating - selectable */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => {
+                  const newSet = new Set(selectedValueTypes);
+                  if (newSet.has('rating')) {
+                    newSet.delete('rating');
+                  } else {
+                    newSet.add('rating');
+                  }
+                  setSelectedValueTypes(newSet);
+                }}>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Rating</Text>
+                    <Text style={styles.listItemSubtitle}>Score out of 10</Text>
+                  </View>
+                </View>
+                <View style={[
+                  styles.listItemCheckbox,
+                  selectedValueTypes.has('rating') && styles.listItemCheckboxSelected
+                ]}>
+                  {selectedValueTypes.has('rating') && (
+                    <Text style={styles.listItemCheckmark}>✓</Text>
+                  )}
+                </View>
+              </TouchableOpacity>
+
+              {/* Size - selectable */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => {
+                  const newSet = new Set(selectedValueTypes);
+                  if (newSet.has('size')) {
+                    newSet.delete('size');
+                  } else {
+                    newSet.add('size');
+                  }
+                  setSelectedValueTypes(newSet);
+                }}>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Size</Text>
+                    <Text style={styles.listItemSubtitle}>Small, Medium, Large</Text>
+                  </View>
+                </View>
+                <View style={[
+                  styles.listItemCheckbox,
+                  selectedValueTypes.has('size') && styles.listItemCheckboxSelected
+                ]}>
+                  {selectedValueTypes.has('size') && (
+                    <Text style={styles.listItemCheckmark}>✓</Text>
+                  )}
+                </View>
+              </TouchableOpacity>
+
+              {/* Traffic lights - selectable */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => {
+                  const newSet = new Set(selectedValueTypes);
+                  if (newSet.has('traffic_lights')) {
+                    newSet.delete('traffic_lights');
+                  } else {
+                    newSet.add('traffic_lights');
+                  }
+                  setSelectedValueTypes(newSet);
+                }}>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Traffic Lights</Text>
+                    <Text style={styles.listItemSubtitle}>Red, Amber, Green</Text>
+                  </View>
+                </View>
+                <View style={[
+                  styles.listItemCheckbox,
+                  selectedValueTypes.has('traffic_lights') && styles.listItemCheckboxSelected
+                ]}>
+                  {selectedValueTypes.has('traffic_lights') && (
+                    <Text style={styles.listItemCheckmark}>✓</Text>
+                  )}
+                </View>
+              </TouchableOpacity>
+
+              {/* Free text - always selected (required) */}
+              <TouchableOpacity
+                style={styles.listItem}
+                disabled>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Free text (required)</Text>
+                    <Text style={styles.listItemSubtitle}>Add a note to any recorded event</Text>
+                  </View>
+                </View>
+                <View style={[styles.listItemCheckbox, styles.listItemCheckboxDisabled]}>
+                  <Text style={styles.listItemCheckmarkDisabled}>✓</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : navigationStack[0] === 'units' ? (
+            // Units submenu
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack([])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+
+              {UNIT_TYPES.map(ut => (
+                <TouchableOpacity
+                  key={ut.value}
+                  style={styles.listItem}
+                  onPress={() => {
+                    // Toggle selection for this unit type
+                    const newUnitTypesSet = new Set(selectedUnitTypes);
+                    if (newUnitTypesSet.has(ut.value)) {
+                      newUnitTypesSet.delete(ut.value);
+                    } else {
+                      newUnitTypesSet.add(ut.value);
+                    }
+                    setSelectedUnitTypes(newUnitTypesSet);
+                    
+                    // Update selectedValueTypes - add 'units' if any unit type is selected, remove if none
+                    const newValueTypesSet = new Set(selectedValueTypes);
+                    if (newUnitTypesSet.size > 0) {
+                      newValueTypesSet.add('units');
+                    } else {
+                      newValueTypesSet.delete('units');
+                    }
+                    setSelectedValueTypes(newValueTypesSet);
+                  }}>
+                  <View style={styles.listItemLeft}>
+                    {ut.icon && (
+                      <Text style={styles.listItemIcon}>{ut.icon}</Text>
+                    )}
+                    <View style={styles.listItemTextContainer}>
+                      <Text style={styles.listItemTitle}>{ut.label}</Text>
+                    </View>
+                  </View>
+                  <View style={[
+                    styles.listItemCheckbox,
+                    selectedUnitTypes.has(ut.value) && styles.listItemCheckboxSelected
+                  ]}>
+                    {selectedUnitTypes.has(ut.value) && (
+                      <Text style={styles.listItemCheckmark}>✓</Text>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
+        </ScrollView>
+      ) : (
+        // Create Event Type Form
+        <>
+          <View style={styles.inputSection}>
           <Text variant="label" style={styles.inputLabel}>
             Name
           </Text>
@@ -313,28 +581,31 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
         {/* List of added values */}
         {valueConfigs.length > 0 && (
-          <View style={styles.valueConfigList}>
-            {valueConfigs.map(config => (
-              <View key={config.id} style={styles.valueConfigCard}>
-                <View style={styles.valueConfigInfo}>
-                  <Text style={styles.valueConfigLabel}>{config.label}</Text>
-                  <Text style={styles.valueConfigType}>
-                    {config.valueType === 'units' && config.unitType && config.specificUnit
-                      ? `${config.unitType} (${SPECIFIC_UNITS[config.unitType]?.find(u => u.value === config.specificUnit)?.label || config.specificUnit})`
-                      : VALUE_TYPES.find(vt => vt.value === config.valueType)?.label}
-                  </Text>
-                </View>
-                <View style={styles.valueConfigActions}>
-                  <TouchableOpacity onPress={() => handleEditValue(config)} style={styles.actionButton}>
-                    <Text style={styles.actionButtonText}>✏️</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => handleDeleteValue(config.id)} style={styles.actionButton}>
-                    <Text style={styles.actionButtonText}>🗑️</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-          </View>
+          <GestureHandlerRootView>
+            <View style={styles.valueConfigList}>
+              {valueConfigs.map(config => (
+                <Swipeable
+                  key={config.id}
+                  renderRightActions={(progress, dragX) =>
+                    renderRightActions(progress, dragX, config)
+                  }
+                  overshootRight={false}
+                  friction={1.5}
+                  rightThreshold={40}>
+                  <View style={styles.valueConfigCard}>
+                    <View style={styles.valueConfigInfo}>
+                      <Text style={styles.valueConfigLabel}>{config.label}</Text>
+                      <Text style={styles.valueConfigType}>
+                        {config.valueType === 'units' && config.unitType && config.specificUnit
+                          ? `${config.unitType} (${SPECIFIC_UNITS[config.unitType]?.find(u => u.value === config.specificUnit)?.label || config.specificUnit})`
+                          : VALUE_TYPES.find(vt => vt.value === config.valueType)?.label}
+                      </Text>
+                    </View>
+                  </View>
+                </Swipeable>
+              ))}
+            </View>
+          </GestureHandlerRootView>
         )}
 
         {/* Add Value Button */}
@@ -501,7 +772,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         </View>
         </View>
         )}
-      </>
+        </>
+      )}
     </BottomModal>
   );
 };
@@ -711,15 +983,26 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.textSecondary,
   },
-  valueConfigActions: {
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
+  deleteButtonContainer: {
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    marginBottom: theme.spacing.sm,
+    marginRight: theme.spacing.md,
+    marginLeft: theme.spacing.sm,
   },
-  actionButton: {
-    padding: theme.spacing.xs,
+  deleteButton: {
+    backgroundColor: theme.colors.error || '#FF3B30',
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: 100,
+    height: '100%',
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
   },
-  actionButtonText: {
-    fontSize: 18,
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: theme.typography.fontSize.md,
   },
   addValueButton: {
     padding: theme.spacing.md,
@@ -809,6 +1092,113 @@ const styles = StyleSheet.create({
   },
   saveButton: {
     flex: 1,
+  },
+  listItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  listItemLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+  },
+  listItemIcon: {
+    fontSize: 20,
+    lineHeight: 24,
+  },
+  listItemTextContainer: {
+    flex: 1,
+  },
+  listItemTitle: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  listItemSubtitle: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.textSecondary,
+  },
+  listItemRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    paddingRight: theme.spacing.lg,
+  },
+  listItemChevron: {
+    fontSize: 24,
+    color: theme.colors.primary,
+    lineHeight: 24,
+  },
+  listItemCheckboxSmall: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  listItemCheckmarkSmall: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: theme.typography.fontWeight.bold,
+    lineHeight: 16,
+  },
+  listItemCheckbox: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: theme.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: theme.spacing.lg,
+  },
+  listItemCheckboxSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  listItemCheckboxDisabled: {
+    backgroundColor: theme.colors.textTertiary,
+    borderColor: theme.colors.textTertiary,
+    opacity: 0.5,
+  },
+  listItemCheckmark: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: theme.typography.fontWeight.bold,
+    lineHeight: 20,
+  },
+  listItemCheckmarkDisabled: {
+    color: theme.colors.surfaceElevated,
+    fontSize: 18,
+    fontWeight: theme.typography.fontWeight.bold,
+    lineHeight: 20,
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: theme.spacing.md,
+    paddingLeft: theme.spacing.lg,
+    paddingRight: theme.spacing.lg,
+    gap: theme.spacing.xs,
+  },
+  backButtonIcon: {
+    fontSize: 24,
+    color: theme.colors.primary,
+    lineHeight: 24,
+  },
+  backButtonText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.primary,
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  listContainer: {
+    marginHorizontal: -theme.spacing.lg,
+  },
+  doneButtonContainer: {
+    paddingHorizontal: theme.spacing.lg,
   },
 });
 
