@@ -35,24 +35,10 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       const enabled = await StorageService.getEnabledEventTypes();
       
       if (enabled !== null) {
-        // Saved data exists (even if it's an empty array)
+        // Saved data exists - use it as-is to respect user's preferences
+        // This preserves disabled states when user returns to the screen
         const enabledSet = new Set(enabled);
-        
-        // Add any new types that aren't in the enabled list yet (auto-enable new types)
-        let hasNewTypes = false;
-        types.forEach(type => {
-          if (!enabledSet.has(type.id)) {
-            enabledSet.add(type.id);
-            hasNewTypes = true;
-          }
-        });
-        
         setEnabledEventTypes(enabledSet);
-        
-        // Save if we added new types
-        if (hasNewTypes) {
-          await StorageService.saveEnabledEventTypes(Array.from(enabledSet));
-        }
       } else {
         // No saved data at all - first time, enable all by default
         const allIds = types.map(t => t.id);
@@ -86,7 +72,28 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
 
   const handleEventTypeCreated = async () => {
     await loadEventTypes();
-    await loadEnabledEventTypes();
+    const types = await StorageService.getEventTypes();
+    const enabled = await StorageService.getEnabledEventTypes();
+    
+    // Get current enabled set
+    const currentEnabled = enabled !== null ? new Set(enabled) : new Set<string>();
+    const currentTypeIds = new Set(types.map(t => t.id));
+    
+    // Find types that exist but aren't enabled (new types)
+    let hasNewTypes = false;
+    types.forEach(type => {
+      if (!currentEnabled.has(type.id)) {
+        currentEnabled.add(type.id);
+        hasNewTypes = true;
+      }
+    });
+    
+    setEnabledEventTypes(currentEnabled);
+    
+    // Save if we added new types
+    if (hasNewTypes) {
+      await StorageService.saveEnabledEventTypes(Array.from(currentEnabled));
+    }
   };
 
   const handleDeleteEventType = async (typeId: string) => {
@@ -227,7 +234,10 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                     style={styles.eventTypeCard}>
                     <View style={styles.eventTypeRow}>
                       {/* Left side - Toggle and info */}
-                      <View style={styles.leftArea}>
+                      <TouchableOpacity
+                        style={styles.leftArea}
+                        onPress={() => toggleEventTypeEnabled(type.id)}
+                        activeOpacity={0.7}>
                         <Switch
                           value={enabledEventTypes.has(type.id)}
                           onValueChange={() => toggleEventTypeEnabled(type.id)}
@@ -237,14 +247,14 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                           }}
                           thumbColor="#FFFFFF"
                           ios_backgroundColor={theme.colors.border}
-                      />
-                      {type.icon && (
-                        <Text style={styles.emoji}>{type.icon}</Text>
-                      )}
-                      <Text variant="body" style={styles.eventTypeName}>
-                        {type.name}
-                      </Text>
-                      </View>
+                        />
+                        {type.icon && (
+                          <Text style={styles.emoji}>{type.icon}</Text>
+                        )}
+                        <Text variant="body" style={styles.eventTypeName}>
+                          {type.name}
+                        </Text>
+                      </TouchableOpacity>
 
                       {/* Right side - Edit/Info area */}
                       <TouchableOpacity
@@ -355,8 +365,12 @@ const styles = StyleSheet.create({
     gap: theme.spacing.md,
   },
   editArea: {
-    paddingLeft: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
+    paddingLeft: theme.spacing.md,
+    paddingRight: theme.spacing.sm,
+    paddingVertical: theme.spacing.md,
+    minWidth: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emoji: {
     fontSize: 24,

@@ -5,6 +5,7 @@ const EVENTS_KEY = '@hippograph:events';
 const EVENT_TYPES_KEY = '@hippograph:eventTypes';
 const VISIBLE_EVENT_TYPES_KEY = '@hippograph:visibleEventTypes';
 const ENABLED_EVENT_TYPES_KEY = '@hippograph:enabledEventTypes';
+const PRESET_CUSTOMIZATIONS_KEY = '@hippograph:presetCustomizations';
 
 class StorageService {
   // Preset event types that come with the app
@@ -27,8 +28,19 @@ class StorageService {
       const data = await AsyncStorage.getItem(EVENT_TYPES_KEY);
       const customTypes: EventType[] = data ? JSON.parse(data) : [];
       
-      // Always merge preset types with custom types
-      const presetTypes = this.getPresetEventTypes();
+      // Get preset customizations
+      const customizationsData = await AsyncStorage.getItem(PRESET_CUSTOMIZATIONS_KEY);
+      const presetCustomizations: Record<string, Partial<EventType>> = customizationsData ? JSON.parse(customizationsData) : {};
+      
+      // Always merge preset types with custom types, applying customizations
+      const presetTypes = this.getPresetEventTypes().map(preset => {
+        const customization = presetCustomizations[preset.id];
+        if (customization) {
+          return {...preset, ...customization};
+        }
+        return preset;
+      });
+      
       return [...presetTypes, ...customTypes];
     } catch (error) {
       console.error('Error getting event types:', error);
@@ -38,9 +50,31 @@ class StorageService {
 
   async saveEventTypes(eventTypes: EventType[]): Promise<void> {
     try {
-      // Only save custom event types (filter out preset types)
-      const customTypes = eventTypes.filter(type => !type.isPreset);
+      // Separate preset types and custom types
+      const presetTypes: EventType[] = [];
+      const customTypes: EventType[] = [];
+      const presetCustomizations: Record<string, Partial<EventType>> = {};
+      
+      eventTypes.forEach(type => {
+        if (type.isPreset) {
+          presetTypes.push(type);
+          // Store only the customizable fields for preset types
+          presetCustomizations[type.id] = {
+            name: type.name,
+            color: type.color,
+            icon: type.icon,
+            valueConfigs: type.valueConfigs,
+          };
+        } else {
+          customTypes.push(type);
+        }
+      });
+      
+      // Save custom types
       await AsyncStorage.setItem(EVENT_TYPES_KEY, JSON.stringify(customTypes));
+      
+      // Save preset customizations
+      await AsyncStorage.setItem(PRESET_CUSTOMIZATIONS_KEY, JSON.stringify(presetCustomizations));
     } catch (error) {
       console.error('Error saving event types:', error);
       throw error;

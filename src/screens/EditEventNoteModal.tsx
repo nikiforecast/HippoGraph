@@ -18,8 +18,12 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType, UnitType} from '../types';
+import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, SpecificUnit, DistanceUnit, WeightUnit, HeightUnit} from '../types';
 import DurationPicker from '../components/DurationPicker';
+import VolumePicker from '../components/VolumePicker';
+import DistancePicker from '../components/DistancePicker';
+import WeightPicker from '../components/WeightPicker';
+import HeightPicker from '../components/HeightPicker';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const ITEM_WIDTH = 140; // Fixed width for each card
@@ -56,7 +60,22 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [hours, setHours] = useState<string>('');
   const [minutes, setMinutes] = useState<string>('');
   const [seconds, setSeconds] = useState<string>('');
+  const [volumeValue, setVolumeValue] = useState<string>('');
+  const [volumeUnit, setVolumeUnit] = useState<VolumeUnit>('ml');
+  const [distanceValue, setDistanceValue] = useState<string>('');
+  const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>('metres');
+  const [weightValue, setWeightValue] = useState<string>('');
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>('kg');
+  const [heightValue, setHeightValue] = useState<string>('');
+  const [heightUnit, setHeightUnit] = useState<HeightUnit>('metric');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // Multi-value support: store values for each value config by config.id
+  const [valueConfigValues, setValueConfigValues] = useState<Record<string, string>>({});
+  const [valueConfigDurations, setValueConfigDurations] = useState<Record<string, {hours: string, minutes: string, seconds: string}>>({});
+  const [valueConfigVolumes, setValueConfigVolumes] = useState<Record<string, {value: string, unit: VolumeUnit}>>({});
+  const [valueConfigDistances, setValueConfigDistances] = useState<Record<string, {value: string, unit: DistanceUnit}>>({});
+  const [valueConfigWeights, setValueConfigWeights] = useState<Record<string, {value: string, unit: WeightUnit}>>({});
+  const [valueConfigHeights, setValueConfigHeights] = useState<Record<string, {value: string, unit: HeightUnit}>>({});
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
   const hasInitialized = useRef(false);
@@ -147,12 +166,33 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   }, [visible, eventTypes, event?.typeId, event?.note, event?.timestamp, isRecordMode]);
 
   const loadEventTypes = async () => {
-    const types = await StorageService.getEventTypes();
-    setEventTypes(types);
+    const allTypes = await StorageService.getEventTypes();
+    const enabled = await StorageService.getEnabledEventTypes();
+    
+    // Filter to only show enabled types
+    let filteredTypes: EventType[];
+    if (enabled !== null) {
+      // We have saved preferences, use them (even if empty array)
+      const enabledSet = new Set(enabled);
+      filteredTypes = allTypes.filter(t => enabledSet.has(t.id));
+      
+      // In edit mode, ensure the current event's type is included even if disabled
+      if (!isRecordMode && event?.typeId) {
+        const eventType = allTypes.find(t => t.id === event.typeId);
+        if (eventType && !filteredTypes.find(t => t.id === event.typeId)) {
+          filteredTypes.push(eventType);
+        }
+      }
+    } else {
+      // No saved preferences yet, show all (default behavior)
+      filteredTypes = allTypes;
+    }
+    
+    setEventTypes(filteredTypes);
     
     // In record mode, auto-select first type if none selected
-    if (isRecordMode && !selectedTypeId && types.length > 0) {
-      setSelectedTypeId(types[0].id);
+    if (isRecordMode && !selectedTypeId && filteredTypes.length > 0) {
+      setSelectedTypeId(filteredTypes[0].id);
     }
   };
 
@@ -161,39 +201,281 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     if (selectedTypeId && eventTypes.length > 0) {
       const selectedType = eventTypes.find(t => t.id === selectedTypeId);
       
-      // If changing to a different event type in record mode, reset value
-      if (isRecordMode && !event) {
+      // Check if this event type uses valueConfigs (multi-value)
+      if (selectedType?.valueConfigs && selectedType.valueConfigs.length > 0) {
+        // Multi-value event type
+        if (isRecordMode && !event) {
+          // Reset all value config values
+          const newValues: Record<string, string> = {};
+          const newDurations: Record<string, {hours: string, minutes: string, seconds: string}> = {};
+          const newVolumes: Record<string, {value: string, unit: VolumeUnit}> = {};
+          const newDistances: Record<string, {value: string, unit: DistanceUnit}> = {};
+          const newWeights: Record<string, {value: string, unit: WeightUnit}> = {};
+          const newHeights: Record<string, {value: string, unit: HeightUnit}> = {};
+          selectedType.valueConfigs.forEach(config => {
+            newValues[config.id] = '';
+            if (config.unitType === 'duration') {
+              newDurations[config.id] = {hours: '', minutes: '', seconds: ''};
+            } else if (config.unitType === 'volume') {
+              newVolumes[config.id] = {value: '', unit: (config.specificUnit as VolumeUnit) || 'ml'};
+            } else if (config.unitType === 'distance') {
+              newDistances[config.id] = {value: '', unit: (config.specificUnit as DistanceUnit) || 'metres'};
+            } else if (config.unitType === 'weight') {
+              newWeights[config.id] = {value: '', unit: (config.specificUnit as WeightUnit) || 'kg'};
+            } else if (config.unitType === 'height') {
+              newHeights[config.id] = {value: '', unit: (config.specificUnit as HeightUnit) || 'metric'};
+            }
+          });
+          setValueConfigValues(newValues);
+          setValueConfigDurations(newDurations);
+          setValueConfigVolumes(newVolumes);
+          setValueConfigDistances(newDistances);
+          setValueConfigWeights(newWeights);
+          setValueConfigHeights(newHeights);
+        } else if (event && event.typeId === selectedTypeId && event.values) {
+          // Load existing values from event
+          const loadedValues: Record<string, string> = {};
+          const loadedDurations: Record<string, {hours: string, minutes: string, seconds: string}> = {};
+          const loadedVolumes: Record<string, {value: string, unit: VolumeUnit}> = {};
+          const loadedDistances: Record<string, {value: string, unit: DistanceUnit}> = {};
+          const loadedWeights: Record<string, {value: string, unit: WeightUnit}> = {};
+          const loadedHeights: Record<string, {value: string, unit: HeightUnit}> = {};
+          
+          selectedType.valueConfigs.forEach(config => {
+            const value = event.values?.[config.id];
+            if (config.unitType === 'duration' && value) {
+              const totalMinutes = parseFloat(value.toString());
+              const h = Math.floor(totalMinutes / 60);
+              const m = Math.floor(totalMinutes % 60);
+              const s = Math.round((totalMinutes % 1) * 60);
+              loadedDurations[config.id] = {
+                hours: h > 0 ? h.toString() : '',
+                minutes: m > 0 ? m.toString() : '',
+                seconds: s > 0 ? s.toString() : '',
+              };
+              loadedValues[config.id] = '';
+            } else if (config.unitType === 'volume' && value) {
+              // Volume is stored in ml, convert to display unit
+              const numValue = parseFloat(value.toString());
+              const unit = config.specificUnit || 'ml';
+              loadedVolumes[config.id] = {
+                value: unit === 'litres' ? (numValue / 1000).toString() : numValue.toString(),
+                unit: unit as VolumeUnit,
+              };
+              loadedValues[config.id] = '';
+            } else if (config.unitType === 'distance' && value) {
+              // Distance is stored in cm, convert to display unit
+              const numValue = parseFloat(value.toString()); // stored in cm
+              const unit = config.specificUnit || 'metres';
+              let displayValue = numValue;
+              if (unit === 'metres') displayValue = numValue / 100;
+              else if (unit === 'km') displayValue = numValue / 100000;
+              else if (unit === 'inches') displayValue = numValue / 2.54;
+              else if (unit === 'feet') displayValue = numValue / 30.48;
+              else if (unit === 'miles') displayValue = numValue / 160934.4;
+              loadedDistances[config.id] = {
+                value: displayValue.toString(),
+                unit: unit as DistanceUnit,
+              };
+              loadedValues[config.id] = '';
+            } else if (config.unitType === 'weight' && value) {
+              // Weight is stored in kg, convert to display unit
+              const numValue = parseFloat(value.toString()); // stored in kg
+              const unit = config.specificUnit || 'kg';
+              loadedWeights[config.id] = {
+                value: unit === 'pounds' ? (numValue * 2.20462).toString() : numValue.toString(),
+                unit: unit as WeightUnit,
+              };
+              loadedValues[config.id] = '';
+            } else if (config.unitType === 'height' && value) {
+              // Height is stored in cm, convert to display unit
+              const numValue = parseFloat(value.toString()); // stored in cm
+              const unit = config.specificUnit || 'metric';
+              if (unit === 'imperial') {
+                const feet = Math.floor(numValue / 30.48);
+                const inches = Math.round((numValue % 30.48) / 2.54);
+                loadedHeights[config.id] = {
+                  value: `${feet}.${inches}`,
+                  unit: unit as HeightUnit,
+                };
+              } else {
+                loadedHeights[config.id] = {
+                  value: numValue.toString(),
+                  unit: unit as HeightUnit,
+                };
+              }
+              loadedValues[config.id] = '';
+            } else {
+              loadedValues[config.id] = value?.toString() || '';
+            }
+          });
+          setValueConfigValues(loadedValues);
+          setValueConfigDurations(loadedDurations);
+          setValueConfigVolumes(loadedVolumes);
+          setValueConfigDistances(loadedDistances);
+          setValueConfigWeights(loadedWeights);
+          setValueConfigHeights(loadedHeights);
+        }
+        // Reset legacy single value fields
         setEventValue('');
         setHours('');
         setMinutes('');
         setSeconds('');
-        if (selectedType?.valueType === 'units' && selectedType.unitType) {
-          setSelectedUnitType(selectedType.unitType);
-        }
-      }
-      // If editing an existing event, keep the value
-      else if (event && event.typeId === selectedTypeId) {
-        // Special handling for duration - parse into hours/minutes/seconds
-        if (event.unitType === 'duration' && event.value) {
-          const totalMinutes = parseFloat(event.value.toString());
-          const h = Math.floor(totalMinutes / 60);
-          const m = Math.floor(totalMinutes % 60);
-          const s = Math.round((totalMinutes % 1) * 60);
-          
-          setHours(h > 0 ? h.toString() : '');
-          setMinutes(m > 0 ? m.toString() : '');
-          setSeconds(s > 0 ? s.toString() : '');
+        setVolumeValue('');
+        setVolumeUnit('ml');
+        setDistanceValue('');
+        setDistanceUnit('metres');
+        setWeightValue('');
+        setWeightUnit('kg');
+        setHeightValue('');
+        setHeightUnit('metric');
+      } else {
+        // Legacy single value event type
+        // If changing to a different event type in record mode, reset value
+        if (isRecordMode && !event) {
           setEventValue('');
-        } else {
-        setEventValue(event.value?.toString() || '');
           setHours('');
           setMinutes('');
           setSeconds('');
+          setVolumeValue('');
+          setVolumeUnit(selectedType?.specificUnit as VolumeUnit || 'ml');
+          setDistanceValue('');
+          setDistanceUnit(selectedType?.specificUnit as DistanceUnit || 'metres');
+          setWeightValue('');
+          setWeightUnit(selectedType?.specificUnit as WeightUnit || 'kg');
+          setHeightValue('');
+          setHeightUnit(selectedType?.specificUnit as HeightUnit || 'metric');
+          if (selectedType?.valueType === 'units' && selectedType.unitType) {
+            setSelectedUnitType(selectedType.unitType);
+          }
         }
-        
-        if (event.unitType) {
-          setSelectedUnitType(event.unitType);
+        // If editing an existing event, keep the value
+        else if (event && event.typeId === selectedTypeId) {
+          // Special handling for duration - parse into hours/minutes/seconds
+          if (event.unitType === 'duration' && event.value) {
+            const totalMinutes = parseFloat(event.value.toString());
+            const h = Math.floor(totalMinutes / 60);
+            const m = Math.floor(totalMinutes % 60);
+            const s = Math.round((totalMinutes % 1) * 60);
+            
+            setHours(h > 0 ? h.toString() : '');
+            setMinutes(m > 0 ? m.toString() : '');
+            setSeconds(s > 0 ? s.toString() : '');
+            setEventValue('');
+            setVolumeValue('');
+            setVolumeUnit('ml');
+          } else if (event.unitType === 'volume' && event.value) {
+            // Special handling for volume - parse value and unit
+            const valueInMl = parseFloat(event.value.toString());
+            const unit = event.specificUnit as VolumeUnit || 'ml';
+            
+            if (unit === 'litres') {
+              // Convert from ml to litres
+              setVolumeValue((valueInMl / 1000).toString());
+            } else {
+              setVolumeValue(valueInMl.toString());
+            }
+            setVolumeUnit(unit);
+            setEventValue('');
+            setHours('');
+            setMinutes('');
+            setSeconds('');
+            setDistanceValue('');
+            setDistanceUnit('metres');
+            setWeightValue('');
+            setWeightUnit('kg');
+            setHeightValue('');
+            setHeightUnit('metric');
+          } else if (event.unitType === 'distance' && event.value) {
+            // Special handling for distance - parse value and unit
+            const valueInCm = parseFloat(event.value.toString());
+            const unit = event.specificUnit as DistanceUnit || 'metres';
+            
+            let displayValue = valueInCm;
+            if (unit === 'metres') displayValue = valueInCm / 100;
+            else if (unit === 'km') displayValue = valueInCm / 100000;
+            else if (unit === 'inches') displayValue = valueInCm / 2.54;
+            else if (unit === 'feet') displayValue = valueInCm / 30.48;
+            else if (unit === 'miles') displayValue = valueInCm / 160934.4;
+            
+            setDistanceValue(displayValue.toString());
+            setDistanceUnit(unit);
+            setEventValue('');
+            setHours('');
+            setMinutes('');
+            setSeconds('');
+            setVolumeValue('');
+            setVolumeUnit('ml');
+            setWeightValue('');
+            setWeightUnit('kg');
+            setHeightValue('');
+            setHeightUnit('metric');
+          } else if (event.unitType === 'weight' && event.value) {
+            // Special handling for weight - parse value and unit
+            const valueInKg = parseFloat(event.value.toString());
+            const unit = event.specificUnit as WeightUnit || 'kg';
+            
+            setWeightValue(unit === 'pounds' ? (valueInKg * 2.20462).toString() : valueInKg.toString());
+            setWeightUnit(unit);
+            setEventValue('');
+            setHours('');
+            setMinutes('');
+            setSeconds('');
+            setVolumeValue('');
+            setVolumeUnit('ml');
+            setDistanceValue('');
+            setDistanceUnit('metres');
+            setHeightValue('');
+            setHeightUnit('metric');
+          } else if (event.unitType === 'height' && event.value) {
+            // Special handling for height - parse value and unit
+            const valueInCm = parseFloat(event.value.toString());
+            const unit = event.specificUnit as HeightUnit || 'metric';
+            
+            if (unit === 'imperial') {
+              const feet = Math.floor(valueInCm / 30.48);
+              const inches = Math.round((valueInCm % 30.48) / 2.54);
+              setHeightValue(`${feet}.${inches}`);
+            } else {
+              setHeightValue(valueInCm.toString());
+            }
+            setHeightUnit(unit);
+            setEventValue('');
+            setHours('');
+            setMinutes('');
+            setSeconds('');
+            setVolumeValue('');
+            setVolumeUnit('ml');
+            setDistanceValue('');
+            setDistanceUnit('metres');
+            setWeightValue('');
+            setWeightUnit('kg');
+          } else {
+            setEventValue(event.value?.toString() || '');
+            setHours('');
+            setMinutes('');
+            setSeconds('');
+            setVolumeValue('');
+            setVolumeUnit('ml');
+            setDistanceValue('');
+            setDistanceUnit('metres');
+            setWeightValue('');
+            setWeightUnit('kg');
+            setHeightValue('');
+            setHeightUnit('metric');
+          }
+          
+          if (event.unitType) {
+            setSelectedUnitType(event.unitType);
+          }
         }
+        // Reset multi-value fields
+        setValueConfigValues({});
+        setValueConfigDurations({});
+        setValueConfigVolumes({});
+        setValueConfigDistances({});
+        setValueConfigWeights({});
+        setValueConfigHeights({});
       }
     }
   }, [selectedTypeId, eventTypes]);
@@ -294,11 +576,97 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
       const timestamp = selectedDate.getTime();
       const selectedType = eventTypes.find(t => t.id === selectedTypeId);
       
-      // Prepare value and unitType based on event type's valueType
+      // Check if this is a multi-value event type (has valueConfigs)
+      let values: Record<string, string | number> | undefined;
       let value: string | number | undefined;
       let unitType: UnitType | undefined;
+      let specificUnit: SpecificUnit | undefined;
       
-      if (selectedType?.valueType && selectedType.valueType !== 'none') {
+      if (selectedType?.valueConfigs && selectedType.valueConfigs.length > 0) {
+        // Multi-value event type - build values object
+        values = {};
+        selectedType.valueConfigs.forEach(config => {
+          if (config.unitType === 'duration') {
+            const duration = valueConfigDurations[config.id];
+            if (duration) {
+              const h = parseInt(duration.hours) || 0;
+              const m = parseInt(duration.minutes) || 0;
+              const s = parseInt(duration.seconds) || 0;
+              const totalMinutes = h * 60 + m + s / 60;
+              if (totalMinutes > 0) {
+                values![config.id] = totalMinutes;
+              }
+            }
+          } else if (config.unitType === 'volume') {
+            const volume = valueConfigVolumes[config.id];
+            if (volume && volume.value) {
+              const numValue = parseFloat(volume.value);
+              if (numValue > 0) {
+                // Convert to ml if needed (litres * 1000)
+                const valueInMl = volume.unit === 'litres' ? numValue * 1000 : numValue;
+                values![config.id] = valueInMl;
+              }
+            }
+          } else if (config.unitType === 'distance') {
+            const distance = valueConfigDistances[config.id];
+            if (distance && distance.value) {
+              const numValue = parseFloat(distance.value);
+              if (numValue > 0) {
+                // Convert to cm (base unit)
+                let valueInCm = numValue;
+                if (distance.unit === 'metres') valueInCm = numValue * 100;
+                else if (distance.unit === 'km') valueInCm = numValue * 100000;
+                else if (distance.unit === 'inches') valueInCm = numValue * 2.54;
+                else if (distance.unit === 'feet') valueInCm = numValue * 30.48;
+                else if (distance.unit === 'miles') valueInCm = numValue * 160934.4;
+                values![config.id] = valueInCm;
+              }
+            }
+          } else if (config.unitType === 'weight') {
+            const weight = valueConfigWeights[config.id];
+            if (weight && weight.value) {
+              const numValue = parseFloat(weight.value);
+              if (numValue > 0) {
+                // Convert to kg (base unit)
+                const valueInKg = weight.unit === 'pounds' ? numValue / 2.20462 : numValue;
+                values![config.id] = valueInKg;
+              }
+            }
+          } else if (config.unitType === 'height') {
+            const height = valueConfigHeights[config.id];
+            if (height && height.value) {
+              // Convert to cm (base unit)
+              let valueInCm = 0;
+              if (height.unit === 'metric') {
+                valueInCm = parseFloat(height.value) || 0;
+              } else {
+                // Imperial: format is "feet.inches"
+                const parts = height.value.split('.');
+                const feet = parseFloat(parts[0]) || 0;
+                const inches = parseFloat(parts[1]) || 0;
+                valueInCm = feet * 30.48 + inches * 2.54;
+              }
+              if (valueInCm > 0) {
+                values![config.id] = valueInCm;
+              }
+            }
+          } else {
+            const val = valueConfigValues[config.id];
+            if (val && val.trim()) {
+              if (config.valueType === 'units' || config.valueType === 'rating') {
+                values![config.id] = parseFloat(val) || 0;
+              } else {
+                values![config.id] = val;
+              }
+            }
+          }
+        });
+        // Only set values if at least one value was entered
+        if (Object.keys(values).length === 0) {
+          values = undefined;
+        }
+      } else if (selectedType?.valueType && selectedType.valueType !== 'none') {
+        // Legacy single value support
         if (selectedType.valueType === 'units') {
           // Use the event type's configured unit type if available, otherwise use selected
           unitType = selectedType.unitType || selectedUnitType;
@@ -310,9 +678,56 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             const s = parseInt(seconds) || 0;
             const totalMinutes = h * 60 + m + s / 60;
             value = totalMinutes > 0 ? totalMinutes : undefined;
+          } else if (unitType === 'volume') {
+            // Special handling for volume - convert to ml
+            const numValue = parseFloat(volumeValue) || 0;
+            if (numValue > 0) {
+              value = volumeUnit === 'litres' ? numValue * 1000 : numValue;
+              specificUnit = volumeUnit;
+            }
+          } else if (unitType === 'distance') {
+            // Special handling for distance - convert to cm
+            const numValue = parseFloat(distanceValue) || 0;
+            if (numValue > 0) {
+              let valueInCm = numValue;
+              if (distanceUnit === 'metres') valueInCm = numValue * 100;
+              else if (distanceUnit === 'km') valueInCm = numValue * 100000;
+              else if (distanceUnit === 'inches') valueInCm = numValue * 2.54;
+              else if (distanceUnit === 'feet') valueInCm = numValue * 30.48;
+              else if (distanceUnit === 'miles') valueInCm = numValue * 160934.4;
+              value = valueInCm;
+              specificUnit = distanceUnit;
+            }
+          } else if (unitType === 'weight') {
+            // Special handling for weight - convert to kg
+            const numValue = parseFloat(weightValue) || 0;
+            if (numValue > 0) {
+              value = weightUnit === 'pounds' ? numValue / 2.20462 : numValue;
+              specificUnit = weightUnit;
+            }
+          } else if (unitType === 'height') {
+            // Special handling for height - convert to cm
+            let valueInCm = 0;
+            if (heightUnit === 'metric') {
+              valueInCm = parseFloat(heightValue) || 0;
+            } else {
+              // Imperial: format is "feet.inches"
+              const parts = heightValue.split('.');
+              const feet = parseFloat(parts[0]) || 0;
+              const inches = parseFloat(parts[1]) || 0;
+              valueInCm = feet * 30.48 + inches * 2.54;
+            }
+            if (valueInCm > 0) {
+              value = valueInCm;
+              specificUnit = heightUnit;
+            }
           } else {
-          value = eventValue ? parseFloat(eventValue) : undefined;
+            value = eventValue ? parseFloat(eventValue) : undefined;
+            specificUnit = selectedType.specificUnit;
           }
+        } else if (selectedType.valueType === 'rating') {
+          // Rating is stored as a number (1-5)
+          value = eventValue ? parseInt(eventValue) : undefined;
         } else {
           value = eventValue || undefined;
         }
@@ -327,6 +742,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           note: note.trim() || undefined,
           value,
           unitType,
+          specificUnit,
+          values,
         };
         await StorageService.addEvent(newEvent);
       } else if (event) {
@@ -341,6 +758,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 note: note.trim() || undefined,
                 value,
                 unitType,
+                specificUnit,
+                values,
               }
             : e,
         );
@@ -518,9 +937,228 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               </View>
 
               {/* Value Input */}
-              {eventTypes.find(t => t.id === selectedTypeId)?.valueType && 
-               eventTypes.find(t => t.id === selectedTypeId)?.valueType !== 'none' && (
-                <View style={styles.section}>
+              {(() => {
+                const selectedType = eventTypes.find(t => t.id === selectedTypeId);
+                // Check for multi-value configs first
+                if (selectedType?.valueConfigs && selectedType.valueConfigs.length > 0) {
+                  // Render inputs for each value config
+                  return (
+                    <View style={styles.section}>
+                      {selectedType.valueConfigs.map(config => (
+                        <View key={config.id} style={styles.valueConfigInput}>
+                          <Text variant="label" style={styles.unitTypeLabel}>
+                            {config.label}
+                          </Text>
+                          {config.unitType === 'duration' ? (
+                            <DurationPicker
+                              hours={valueConfigDurations[config.id]?.hours || ''}
+                              minutes={valueConfigDurations[config.id]?.minutes || ''}
+                              seconds={valueConfigDurations[config.id]?.seconds || ''}
+                              onHoursChange={(h) => setValueConfigDurations({
+                                ...valueConfigDurations,
+                                [config.id]: {
+                                  ...valueConfigDurations[config.id],
+                                  hours: h,
+                                },
+                              })}
+                              onMinutesChange={(m) => setValueConfigDurations({
+                                ...valueConfigDurations,
+                                [config.id]: {
+                                  ...valueConfigDurations[config.id],
+                                  minutes: m,
+                                },
+                              })}
+                              onSecondsChange={(s) => setValueConfigDurations({
+                                ...valueConfigDurations,
+                                [config.id]: {
+                                  ...valueConfigDurations[config.id],
+                                  seconds: s,
+                                },
+                              })}
+                            />
+                          ) : config.unitType === 'volume' ? (
+                            <VolumePicker
+                              value={valueConfigVolumes[config.id]?.value || ''}
+                              unit={valueConfigVolumes[config.id]?.unit || (config.specificUnit as VolumeUnit) || 'ml'}
+                              onValueChange={(v) => setValueConfigVolumes({
+                                ...valueConfigVolumes,
+                                [config.id]: {
+                                  ...valueConfigVolumes[config.id],
+                                  value: v,
+                                  unit: valueConfigVolumes[config.id]?.unit || (config.specificUnit as VolumeUnit) || 'ml',
+                                },
+                              })}
+                              onUnitChange={(u) => setValueConfigVolumes({
+                                ...valueConfigVolumes,
+                                [config.id]: {
+                                  ...valueConfigVolumes[config.id],
+                                  value: valueConfigVolumes[config.id]?.value || '',
+                                  unit: u,
+                                },
+                              })}
+                            />
+                          ) : config.unitType === 'distance' ? (
+                            <DistancePicker
+                              value={valueConfigDistances[config.id]?.value || ''}
+                              unit={valueConfigDistances[config.id]?.unit || (config.specificUnit as DistanceUnit) || 'metres'}
+                              onValueChange={(v) => setValueConfigDistances({
+                                ...valueConfigDistances,
+                                [config.id]: {
+                                  ...valueConfigDistances[config.id],
+                                  value: v,
+                                  unit: valueConfigDistances[config.id]?.unit || (config.specificUnit as DistanceUnit) || 'metres',
+                                },
+                              })}
+                              onUnitChange={(u) => setValueConfigDistances({
+                                ...valueConfigDistances,
+                                [config.id]: {
+                                  ...valueConfigDistances[config.id],
+                                  value: valueConfigDistances[config.id]?.value || '',
+                                  unit: u,
+                                },
+                              })}
+                            />
+                          ) : config.unitType === 'weight' ? (
+                            <WeightPicker
+                              value={valueConfigWeights[config.id]?.value || ''}
+                              unit={valueConfigWeights[config.id]?.unit || (config.specificUnit as WeightUnit) || 'kg'}
+                              onValueChange={(v) => setValueConfigWeights({
+                                ...valueConfigWeights,
+                                [config.id]: {
+                                  ...valueConfigWeights[config.id],
+                                  value: v,
+                                  unit: valueConfigWeights[config.id]?.unit || (config.specificUnit as WeightUnit) || 'kg',
+                                },
+                              })}
+                              onUnitChange={(u) => setValueConfigWeights({
+                                ...valueConfigWeights,
+                                [config.id]: {
+                                  ...valueConfigWeights[config.id],
+                                  value: valueConfigWeights[config.id]?.value || '',
+                                  unit: u,
+                                },
+                              })}
+                            />
+                          ) : config.unitType === 'height' ? (
+                            <HeightPicker
+                              value={valueConfigHeights[config.id]?.value || ''}
+                              unit={valueConfigHeights[config.id]?.unit || (config.specificUnit as HeightUnit) || 'metric'}
+                              onValueChange={(v) => setValueConfigHeights({
+                                ...valueConfigHeights,
+                                [config.id]: {
+                                  ...valueConfigHeights[config.id],
+                                  value: v,
+                                  unit: valueConfigHeights[config.id]?.unit || (config.specificUnit as HeightUnit) || 'metric',
+                                },
+                              })}
+                              onUnitChange={(u) => setValueConfigHeights({
+                                ...valueConfigHeights,
+                                [config.id]: {
+                                  ...valueConfigHeights[config.id],
+                                  value: valueConfigHeights[config.id]?.value || '',
+                                  unit: u,
+                                },
+                              })}
+                            />
+                          ) : config.valueType === 'rating' ? (
+                            (() => {
+                              const ratingSubType = config.ratingSubType || 'stars'; // Default to stars for backward compatibility
+                              const currentValue = valueConfigValues[config.id] || '';
+                              
+                              if (ratingSubType === 'stars') {
+                                const selectedRating = currentValue ? parseInt(currentValue) : 0;
+                                return (
+                                  <View style={styles.starRatingContainer}>
+                                    {[1, 2, 3, 4, 5].map(star => (
+                                      <TouchableOpacity
+                                        key={star}
+                                        onPress={() => {
+                                          setValueConfigValues({
+                                            ...valueConfigValues,
+                                            [config.id]: star.toString(),
+                                          });
+                                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                        }}
+                                        activeOpacity={0.7}>
+                                        <Text style={styles.star}>
+                                          {star <= selectedRating ? '★' : '☆'}
+                                        </Text>
+                                      </TouchableOpacity>
+                                    ))}
+                                  </View>
+                                );
+                              } else if (ratingSubType === 'numbers') {
+                                return (
+                                  <TextInput
+                                    style={styles.valueInput}
+                                    value={currentValue}
+                                    onChangeText={(text) => {
+                                      // Only allow numbers 1-10
+                                      const num = parseInt(text);
+                                      if (text === '' || (num >= 1 && num <= 10)) {
+                                        setValueConfigValues({
+                                          ...valueConfigValues,
+                                          [config.id]: text,
+                                        });
+                                      }
+                                    }}
+                                    placeholder="Enter rating (1-10)..."
+                                    placeholderTextColor={theme.colors.textTertiary}
+                                    keyboardType="numeric"
+                                    maxLength={2}
+                                  />
+                                );
+                              } else if (ratingSubType === 'levels') {
+                                const levels = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
+                                return (
+                                  <View style={styles.ratingSelector}>
+                                    {levels.map(level => (
+                                      <TouchableOpacity
+                                        key={level}
+                                        style={[
+                                          styles.ratingOption,
+                                          currentValue === level && styles.ratingOptionSelected,
+                                        ]}
+                                        onPress={() => setValueConfigValues({
+                                          ...valueConfigValues,
+                                          [config.id]: level,
+                                        })}>
+                                        <Text 
+                                          style={[
+                                            styles.ratingOptionText,
+                                            currentValue === level && styles.ratingOptionTextSelected,
+                                          ]}>
+                                          {level}
+                                        </Text>
+                                      </TouchableOpacity>
+                                    ))}
+                                  </View>
+                                );
+                              }
+                              return null;
+                            })()
+                          ) : (
+                            <TextInput
+                              style={styles.valueInput}
+                              value={valueConfigValues[config.id] || ''}
+                              onChangeText={(text) => setValueConfigValues({
+                                ...valueConfigValues,
+                                [config.id]: text,
+                              })}
+                              placeholder={`Enter ${config.label.toLowerCase()}...`}
+                              placeholderTextColor={theme.colors.textTertiary}
+                              keyboardType={config.valueType === 'units' ? 'numeric' : 'default'}
+                            />
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  );
+                }
+                // Legacy single value support
+                if (selectedType?.valueType && selectedType.valueType !== 'none') {
+                  return (
+                    <View style={styles.section}>
                   {(() => {
                     const selectedType = eventTypes.find(t => t.id === selectedTypeId);
                     const valueType = selectedType?.valueType;
@@ -549,8 +1187,76 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                           );
                         }
                         
+                        // Special handling for volume
+                        if (configuredUnitType === 'volume') {
+                          return (
+                            <>
+                              <Text variant="label" style={styles.unitTypeLabel}>
+                                Volume
+                              </Text>
+                              <VolumePicker
+                                value={volumeValue}
+                                unit={volumeUnit}
+                                onValueChange={setVolumeValue}
+                                onUnitChange={setVolumeUnit}
+                              />
+                            </>
+                          );
+                        }
+                        
+                        // Special handling for distance
+                        if (configuredUnitType === 'distance') {
+                          return (
+                            <>
+                              <Text variant="label" style={styles.unitTypeLabel}>
+                                Distance
+                              </Text>
+                              <DistancePicker
+                                value={distanceValue}
+                                unit={distanceUnit}
+                                onValueChange={setDistanceValue}
+                                onUnitChange={setDistanceUnit}
+                              />
+                            </>
+                          );
+                        }
+                        
+                        // Special handling for weight
+                        if (configuredUnitType === 'weight') {
+                          return (
+                            <>
+                              <Text variant="label" style={styles.unitTypeLabel}>
+                                Weight
+                              </Text>
+                              <WeightPicker
+                                value={weightValue}
+                                unit={weightUnit}
+                                onValueChange={setWeightValue}
+                                onUnitChange={setWeightUnit}
+                              />
+                            </>
+                          );
+                        }
+                        
+                        // Special handling for height
+                        if (configuredUnitType === 'height') {
+                          return (
+                            <>
+                              <Text variant="label" style={styles.unitTypeLabel}>
+                                Height
+                              </Text>
+                              <HeightPicker
+                                value={heightValue}
+                                unit={heightUnit}
+                                onValueChange={setHeightValue}
+                                onUnitChange={setHeightUnit}
+                              />
+                            </>
+                          );
+                        }
+                        
                         // Other unit types - just show the value input
-                        const unitLabel = configuredUnitType.charAt(0).toUpperCase() + configuredUnitType.slice(1);
+                        const unitLabel = (configuredUnitType as string).charAt(0).toUpperCase() + (configuredUnitType as string).slice(1);
                         
                         return (
                           <>
@@ -612,27 +1318,28 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     }
                     
                     if (valueType === 'rating') {
-                      const ratings = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
+                      const selectedRating = eventValue ? parseInt(eventValue) : 0;
                       return (
-                        <View style={styles.ratingSelector}>
-                          {ratings.map(rating => (
-                            <TouchableOpacity
-                              key={rating}
-                              style={[
-                                styles.ratingOption,
-                                eventValue === rating && styles.ratingOptionSelected,
-                              ]}
-                              onPress={() => setEventValue(rating)}>
-                              <Text 
-                                style={[
-                                  styles.ratingOptionText,
-                                  eventValue === rating && styles.ratingOptionTextSelected,
-                                ]}>
-                                {rating}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
+                        <>
+                          <Text variant="label" style={styles.unitTypeLabel}>
+                            Rating
+                          </Text>
+                          <View style={styles.starRatingContainer}>
+                            {[1, 2, 3, 4, 5].map(star => (
+                              <TouchableOpacity
+                                key={star}
+                                onPress={() => {
+                                  setEventValue(star.toString());
+                                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                }}
+                                activeOpacity={0.7}>
+                                <Text style={styles.star}>
+                                  {star <= selectedRating ? '★' : '☆'}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </>
                       );
                     }
                     
@@ -694,7 +1401,10 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     return null;
                   })()}
                 </View>
-              )}
+                  );
+                }
+                return null;
+              })()}
 
               {/* Note Input */}
               <View style={styles.section}>
@@ -964,6 +1674,9 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     minHeight: 52,
   },
+  valueConfigInput: {
+    marginBottom: theme.spacing.md,
+  },
   unitTypeSelector: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -993,16 +1706,33 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: theme.typography.fontWeight.semibold,
   },
+  starRatingContainer: {
+    flexDirection: 'row',
+    gap: theme.spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: theme.spacing.sm,
+  },
+  star: {
+    fontSize: 40,
+    color: theme.colors.primary,
+    lineHeight: 40,
+  },
   ratingSelector: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: theme.spacing.sm,
   },
   ratingOption: {
+    flex: 1,
+    minWidth: '30%',
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.md,
     borderRadius: theme.borderRadius.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
+    alignItems: 'center',
   },
   ratingOptionSelected: {
     backgroundColor: theme.colors.primary,

@@ -13,7 +13,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {BottomModal, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig} from '../types';
+import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType} from '../types';
 
 interface CreateEventTypeModalProps {
   visible: boolean;
@@ -27,7 +27,7 @@ const COLORS = theme.colors.eventColors.slice(0, 6);
 const VALUE_TYPES: {value: ValueType, label: string, description?: string}[] = [
   {value: 'none', label: 'None', description: 'No value tracking'},
   {value: 'units', label: 'Units', description: 'Measurable quantities'},
-  {value: 'rating', label: 'Rating', description: 'Score out of 10'},
+  {value: 'rating', label: 'Rating', description: 'Stars (1 to 5)'},
   {value: 'size', label: 'Size', description: 'Small, Medium, Large'},
   {value: 'traffic_lights', label: 'Traffic Lights', description: 'Red, Amber, Green'},
 ];
@@ -38,6 +38,12 @@ const UNIT_TYPES: {value: UnitType, label: string, icon?: string}[] = [
   {value: 'distance', label: 'Distance', icon: '📏'},
   {value: 'weight', label: 'Weight', icon: '⚖️'},
   {value: 'height', label: 'Height', icon: '📐'},
+];
+
+const RATING_SUBTYPES: {value: RatingSubType, label: string}[] = [
+  {value: 'stars', label: 'Stars (1 - 5)'},
+  {value: 'numbers', label: 'Numbers (1 - 10)'},
+  {value: 'levels', label: 'Very low - Very high'},
 ];
 
 // Specific units for each unit type
@@ -91,6 +97,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [navigationStack, setNavigationStack] = useState<string[]>([]);
   const [selectedValueTypes, setSelectedValueTypes] = useState<Set<ValueType>>(new Set());
   const [selectedUnitTypes, setSelectedUnitTypes] = useState<Set<UnitType>>(new Set());
+  const [selectedRatingSubTypes, setSelectedRatingSubTypes] = useState<Set<RatingSubType>>(new Set());
 
   // Debug logging
   useEffect(() => {
@@ -103,7 +110,47 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       setFormName(eventType.name);
       setFormColor(eventType.color);
       setFormEmoji(eventType.icon || '');
-      setValueConfigs(eventType.valueConfigs || []);
+      
+      // Convert legacy valueType/unitType to valueConfigs if needed
+      if (eventType.valueConfigs && eventType.valueConfigs.length > 0) {
+        setValueConfigs(eventType.valueConfigs);
+      } else if (eventType.valueType && eventType.valueType !== 'none') {
+        // Convert legacy format to valueConfigs
+        const convertedConfigs: ValueConfig[] = [];
+        
+        if (eventType.valueType === 'units' && eventType.unitType) {
+          // Convert unit type to value config
+          const specificUnit = eventType.specificUnit || (SPECIFIC_UNITS[eventType.unitType]?.[0]?.value);
+          const label = generateValueLabel('units', eventType.unitType, specificUnit);
+          convertedConfigs.push({
+            id: `${eventType.id}_units`,
+            label,
+            valueType: 'units',
+            unitType: eventType.unitType,
+            specificUnit: specificUnit,
+          });
+        } else if (eventType.valueType === 'rating') {
+          // Convert rating to value config (default to stars for backward compatibility)
+          convertedConfigs.push({
+            id: `${eventType.id}_rating`,
+            label: 'Rating (Stars 1-5)',
+            valueType: 'rating',
+            ratingSubType: 'stars',
+          });
+        } else {
+          // Other value types
+          const label = generateValueLabel(eventType.valueType);
+          convertedConfigs.push({
+            id: `${eventType.id}_${eventType.valueType}`,
+            label,
+            valueType: eventType.valueType,
+          });
+        }
+        
+        setValueConfigs(convertedConfigs);
+      } else {
+        setValueConfigs([]);
+      }
     } else {
       setFormName('');
       setFormColor(COLORS[0]);
@@ -115,6 +162,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setNavigationStack([]);
     setSelectedValueTypes(new Set());
     setSelectedUnitTypes(new Set());
+    setSelectedRatingSubTypes(new Set());
   }, [eventType, visible]);
 
   // When unit type changes in the value editor, reset specific unit
@@ -127,15 +175,20 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     }
   }, [newUnitType]);
 
-  const generateValueLabel = (valueType: ValueType, unitType?: UnitType, specificUnit?: SpecificUnit): string => {
+  const generateValueLabel = (valueType: ValueType, unitType?: UnitType, specificUnit?: SpecificUnit, ratingSubType?: RatingSubType): string => {
     if (valueType === 'units' && unitType) {
-      // Capitalize first letter
+      // Capitalize first letter - just return the unit type name, not the specific unit
       const unitLabel = unitType.charAt(0).toUpperCase() + unitType.slice(1);
-      if (specificUnit) {
-        const specificUnitLabel = SPECIFIC_UNITS[unitType]?.find(u => u.value === specificUnit)?.label || specificUnit;
-        return `${unitLabel} (${specificUnitLabel})`;
-      }
       return unitLabel;
+    }
+    if (valueType === 'rating' && ratingSubType) {
+      if (ratingSubType === 'stars') {
+        return 'Rating (Stars 1-5)';
+      } else if (ratingSubType === 'numbers') {
+        return 'Rating (Numbers 1-10)';
+      } else if (ratingSubType === 'levels') {
+        return 'Rating (Very low - Very high)';
+      }
     }
     const typeLabel = VALUE_TYPES.find(vt => vt.value === valueType)?.label || valueType;
     return typeLabel;
@@ -190,8 +243,28 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         });
       }
       
+      // Add rating subtypes if selected
+      if (selectedValueTypes.has('rating') && selectedRatingSubTypes.size > 0) {
+        selectedRatingSubTypes.forEach(ratingSubType => {
+          let label = 'Rating';
+          if (ratingSubType === 'stars') {
+            label = 'Rating (Stars 1-5)';
+          } else if (ratingSubType === 'numbers') {
+            label = 'Rating (Numbers 1-10)';
+          } else if (ratingSubType === 'levels') {
+            label = 'Rating (Very low - Very high)';
+          }
+          newConfigs.push({
+            id: `${baseTimestamp}_${counter++}_rating_${ratingSubType}`,
+            label,
+            valueType: 'rating',
+            ratingSubType: ratingSubType,
+          });
+        });
+      }
+      
       // Add other selected value types
-      ['rating', 'size', 'traffic_lights'].forEach(valueType => {
+      ['size', 'traffic_lights'].forEach(valueType => {
         if (selectedValueTypes.has(valueType as ValueType)) {
           const label = generateValueLabel(valueType as ValueType);
           newConfigs.push({
@@ -215,6 +288,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       setNavigationStack([]);
       setSelectedValueTypes(new Set());
       setSelectedUnitTypes(new Set());
+      setSelectedRatingSubTypes(new Set());
     }
   };
 
@@ -260,6 +334,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setNavigationStack([]);
     setSelectedValueTypes(new Set());
     setSelectedUnitTypes(new Set());
+    setSelectedRatingSubTypes(new Set());
   };
 
   // Debug logging for isAddingValue state
@@ -288,11 +363,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           icon: formEmoji.trim() || undefined,
           valueConfigs: valueConfigs.length > 0 ? valueConfigs : undefined,
         };
-        const allTypes = await StorageService.getEventTypes();
-        const updatedTypes = allTypes.map(t =>
-          t.id === eventType.id ? updatedEventType : t
-        );
-        await StorageService.saveEventTypes(updatedTypes);
+        // Use updateEventType which handles both preset and custom types
+        await StorageService.updateEventType(updatedEventType);
       } else {
         // Create mode: add new event type
         const newEventType: EventType = {
@@ -324,11 +396,23 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           ? undefined 
           : (eventType ? 'Update the event type details' : 'Add a new type of event to track')}
       footer={
-        isAddingValue ? (
+        isAddingValue && navigationStack.length === 0 ? (
+          // Only show Done button on main menu
           <View style={styles.doneButtonContainer}>
             <Button
               title="Done"
               onPress={handleAddValue}
+              variant="primary"
+              size="medium"
+              fullWidth
+            />
+          </View>
+        ) : isAddingValue && navigationStack.length === 1 && (navigationStack[0] === 'units' || navigationStack[0] === 'rating') ? (
+          // Show Done button on unit type or rating subtype selection to go back to main menu
+          <View style={styles.doneButtonContainer}>
+            <Button
+              title="Done"
+              onPress={() => setNavigationStack([])}
               variant="primary"
               size="medium"
               fullWidth
@@ -380,31 +464,23 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
               </TouchableOpacity>
 
-              {/* Rating - selectable */}
+              {/* Rating - with chevron for navigation */}
               <TouchableOpacity
                 style={styles.listItem}
-                onPress={() => {
-                  const newSet = new Set(selectedValueTypes);
-                  if (newSet.has('rating')) {
-                    newSet.delete('rating');
-                  } else {
-                    newSet.add('rating');
-                  }
-                  setSelectedValueTypes(newSet);
-                }}>
+                onPress={() => setNavigationStack(['rating'])}>
                 <View style={styles.listItemLeft}>
                   <View style={styles.listItemTextContainer}>
                     <Text style={styles.listItemTitle}>Rating</Text>
-                    <Text style={styles.listItemSubtitle}>Score out of 10</Text>
+                    <Text style={styles.listItemSubtitle}>Stars (1 to 5)</Text>
                   </View>
                 </View>
-                <View style={[
-                  styles.listItemCheckbox,
-                  selectedValueTypes.has('rating') && styles.listItemCheckboxSelected
-                ]}>
-                  {selectedValueTypes.has('rating') && (
-                    <Text style={styles.listItemCheckmark}>✓</Text>
+                <View style={styles.listItemRight}>
+                  {selectedRatingSubTypes.size > 0 && (
+                    <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
+                      <Text style={styles.listItemCheckmarkSmall}>✓</Text>
+                    </View>
                   )}
+                  <Text style={styles.listItemChevron}>›</Text>
                 </View>
               </TouchableOpacity>
 
@@ -479,8 +555,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
               </TouchableOpacity>
             </View>
-          ) : navigationStack[0] === 'units' ? (
-            // Units submenu
+          ) : navigationStack[0] === 'units' && navigationStack.length === 1 ? (
+            // Unit types selection (Volume, Duration, Distance, Weight, Height)
             <View style={styles.listContainer}>
               {/* Back button */}
               <TouchableOpacity
@@ -490,47 +566,181 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
 
-              {UNIT_TYPES.map(ut => (
-                <TouchableOpacity
-                  key={ut.value}
-                  style={styles.listItem}
-                  onPress={() => {
-                    // Toggle selection for this unit type
-                    const newUnitTypesSet = new Set(selectedUnitTypes);
-                    if (newUnitTypesSet.has(ut.value)) {
-                      newUnitTypesSet.delete(ut.value);
-                    } else {
-                      newUnitTypesSet.add(ut.value);
-                    }
-                    setSelectedUnitTypes(newUnitTypesSet);
-                    
-                    // Update selectedValueTypes - add 'units' if any unit type is selected, remove if none
-                    const newValueTypesSet = new Set(selectedValueTypes);
-                    if (newUnitTypesSet.size > 0) {
-                      newValueTypesSet.add('units');
-                    } else {
-                      newValueTypesSet.delete('units');
-                    }
-                    setSelectedValueTypes(newValueTypesSet);
-                  }}>
-                  <View style={styles.listItemLeft}>
-                    {ut.icon && (
-                      <Text style={styles.listItemIcon}>{ut.icon}</Text>
-                    )}
-                    <View style={styles.listItemTextContainer}>
-                      <Text style={styles.listItemTitle}>{ut.label}</Text>
+              {UNIT_TYPES.map(ut => {
+                const isDuration = ut.value === 'duration';
+                const isDurationAdded = isDuration && valueConfigs.some(vc => vc.unitType === 'duration');
+                
+                return (
+                  <TouchableOpacity
+                    key={ut.value}
+                    style={styles.listItem}
+                    onPress={() => {
+                      if (isDuration) {
+                        // Duration doesn't need another level - toggle value config
+                        if (isDurationAdded) {
+                          // Remove duration value config
+                          setValueConfigs(prev => prev.filter(vc => vc.unitType !== 'duration'));
+                        } else {
+                          // Add duration value config
+                          const label = generateValueLabel('units', 'duration', 'minutes');
+                          const newConfig: ValueConfig = {
+                            id: Date.now().toString() + Math.random(),
+                            label,
+                            valueType: 'units',
+                            unitType: 'duration',
+                            specificUnit: 'minutes', // Default to minutes
+                          };
+                          setValueConfigs(prev => [...prev, newConfig]);
+                        }
+                      } else {
+                        // Navigate to specific unit selection for other unit types
+                        setNavigationStack(['units', ut.value]);
+                        setNewUnitType(ut.value);
+                        // Set default specific unit for this unit type
+                        if (SPECIFIC_UNITS[ut.value] && SPECIFIC_UNITS[ut.value].length > 0) {
+                          setNewSpecificUnit(SPECIFIC_UNITS[ut.value][0].value);
+                        }
+                      }
+                    }}>
+                    <View style={styles.listItemLeft}>
+                      {ut.icon && (
+                        <Text style={styles.listItemIcon}>{ut.icon}</Text>
+                      )}
+                      <View style={styles.listItemTextContainer}>
+                        <Text style={styles.listItemTitle}>{ut.label}</Text>
+                      </View>
                     </View>
-                  </View>
-                  <View style={[
-                    styles.listItemCheckbox,
-                    selectedUnitTypes.has(ut.value) && styles.listItemCheckboxSelected
-                  ]}>
-                    {selectedUnitTypes.has(ut.value) && (
-                      <Text style={styles.listItemCheckmark}>✓</Text>
+                    {isDuration ? (
+                      // Show checkbox for duration (toggleable) - same position as level 1
+                      <View style={[
+                        styles.listItemCheckbox,
+                        isDurationAdded && styles.listItemCheckboxSelected
+                      ]}>
+                        {isDurationAdded && (
+                          <Text style={styles.listItemCheckmark}>✓</Text>
+                        )}
+                      </View>
+                    ) : (
+                      <View style={styles.listItemRight}>
+                        <Text style={styles.listItemChevron}>›</Text>
+                      </View>
                     )}
-                  </View>
-                </TouchableOpacity>
-              ))}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : navigationStack[0] === 'rating' && navigationStack.length === 1 ? (
+            // Rating subtypes selection (Stars, Numbers, Levels)
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack([])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+
+              {RATING_SUBTYPES.map(subtype => {
+                const isSelected = selectedRatingSubTypes.has(subtype.value);
+                
+                return (
+                  <TouchableOpacity
+                    key={subtype.value}
+                    style={styles.listItem}
+                    onPress={() => {
+                      // Toggle selection for this rating subtype
+                      const newSet = new Set(selectedRatingSubTypes);
+                      if (newSet.has(subtype.value)) {
+                        newSet.delete(subtype.value);
+                      } else {
+                        newSet.add(subtype.value);
+                      }
+                      setSelectedRatingSubTypes(newSet);
+                      
+                      // Update selectedValueTypes - add 'rating' if any subtype is selected, remove if none
+                      const newValueTypesSet = new Set(selectedValueTypes);
+                      if (newSet.size > 0) {
+                        newValueTypesSet.add('rating');
+                      } else {
+                        newValueTypesSet.delete('rating');
+                      }
+                      setSelectedValueTypes(newValueTypesSet);
+                    }}>
+                    <View style={styles.listItemLeft}>
+                      <View style={styles.listItemTextContainer}>
+                        <Text style={styles.listItemTitle}>{subtype.label}</Text>
+                      </View>
+                    </View>
+                    <View style={[
+                      styles.listItemCheckbox,
+                      isSelected && styles.listItemCheckboxSelected
+                    ]}>
+                      {isSelected && (
+                        <Text style={styles.listItemCheckmark}>✓</Text>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : navigationStack[0] === 'units' && navigationStack.length === 2 ? (
+            // Specific unit selection (e.g., cm, metres, km, inches, feet, miles for Distance)
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack(['units'])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+
+              {navigationStack[1] && SPECIFIC_UNITS[navigationStack[1] as UnitType]?.map(su => {
+                const unitType = navigationStack[1] as UnitType;
+                const unitTypeLabel = UNIT_TYPES.find(ut => ut.value === unitType)?.label || unitType;
+                const isAlreadyAdded = valueConfigs.some(
+                  vc => vc.unitType === unitType && vc.specificUnit === su.value
+                );
+                
+                return (
+                  <TouchableOpacity
+                    key={su.value}
+                    style={styles.listItem}
+                    onPress={() => {
+                      if (isAlreadyAdded) {
+                        // If already added, remove it
+                        setValueConfigs(prev => prev.filter(
+                          vc => !(vc.unitType === unitType && vc.specificUnit === su.value)
+                        ));
+                      } else {
+                        // Create value config with the specific unit
+                        const label = generateValueLabel('units', unitType, su.value);
+                        const newConfig: ValueConfig = {
+                          id: Date.now().toString() + Math.random(),
+                          label,
+                          valueType: 'units',
+                          unitType: unitType,
+                          specificUnit: su.value,
+                        };
+                        
+                        setValueConfigs(prev => [...prev, newConfig]);
+                      }
+                    }}>
+                    <View style={styles.listItemLeft}>
+                      <View style={styles.listItemTextContainer}>
+                        <Text style={styles.listItemTitle}>{su.label}</Text>
+                      </View>
+                    </View>
+                    <View style={[
+                      styles.listItemCheckbox,
+                      isAlreadyAdded && styles.listItemCheckboxSelected
+                    ]}>
+                      {isAlreadyAdded && (
+                        <Text style={styles.listItemCheckmark}>✓</Text>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           ) : null}
         </ScrollView>
@@ -596,9 +806,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                     <View style={styles.valueConfigInfo}>
                       <Text style={styles.valueConfigLabel}>{config.label}</Text>
                       <Text style={styles.valueConfigType}>
-                        {config.valueType === 'units' && config.unitType && config.specificUnit
-                          ? `${config.unitType} (${SPECIFIC_UNITS[config.unitType]?.find(u => u.value === config.specificUnit)?.label || config.specificUnit})`
-                          : VALUE_TYPES.find(vt => vt.value === config.valueType)?.label}
+                        {config.valueType === 'rating' && config.ratingSubType
+                          ? RATING_SUBTYPES.find(rt => rt.value === config.ratingSubType)?.label || 'Rating'
+                          : config.valueType === 'units' && config.unitType
+                          ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
+                          : VALUE_TYPES.find(vt => vt.value === config.valueType)?.label || config.label}
                       </Text>
                     </View>
                   </View>

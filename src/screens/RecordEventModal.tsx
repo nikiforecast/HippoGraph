@@ -9,8 +9,10 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {EventType} from '../types';
+import {EventType, VolumeUnit} from '../types';
 import DurationPicker from '../components/DurationPicker';
+import VolumePicker from '../components/VolumePicker';
+import * as Haptics from 'expo-haptics';
 
 interface RecordEventModalProps {
   visible: boolean;
@@ -29,6 +31,8 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
   const [hours, setHours] = useState<string>('');
   const [minutes, setMinutes] = useState<string>('');
   const [seconds, setSeconds] = useState<string>('');
+  const [volumeValue, setVolumeValue] = useState<string>('');
+  const [volumeUnit, setVolumeUnit] = useState<VolumeUnit>('ml');
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -46,6 +50,8 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
       setHours('');
       setMinutes('');
       setSeconds('');
+      setVolumeValue('');
+      setVolumeUnit('ml');
     }
   }, [visible]);
 
@@ -88,8 +94,22 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
               newEvent.value = totalMinutes.toString();
               newEvent.unitType = eventType.unitType;
             }
+          } else if (eventType.unitType === 'volume') {
+            // Special handling for volume - convert to ml
+            const numValue = parseFloat(volumeValue) || 0;
+            if (numValue > 0) {
+              const valueInMl = volumeUnit === 'litres' ? numValue * 1000 : numValue;
+              newEvent.value = valueInMl.toString();
+              newEvent.unitType = eventType.unitType;
+              newEvent.specificUnit = volumeUnit;
+            }
           } else if (value) {
-            newEvent.value = value;
+            // Rating is stored as a number (1-5)
+            if (eventType.valueType === 'rating') {
+              newEvent.value = parseInt(value) || undefined;
+            } else {
+              newEvent.value = value;
+            }
             if (eventType.unitType) {
               newEvent.unitType = eventType.unitType;
             }
@@ -192,13 +212,53 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                     );
                   }
 
+                  // Special handling for volume
+                  if (eventType.unitType === 'volume') {
+                    return (
+                      <View style={styles.valueInputContainer}>
+                        <Text variant="label" style={styles.valueLabel}>
+                          Volume
+                        </Text>
+                        <VolumePicker
+                          value={volumeValue}
+                          unit={volumeUnit}
+                          onValueChange={setVolumeValue}
+                          onUnitChange={setVolumeUnit}
+                        />
+                      </View>
+                    );
+                  }
+
+                  if (eventType.valueType === 'rating') {
+                    const selectedRating = value ? parseInt(value) : 0;
+                    return (
+                      <View style={styles.valueInputContainer}>
+                        <Text variant="label" style={styles.valueLabel}>
+                          Rating
+                        </Text>
+                        <View style={styles.starRatingContainer}>
+                          {[1, 2, 3, 4, 5].map(star => (
+                            <TouchableOpacity
+                              key={star}
+                              onPress={() => {
+                                setValue(star.toString());
+                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                              }}
+                              activeOpacity={0.7}>
+                              <Text style={styles.star}>
+                                {star <= selectedRating ? '★' : '☆'}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      </View>
+                    );
+                  }
+
                   let placeholder = '';
                   let keyboardType: 'default' | 'numeric' | 'decimal-pad' = 'default';
 
-                  if (eventType.valueType === 'rating') {
-                    placeholder = 'Enter rating (1-10)';
-                    keyboardType = 'numeric';
-                  } else if (eventType.valueType === 'units') {
+                  if (eventType.valueType === 'units') {
                     const unitLabel = eventType.unitType ? eventType.unitType.charAt(0).toUpperCase() + eventType.unitType.slice(1) : 'Value';
                     placeholder = `Enter ${unitLabel.toLowerCase()}`;
                     keyboardType = 'decimal-pad';
@@ -326,6 +386,18 @@ const styles = StyleSheet.create({
   },
   valueLabel: {
     marginBottom: theme.spacing.sm,
+  },
+  starRatingContainer: {
+    flexDirection: 'row',
+    gap: theme.spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: theme.spacing.sm,
+  },
+  star: {
+    fontSize: 40,
+    color: theme.colors.primary,
+    lineHeight: 40,
   },
   footerContainer: {
     borderTopWidth: 1,

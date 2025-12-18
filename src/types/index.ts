@@ -11,6 +11,8 @@ export type HeightUnit = 'metric' | 'imperial';
 
 export type SpecificUnit = VolumeUnit | DurationUnit | DistanceUnit | WeightUnit | HeightUnit;
 
+export type RatingSubType = 'stars' | 'numbers' | 'levels';
+
 // Value configuration for multi-value event types
 export interface ValueConfig {
   id: string;
@@ -18,6 +20,7 @@ export interface ValueConfig {
   valueType: ValueType;
   unitType?: UnitType;
   specificUnit?: SpecificUnit;
+  ratingSubType?: RatingSubType; // For rating value types: 'stars' (1-5), 'numbers' (1-10), 'levels' (Very low - Very high)
 }
 
 export interface Event {

@@ -1,14 +1,16 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, StyleSheet, SectionList, TouchableOpacity, Animated, Alert} from 'react-native';
+import {View, StyleSheet, SectionList, TouchableOpacity, Animated, Alert, ScrollView} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
+import CalendarGrid from '../components/CalendarGrid';
 import LottieView from 'lottie-react-native';
 import * as Haptics from 'expo-haptics';
-import {Card, Text, Button, theme} from '../design-system';
+import {Card, Text, Button, theme, Tabs} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType} from '../types';
 import EditEventNoteModal from './EditEventNoteModal';
 import CreateEventTypeModal from './CreateEventTypeModal';
+import {Ionicons} from '@expo/vector-icons';
 
 interface EventsScreenProps {
   onOpenSettings?: () => void;
@@ -26,6 +28,9 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   const [editNoteModalVisible, setEditNoteModalVisible] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const [createTypeModalVisible, setCreateTypeModalVisible] = useState(false);
+  const [viewType, setViewType] = useState<'list' | 'calendar'>('list');
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [currentCalendarDate, setCurrentCalendarDate] = useState(new Date());
   const cogAnimationRef = useRef<LottieView>(null);
 
   useEffect(() => {
@@ -252,12 +257,175 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     );
   };
 
+  // Get events for a specific date
+  const getEventsForDate = (dateString: string): Event[] => {
+    const date = new Date(dateString);
+    const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    const endOfDay = startOfDay + 24 * 60 * 60 * 1000 - 1;
+    
+    return events.filter(event => {
+      return event.timestamp >= startOfDay && event.timestamp <= endOfDay;
+    }).sort((a, b) => b.timestamp - a.timestamp);
+  };
+
+  // Get marked dates for calendar (dates with events)
+  const getMarkedDates = () => {
+    const marked: {[key: string]: any} = {};
+    
+    events.forEach(event => {
+      const date = new Date(event.timestamp);
+      const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      
+      if (!marked[dateString]) {
+        const dayEvents = getEventsForDate(dateString);
+        // Get the first event's emoji (or combine multiple emojis)
+        const emoji = dayEvents.length > 0 ? getEventTypeEmoji(dayEvents[0].typeId) : '📝';
+        
+        marked[dateString] = {
+          marked: true,
+          dotColor: theme.colors.primary,
+          customStyles: {
+            container: {
+              backgroundColor: 'transparent',
+            },
+            text: {
+              color: theme.colors.text,
+            },
+          },
+          emoji: emoji,
+        };
+      }
+    });
+    
+    return marked;
+  };
+
+  // Render events for selected date
+  const renderDayEvents = () => {
+    if (!selectedDate) return null;
+    
+    const dayEvents = getEventsForDate(selectedDate);
+    const date = new Date(selectedDate);
+    const dayLabel = getDayLabel(date.getTime());
+    
+    return (
+      <View style={styles.dayViewContainer}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => setSelectedDate(null)}>
+          <Ionicons name="chevron-back" size={24} color={theme.colors.primary} />
+          <Text variant="body" bold color="primary" style={styles.backButtonText}>
+            Back to Calendar
+          </Text>
+        </TouchableOpacity>
+        
+        <View style={styles.dayHeader}>
+          <Text variant="heading">{dayLabel}</Text>
+        </View>
+        
+        {dayEvents.length > 0 ? (
+          <ScrollView style={styles.dayEventsList}>
+            {dayEvents.map(item => (
+              <Swipeable
+                key={item.id}
+                renderRightActions={(progress, dragX) =>
+                  renderRightActions(progress, dragX, item)
+                }
+                overshootRight={false}
+                friction={1.5}
+                rightThreshold={40}>
+                <View
+                  style={[
+                    styles.eventCardWrapper,
+                    {borderLeftColor: getEventTypeColor(item.typeId)},
+                  ]}>
+                  <Card
+                    padding="md"
+                    style={styles.eventCard}
+                    onPress={() => handleEditNote(item)}>
+                    <View style={styles.eventRow}>
+                      <Text style={styles.emoji}>{getEventTypeEmoji(item.typeId)}</Text>
+                      <View style={styles.eventContent}>
+                        <View style={styles.eventHeader}>
+                          <Text variant="body" bold>
+                            {getEventTypeName(item.typeId)}
+                          </Text>
+                        </View>
+                        <Text variant="caption" color="textSecondary" style={styles.dateTime}>
+                          {formatTime(item.timestamp)}
+                        </Text>
+                        {formatEventValue(item) && (
+                          <Text variant="body" bold style={styles.eventValue}>
+                            {formatEventValue(item)}
+                          </Text>
+                        )}
+                        {item.note && (
+                          <Text variant="body" color="textSecondary" style={styles.note}>
+                            {item.note}
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={styles.chevron}>›</Text>
+                    </View>
+                  </Card>
+                </View>
+              </Swipeable>
+            ))}
+          </ScrollView>
+        ) : (
+          <Card padding="lg" style={styles.emptyCard}>
+            <Text variant="body" color="textSecondary" style={styles.emptyText}>
+              No events recorded for this day.
+            </Text>
+          </Card>
+        )}
+      </View>
+    );
+  };
+
+  // Render calendar view
+  const renderCalendarView = () => {
+    if (selectedDate) {
+      return renderDayEvents();
+    }
+    
+    const markedDates = getMarkedDates();
+    
+    return (
+      <View style={styles.calendarContainer}>
+        <CalendarGrid
+          currentDate={currentCalendarDate}
+          markedDates={markedDates}
+          onDayPress={setSelectedDate}
+          selectedDate={selectedDate}
+          onPrevMonth={() => {
+            const prevMonth = new Date(currentCalendarDate);
+            prevMonth.setMonth(prevMonth.getMonth() - 1);
+            setCurrentCalendarDate(prevMonth);
+          }}
+          onNextMonth={() => {
+            const nextMonth = new Date(currentCalendarDate);
+            nextMonth.setMonth(nextMonth.getMonth() + 1);
+            setCurrentCalendarDate(nextMonth);
+          }}
+        />
+        
+        {Object.keys(markedDates).length === 0 && (
+          <Card padding="lg" style={styles.emptyCard}>
+            <Text variant="body" color="textSecondary" style={styles.emptyText}>
+              No events recorded yet.{'\n'}Tap the + button to record your first event!
+            </Text>
+          </Card>
+        )}
+      </View>
+    );
+  };
+
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
         <View>
           <Text variant="heading">Events</Text>
-          
         </View>
         <TouchableOpacity
           onPress={handleSettingsPress}
@@ -272,74 +440,91 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Recorded Events Section */}
-      <View style={styles.eventsSection}>
-       
-        <SectionList
-          sections={groupEventsByDay(events)}
-          keyExtractor={item => item.id}
-          contentContainerStyle={styles.list}
-          renderSectionHeader={({section: {title}}) => (
-            <View style={styles.dayHeader}>
-              <Text variant="body" bold color="textSecondary">
-                {title}
-              </Text>
-            </View>
-          )}
-          renderItem={({item}) => (
-            <Swipeable
-              renderRightActions={(progress, dragX) =>
-                renderRightActions(progress, dragX, item)
-              }
-              overshootRight={false}
-              friction={1.5}
-              rightThreshold={40}>
-              <View
-                style={[
-                  styles.eventCardWrapper,
-                  {borderLeftColor: getEventTypeColor(item.typeId)},
-                ]}>
-                <Card
-                  padding="md"
-                  style={styles.eventCard}
-                  onPress={() => handleEditNote(item)}>
-                  <View style={styles.eventRow}>
-                    <Text style={styles.emoji}>{getEventTypeEmoji(item.typeId)}</Text>
-                    <View style={styles.eventContent}>
-                      <View style={styles.eventHeader}>
-                        <Text variant="body" bold>
-                          {getEventTypeName(item.typeId)}
-                        </Text>
-                      </View>
-                      <Text variant="caption" color="textSecondary" style={styles.dateTime}>
-                        {formatTime(item.timestamp)}
-                      </Text>
-                      {formatEventValue(item) && (
-                        <Text variant="body" bold style={styles.eventValue}>
-                          {formatEventValue(item)}
-                        </Text>
-                      )}
-                      {item.note && (
-                        <Text variant="body" color="textSecondary" style={styles.note}>
-                          {item.note}
-                        </Text>
-                      )}
-                      
-                    </View>
-                    <Text style={styles.chevron}>›</Text>
-                  </View>
-                </Card>
-              </View>
-            </Swipeable>
-          )}
-          ListEmptyComponent={
-            <Card padding="lg" style={styles.emptyCard}>
-              <Text variant="body" color="textSecondary" style={styles.emptyText}>
-                No events recorded yet.{'\n'}Tap the + button to record your first event!
-              </Text>
-            </Card>
-          }
+      {/* Tabs for List/Calendar view */}
+      <View style={styles.tabsContainer}>
+        <Tabs
+          tabs={[
+            {key: 'list', label: 'List'},
+            {key: 'calendar', label: 'Calendar'},
+          ]}
+          activeTab={viewType}
+          onTabChange={(key) => {
+            setViewType(key as 'list' | 'calendar');
+            setSelectedDate(null); // Reset selected date when switching views
+          }}
         />
+      </View>
+
+      {/* Recorded Events Section */}
+      <View style={viewType === 'calendar' ? styles.eventsSectionCalendar : styles.eventsSection}>
+        {viewType === 'list' ? (
+          <SectionList
+            sections={groupEventsByDay(events)}
+            keyExtractor={item => item.id}
+            contentContainerStyle={styles.list}
+            renderSectionHeader={({section: {title}}) => (
+              <View style={styles.dayHeader}>
+                <Text variant="body" bold color="textSecondary">
+                  {title}
+                </Text>
+              </View>
+            )}
+            renderItem={({item}) => (
+              <Swipeable
+                renderRightActions={(progress, dragX) =>
+                  renderRightActions(progress, dragX, item)
+                }
+                overshootRight={false}
+                friction={1.5}
+                rightThreshold={40}>
+                <View
+                  style={[
+                    styles.eventCardWrapper,
+                    {borderLeftColor: getEventTypeColor(item.typeId)},
+                  ]}>
+                  <Card
+                    padding="md"
+                    style={styles.eventCard}
+                    onPress={() => handleEditNote(item)}>
+                    <View style={styles.eventRow}>
+                      <Text style={styles.emoji}>{getEventTypeEmoji(item.typeId)}</Text>
+                      <View style={styles.eventContent}>
+                        <View style={styles.eventHeader}>
+                          <Text variant="body" bold>
+                            {getEventTypeName(item.typeId)}
+                          </Text>
+                        </View>
+                        <Text variant="caption" color="textSecondary" style={styles.dateTime}>
+                          {formatTime(item.timestamp)}
+                        </Text>
+                        {formatEventValue(item) && (
+                          <Text variant="body" bold style={styles.eventValue}>
+                            {formatEventValue(item)}
+                          </Text>
+                        )}
+                        {item.note && (
+                          <Text variant="body" color="textSecondary" style={styles.note}>
+                            {item.note}
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={styles.chevron}>›</Text>
+                    </View>
+                  </Card>
+                </View>
+              </Swipeable>
+            )}
+            ListEmptyComponent={
+              <Card padding="lg" style={styles.emptyCard}>
+                <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                  No events recorded yet.{'\n'}Tap the + button to record your first event!
+                </Text>
+              </Card>
+            }
+          />
+        ) : (
+          renderCalendarView()
+        )}
       </View>
 
       {selectedEvent && (
@@ -389,6 +574,10 @@ const styles = StyleSheet.create({
   eventsSection: {
     flex: 1,
     paddingHorizontal: theme.spacing.lg,
+  },
+  eventsSectionCalendar: {
+    flex: 1,
+    paddingHorizontal: 0,
   },
   sectionTitle: {
     marginBottom: theme.spacing.sm,
@@ -473,6 +662,94 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
     fontSize: theme.typography.fontSize.md,
+  },
+  tabsContainer: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
+  },
+  calendarContainer: {
+    flex: 1,
+    paddingBottom: 120,
+  },
+  calendarStyle: {
+    paddingLeft: 0,
+    paddingRight: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
+  calendarDaySquare: {
+    flex: 1,
+    minHeight: 90,
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    paddingTop: theme.spacing.sm,
+    paddingBottom: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.xs,
+    position: 'relative',
+  },
+  calendarDayToday: {
+    backgroundColor: theme.colors.primary + '20',
+    borderColor: theme.colors.primary,
+    borderWidth: 2,
+  },
+  calendarDaySelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  calendarDayText: {
+    fontSize: 14,
+    color: theme.colors.text,
+    fontWeight: '400',
+  },
+  calendarDayTextDisabled: {
+    color: theme.colors.textTertiary,
+  },
+  calendarDayTextToday: {
+    color: theme.colors.primary,
+    fontWeight: '600',
+  },
+  calendarDayTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  calendarDayEmoji: {
+    position: 'absolute',
+    bottom: 4,
+    fontSize: 20,
+  },
+  dayViewContainer: {
+    flex: 1,
+    paddingBottom: 120,
+  },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    gap: theme.spacing.xs,
+  },
+  backButtonText: {
+    marginLeft: theme.spacing.xs,
+  },
+  dayEventsList: {
+    flex: 1,
+  },
+  calendarNavigation: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+  },
+  navButton: {
+    padding: theme.spacing.xs,
+  },
+  todayButton: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
   },
 });
 
