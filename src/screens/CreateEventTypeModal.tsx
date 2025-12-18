@@ -202,13 +202,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     if (editingValueId) {
       // Edit mode: update single existing value config
       const label = generateValueLabel(newValueType, newUnitType, newSpecificUnit);
-      const newConfig: ValueConfig = {
+    const newConfig: ValueConfig = {
         id: editingValueId,
-        label,
-        valueType: newValueType,
-        unitType: newValueType === 'units' ? newUnitType : undefined,
-        specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
-      };
+      label,
+      valueType: newValueType,
+      unitType: newValueType === 'units' ? newUnitType : undefined,
+      specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
+    };
       setValueConfigs(prev => prev.map(vc => 
         vc.id === editingValueId ? newConfig : vc
       ));
@@ -278,13 +278,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       if (newConfigs.length > 0) {
         console.log('Adding new value configs:', newConfigs);
         setValueConfigs(prev => [...prev, ...newConfigs]);
-      }
+    }
 
-      // Reset form
-      setNewValueType('units');
-      setNewUnitType('duration');
-      setNewSpecificUnit('minutes');
-      setIsAddingValue(false);
+    // Reset form
+    setNewValueType('units');
+    setNewUnitType('duration');
+    setNewSpecificUnit('minutes');
+    setIsAddingValue(false);
       setNavigationStack([]);
       setSelectedValueTypes(new Set());
       setSelectedUnitTypes(new Set());
@@ -399,13 +399,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         isAddingValue && navigationStack.length === 0 ? (
           // Only show Done button on main menu
           <View style={styles.doneButtonContainer}>
-            <Button
-              title="Done"
-              onPress={handleAddValue}
-              variant="primary"
-              size="medium"
-              fullWidth
-            />
+          <Button
+            title="Done"
+            onPress={handleAddValue}
+            variant="primary"
+            size="medium"
+            fullWidth
+          />
           </View>
         ) : isAddingValue && navigationStack.length === 1 && (navigationStack[0] === 'units' || navigationStack[0] === 'rating') ? (
           // Show Done button on unit type or rating subtype selection to go back to main menu
@@ -460,7 +460,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       <Text style={styles.listItemCheckmarkSmall}>✓</Text>
                     </View>
                   )}
-                  <Text style={styles.listItemChevron}>›</Text>
+                <Text style={styles.listItemChevron}>›</Text>
                 </View>
               </TouchableOpacity>
 
@@ -571,16 +571,16 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 const isDurationAdded = isDuration && valueConfigs.some(vc => vc.unitType === 'duration');
                 
                 return (
-                  <TouchableOpacity
-                    key={ut.value}
-                    style={styles.listItem}
-                    onPress={() => {
+                <TouchableOpacity
+                  key={ut.value}
+                  style={styles.listItem}
+                  onPress={() => {
                       if (isDuration) {
                         // Duration doesn't need another level - toggle value config
                         if (isDurationAdded) {
                           // Remove duration value config
                           setValueConfigs(prev => prev.filter(vc => vc.unitType !== 'duration'));
-                        } else {
+                    } else {
                           // Add duration value config
                           const label = generateValueLabel('units', 'duration', 'minutes');
                           const newConfig: ValueConfig = {
@@ -600,32 +600,32 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         if (SPECIFIC_UNITS[ut.value] && SPECIFIC_UNITS[ut.value].length > 0) {
                           setNewSpecificUnit(SPECIFIC_UNITS[ut.value][0].value);
                         }
-                      }
-                    }}>
-                    <View style={styles.listItemLeft}>
-                      {ut.icon && (
-                        <Text style={styles.listItemIcon}>{ut.icon}</Text>
-                      )}
-                      <View style={styles.listItemTextContainer}>
-                        <Text style={styles.listItemTitle}>{ut.label}</Text>
-                      </View>
+                    }
+                  }}>
+                  <View style={styles.listItemLeft}>
+                    {ut.icon && (
+                      <Text style={styles.listItemIcon}>{ut.icon}</Text>
+                    )}
+                    <View style={styles.listItemTextContainer}>
+                      <Text style={styles.listItemTitle}>{ut.label}</Text>
                     </View>
+                  </View>
                     {isDuration ? (
                       // Show checkbox for duration (toggleable) - same position as level 1
-                      <View style={[
-                        styles.listItemCheckbox,
+                  <View style={[
+                    styles.listItemCheckbox,
                         isDurationAdded && styles.listItemCheckboxSelected
-                      ]}>
+                  ]}>
                         {isDurationAdded && (
-                          <Text style={styles.listItemCheckmark}>✓</Text>
-                        )}
-                      </View>
+                      <Text style={styles.listItemCheckmark}>✓</Text>
+                    )}
+                  </View>
                     ) : (
                       <View style={styles.listItemRight}>
                         <Text style={styles.listItemChevron}>›</Text>
                       </View>
                     )}
-                  </TouchableOpacity>
+                </TouchableOpacity>
                 );
               })}
             </View>
@@ -792,8 +792,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         {/* List of added values */}
         {valueConfigs.length > 0 && (
           <GestureHandlerRootView>
-            <View style={styles.valueConfigList}>
-              {valueConfigs.map(config => (
+          <View style={styles.valueConfigList}>
+            {valueConfigs.map(config => (
                 <Swipeable
                   key={config.id}
                   renderRightActions={(progress, dragX) =>
@@ -803,20 +803,20 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   friction={1.5}
                   rightThreshold={40}>
                   <View style={styles.valueConfigCard}>
-                    <View style={styles.valueConfigInfo}>
-                      <Text style={styles.valueConfigLabel}>{config.label}</Text>
-                      <Text style={styles.valueConfigType}>
+                <View style={styles.valueConfigInfo}>
+                  <Text style={styles.valueConfigLabel}>{config.label}</Text>
+                  <Text style={styles.valueConfigType}>
                         {config.valueType === 'rating' && config.ratingSubType
                           ? RATING_SUBTYPES.find(rt => rt.value === config.ratingSubType)?.label || 'Rating'
                           : config.valueType === 'units' && config.unitType
                           ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
                           : VALUE_TYPES.find(vt => vt.value === config.valueType)?.label || config.label}
-                      </Text>
-                    </View>
-                  </View>
+                  </Text>
+                </View>
+                </View>
                 </Swipeable>
-              ))}
-            </View>
+            ))}
+          </View>
           </GestureHandlerRootView>
         )}
 

@@ -296,6 +296,8 @@ const GraphScreen = () => {
                         {eventTypeIds.map((typeId, typeIndex) => {
                           const typeCount = point.eventsByType[typeId];
                           const typeHeight = (typeCount / maxCount) * 200;
+                          const isTopSegment = typeIndex === eventTypeIds.length - 1;
+                          const isBottomSegment = typeIndex === 0;
                           return (
                             <View
                               key={typeId}
@@ -304,18 +306,10 @@ const GraphScreen = () => {
                                 {
                                   height: Math.max(typeHeight, 4),
                                   backgroundColor: getEventTypeColor(typeId),
-                                  borderTopLeftRadius:
-                                    typeIndex === eventTypeIds.length - 1
-                                      ? theme.borderRadius.sm
-                                      : 0,
-                                  borderTopRightRadius:
-                                    typeIndex === eventTypeIds.length - 1
-                                      ? theme.borderRadius.sm
-                                      : 0,
-                                  borderBottomLeftRadius:
-                                    typeIndex === 0 ? theme.borderRadius.sm : 0,
-                                  borderBottomRightRadius:
-                                    typeIndex === 0 ? theme.borderRadius.sm : 0,
+                                  borderTopLeftRadius: isTopSegment ? theme.borderRadius.sm : 0,
+                                  borderTopRightRadius: isTopSegment ? theme.borderRadius.sm : 0,
+                                  borderBottomLeftRadius: isBottomSegment ? theme.borderRadius.sm : 0,
+                                  borderBottomRightRadius: isBottomSegment ? theme.borderRadius.sm : 0,
                                 },
                               ]}
                             />
@@ -658,6 +652,8 @@ const styles = StyleSheet.create({
     width: '80%',
     flexDirection: 'column',
     justifyContent: 'flex-end',
+    borderRadius: theme.borderRadius.sm,
+    overflow: 'hidden',
   },
   barSegment: {
     width: '100%',

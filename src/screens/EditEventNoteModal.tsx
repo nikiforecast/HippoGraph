@@ -16,7 +16,7 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import {Text, Button, theme} from '../design-system';
+import {Text, Button, theme, Card} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, SpecificUnit, DistanceUnit, WeightUnit, HeightUnit} from '../types';
 import DurationPicker from '../components/DurationPicker';
@@ -78,9 +78,12 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [valueConfigHeights, setValueConfigHeights] = useState<Record<string, {value: string, unit: HeightUnit}>>({});
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
+  const mainScrollViewRef = useRef<ScrollView>(null);
   const hasInitialized = useRef(false);
   const previousVisible = useRef(visible);
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const valueConfigPositions = useRef<Record<string, number>>({});
+  const noteInputPosition = useRef<number>(0);
   const slideAnim = useRef(new Animated.Value(300)).current;
   const [isClosing, setIsClosing] = useState(false);
 
@@ -869,6 +872,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               </TouchableOpacity>
             </View>
             <ScrollView
+              ref={mainScrollViewRef}
               style={styles.scrollView}
               contentContainerStyle={styles.scrollContent}
               keyboardShouldPersistTaps="handled">
@@ -951,15 +955,92 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   // Render inputs for each value config
                   return (
                     <View style={styles.section}>
-                      {selectedType.valueConfigs.map(config => (
-                        <View key={config.id} style={styles.valueConfigInput}>
-                          <Text variant="label" style={styles.unitTypeLabel}>
-                            {config.valueType === 'units' && config.unitType
-                              ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
-                              : config.valueType === 'rating'
-                              ? 'Rating'
-                              : config.label}
-                          </Text>
+                      {selectedType.valueConfigs.map((config, index) => {
+                        const isLastValue = index === selectedType.valueConfigs.length - 1;
+                        
+                        // Check if this value config has a value entered
+                        const hasValue = (() => {
+                          if (config.unitType === 'duration') {
+                            const duration = valueConfigDurations[config.id];
+                            return duration && (duration.hours || duration.minutes || duration.seconds);
+                          } else if (config.unitType === 'volume') {
+                            const volume = valueConfigVolumes[config.id];
+                            return volume && volume.value && parseFloat(volume.value) > 0;
+                          } else if (config.unitType === 'distance') {
+                            const distance = valueConfigDistances[config.id];
+                            return distance && distance.value && parseFloat(distance.value) > 0;
+                          } else if (config.unitType === 'weight') {
+                            const weight = valueConfigWeights[config.id];
+                            return weight && weight.value && parseFloat(weight.value) > 0;
+                          } else if (config.unitType === 'height') {
+                            const height = valueConfigHeights[config.id];
+                            return height && height.value && parseFloat(height.value) > 0;
+                          } else if (config.valueType === 'rating') {
+                            return valueConfigValues[config.id] && valueConfigValues[config.id].trim() !== '';
+                          } else {
+                            return valueConfigValues[config.id] && valueConfigValues[config.id].trim() !== '';
+                          }
+                        })();
+                        
+                        const handleDone = () => {
+                          if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                            setTimeout(() => {
+                              if (isLastValue) {
+                                // Scroll to note input
+                                mainScrollViewRef.current?.scrollTo({
+                                  y: noteInputPosition.current - 20,
+                                  animated: true,
+                                });
+                              } else {
+                                // Scroll to next value config
+                                const nextConfig = selectedType.valueConfigs[index + 1];
+                                const nextPosition = valueConfigPositions.current[nextConfig.id];
+                                if (nextPosition !== undefined) {
+                                  mainScrollViewRef.current?.scrollTo({
+                                    y: nextPosition - 20,
+                                    animated: true,
+                                  });
+                                }
+                              }
+                            }, 100);
+                          }
+                        };
+                        
+                        return (
+                          <View
+                            key={config.id}
+                            onLayout={(event) => {
+                              const {y} = event.nativeEvent.layout;
+                              valueConfigPositions.current[config.id] = y;
+                            }}
+                            style={styles.valueConfigCardWrapper}>
+                            <Card padding="md" style={styles.valueConfigCard}>
+                              <View style={styles.valueConfigCardHeader}>
+                                <Text variant="label" style={styles.unitTypeLabel}>
+                                  {config.valueType === 'units' && config.unitType
+                                    ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
+                                    : config.valueType === 'rating'
+                                    ? 'Rating'
+                                    : config.label}
+                                </Text>
+                                {isRecordMode && (
+                                  <TouchableOpacity
+                                    onPress={handleDone}
+                                    disabled={!hasValue}
+                                    style={[
+                                      styles.doneButton,
+                                      !hasValue && styles.doneButtonDisabled
+                                    ]}>
+                                    <Text 
+                                      variant="body" 
+                                      bold 
+                                      color={hasValue ? "primary" : "textTertiary"}>
+                                      Done
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
+                              <View style={styles.valueConfigInput}>
                           {config.unitType === 'duration' ? (
                             <DurationPicker
                               hours={valueConfigDurations[config.id]?.hours || ''}
@@ -1161,8 +1242,11 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               keyboardType={config.valueType === 'units' ? 'numeric' : 'default'}
                             />
                           )}
-                        </View>
-                      ))}
+                              </View>
+                            </Card>
+                          </View>
+                        );
+                      })}
                     </View>
                   );
                 }
@@ -1418,17 +1502,39 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               })()}
 
               {/* Note Input */}
-              <View style={styles.section}>
-                
-                <TextInput
-                  style={styles.noteInput}
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder="Optional note..."
-                  placeholderTextColor={theme.colors.textTertiary}
-                  multiline
-                  numberOfLines={4}
-                />
+              <View
+                onLayout={(event) => {
+                  const {y} = event.nativeEvent.layout;
+                  noteInputPosition.current = y;
+                }}
+                style={styles.section}>
+                {isRecordMode && (
+                  <Card padding="md" style={styles.noteCard}>
+                    <Text variant="label" style={styles.unitTypeLabel}>
+                      Note
+                    </Text>
+                    <TextInput
+                      style={styles.noteInput}
+                      value={note}
+                      onChangeText={setNote}
+                      placeholder="Optional note..."
+                      placeholderTextColor={theme.colors.textTertiary}
+                      multiline
+                      numberOfLines={4}
+                    />
+                  </Card>
+                )}
+                {!isRecordMode && (
+                  <TextInput
+                    style={styles.noteInput}
+                    value={note}
+                    onChangeText={setNote}
+                    placeholder="Optional note..."
+                    placeholderTextColor={theme.colors.textTertiary}
+                    multiline
+                    numberOfLines={4}
+                  />
+                )}
               </View>
             </ScrollView>
             
@@ -1589,7 +1695,8 @@ const styles = StyleSheet.create({
     minHeight: 0,
   },
   scrollContent: {
-    padding: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.lg,
     paddingBottom: theme.spacing.xxl,
   },
   section: {
@@ -1685,8 +1792,32 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     minHeight: 52,
   },
+  valueConfigCardWrapper: {
+    marginBottom: theme.spacing.sm,
+  },
+  valueConfigCard: {
+    marginBottom: 0,
+    backgroundColor: theme.colors.surface,
+  },
+  valueConfigCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.sm,
+  },
+  doneButton: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+  },
+  doneButtonDisabled: {
+    opacity: 0.5,
+  },
   valueConfigInput: {
-    marginBottom: theme.spacing.md,
+    marginTop: theme.spacing.xs,
+  },
+  noteCard: {
+    marginBottom: 0,
+    backgroundColor: theme.colors.surface,
   },
   unitTypeSelector: {
     flexDirection: 'row',
