@@ -1,10 +1,10 @@
-import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Platform, Modal} from 'react-native';
+import React, {useState, useEffect, useRef} from 'react';
+import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Platform, Modal, TextInput, FlatList} from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType} from '../types';
+import {Event, EventType, Graph, DateRangePreset} from '../types';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -15,60 +15,139 @@ interface DataPoint {
   eventsByType: {[typeId: string]: number};
 }
 
-type DateRangePreset = '7days' | '30days' | '90days' | 'all' | 'custom';
-
 const GraphScreen = () => {
+  const [graphs, setGraphs] = useState<Graph[]>([]);
+  const [selectedGraphId, setSelectedGraphId] = useState<string | null>(null);
   const [data, setData] = useState<DataPoint[]>([]);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
-  const [dateRange, setDateRange] = useState<string>('');
-  const [selectedPreset, setSelectedPreset] = useState<DateRangePreset>('7days');
   const [showPresetMenu, setShowPresetMenu] = useState(false);
-  const [customStartDate, setCustomStartDate] = useState(new Date());
-  const [customEndDate, setCustomEndDate] = useState(new Date());
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [visibleEventTypes, setVisibleEventTypes] = useState<Set<string>>(new Set());
+  const [showGraphSelector, setShowGraphSelector] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const nameInputRef = useRef<TextInput>(null);
+  const flatListRef = useRef<FlatList>(null);
+
+  const selectedGraph = graphs.find(g => g.id === selectedGraphId);
+  const selectedGraphIndex = graphs.findIndex(g => g.id === selectedGraphId);
 
   useEffect(() => {
-    loadData();
-    loadVisibleEventTypes();
+    loadGraphs();
+    loadEventTypes();
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [selectedPreset, customStartDate, customEndDate]);
+    if (selectedGraph) {
+      loadData();
+    }
+  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.customStartDate, selectedGraph?.customEndDate, selectedGraph?.visibleEventTypeIds]);
 
-  const loadVisibleEventTypes = async () => {
+  useEffect(() => {
+    // Scroll to selected graph when graphs change
+    if (selectedGraphIndex >= 0 && flatListRef.current) {
+      flatListRef.current.scrollToIndex({
+        index: selectedGraphIndex,
+        animated: false,
+      });
+    }
+  }, [graphs.length, selectedGraphId]);
+
+  const loadEventTypes = async () => {
+    const types = await StorageService.getEventTypes();
+    setEventTypes(types);
+  };
+
+  const loadGraphs = async () => {
     try {
-      const saved = await StorageService.getVisibleEventTypes();
-      if (saved !== null) {
-        setVisibleEventTypes(new Set(saved));
+      const savedGraphs = await StorageService.getGraphs();
+      if (savedGraphs.length === 0) {
+        // Create default graph
+        const defaultGraph: Graph = {
+          id: Date.now().toString(),
+          name: 'My first Hippograph',
+          dateRangePreset: '7days',
+          visibleEventTypeIds: [],
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        await StorageService.addGraph(defaultGraph);
+        setGraphs([defaultGraph]);
+        setSelectedGraphId(defaultGraph.id);
+      } else {
+        setGraphs(savedGraphs);
+        setSelectedGraphId(savedGraphs[0].id);
       }
     } catch (error) {
-      console.error('Error loading visible event types:', error);
+      console.error('Error loading graphs:', error);
     }
   };
 
-  const saveVisibleEventTypes = async (typeIds: string[]) => {
+  const saveGraph = async (graph: Graph) => {
     try {
-      await StorageService.saveVisibleEventTypes(typeIds);
+      await StorageService.updateGraph(graph);
+      setGraphs(prev => prev.map(g => g.id === graph.id ? graph : g));
     } catch (error) {
-      console.error('Error saving visible event types:', error);
+      console.error('Error saving graph:', error);
     }
+  };
+
+  const createNewGraph = async () => {
+    try {
+      const newGraph: Graph = {
+        id: Date.now().toString(),
+        name: `Hippograph ${graphs.length + 1}`,
+        dateRangePreset: '7days',
+        visibleEventTypeIds: eventTypes.map(t => t.id),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      await StorageService.addGraph(newGraph);
+      setGraphs(prev => [...prev, newGraph]);
+      setSelectedGraphId(newGraph.id);
+      setShowGraphSelector(false);
+    } catch (error) {
+      console.error('Error creating graph:', error);
+    }
+  };
+
+  const deleteGraph = async (id: string) => {
+    try {
+      await StorageService.deleteGraph(id);
+      const remainingGraphs = graphs.filter(g => g.id !== id);
+      setGraphs(remainingGraphs);
+      if (remainingGraphs.length > 0) {
+        setSelectedGraphId(remainingGraphs[0].id);
+      } else {
+        // Create default graph if none remain
+        await createNewGraph();
+      }
+      setShowGraphSelector(false);
+    } catch (error) {
+      console.error('Error deleting graph:', error);
+    }
+  };
+
+  const updateGraph = (updates: Partial<Graph>) => {
+    if (!selectedGraph) return;
+    const updated = {...selectedGraph, ...updates, updatedAt: Date.now()};
+    saveGraph(updated);
   };
 
   const loadData = async () => {
+    if (!selectedGraph) return;
+    
     try {
       const events = await StorageService.getEvents();
       const types = await StorageService.getEventTypes();
       setEventTypes(types);
 
       // Initialize visible event types if empty
-      if (visibleEventTypes.size === 0 && types.length > 0) {
+      if (selectedGraph.visibleEventTypeIds.length === 0 && types.length > 0) {
         const allTypeIds = types.map(t => t.id);
-        setVisibleEventTypes(new Set(allTypeIds));
+        updateGraph({visibleEventTypeIds: allTypeIds});
+        return;
       }
 
       // Get date range based on selection
@@ -82,6 +161,8 @@ const GraphScreen = () => {
   };
 
   const getDaysForDateRange = (): Date[] => {
+    if (!selectedGraph) return [];
+    
     const days: Date[] = [];
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -89,14 +170,14 @@ const GraphScreen = () => {
     let startDate: Date;
     let endDate: Date = new Date(today);
 
-    if (selectedPreset === 'custom') {
-      startDate = new Date(customStartDate);
+    if (selectedGraph.dateRangePreset === 'custom') {
+      startDate = selectedGraph.customStartDate ? new Date(selectedGraph.customStartDate) : new Date();
       startDate.setHours(0, 0, 0, 0);
-      endDate = new Date(customEndDate);
+      endDate = selectedGraph.customEndDate ? new Date(selectedGraph.customEndDate) : new Date();
       endDate.setHours(0, 0, 0, 0);
     } else {
       let numDays: number;
-      switch (selectedPreset) {
+      switch (selectedGraph.dateRangePreset) {
         case '7days':
           numDays = 7;
           break;
@@ -126,9 +207,11 @@ const GraphScreen = () => {
   };
 
   const processEventsData = (events: Event[], days: Date[]): DataPoint[] => {
+    if (!selectedGraph) return [];
+    
     // Filter events by visible event types
-    const filteredEvents = visibleEventTypes.size > 0 
-      ? events.filter(e => visibleEventTypes.has(e.typeId))
+    const filteredEvents = selectedGraph.visibleEventTypeIds.length > 0 
+      ? events.filter(e => selectedGraph.visibleEventTypeIds.includes(e.typeId))
       : events;
     return days.map(day => {
       const dayStart = day.getTime();
@@ -162,46 +245,48 @@ const GraphScreen = () => {
   };
 
   const toggleEventTypeVisibility = (typeId: string) => {
-    const newVisible = new Set(visibleEventTypes);
-    if (newVisible.has(typeId)) {
-      newVisible.delete(typeId);
-    } else {
-      newVisible.add(typeId);
-    }
-    setVisibleEventTypes(newVisible);
-    saveVisibleEventTypes(Array.from(newVisible));
-    loadData();
+    if (!selectedGraph) return;
+    
+    const newVisible = selectedGraph.visibleEventTypeIds.includes(typeId)
+      ? selectedGraph.visibleEventTypeIds.filter(id => id !== typeId)
+      : [...selectedGraph.visibleEventTypeIds, typeId];
+    
+    updateGraph({visibleEventTypeIds: newVisible});
   };
 
   const selectAllEventTypes = () => {
+    if (!selectedGraph) return;
     const allTypeIds = eventTypes.map(t => t.id);
-    setVisibleEventTypes(new Set(allTypeIds));
-    saveVisibleEventTypes(allTypeIds);
-    loadData();
+    updateGraph({visibleEventTypeIds: allTypeIds});
   };
 
   const deselectAllEventTypes = () => {
-    setVisibleEventTypes(new Set());
-    saveVisibleEventTypes([]);
-    loadData();
+    if (!selectedGraph) return;
+    updateGraph({visibleEventTypeIds: []});
   };
 
   const handlePresetChange = (preset: DateRangePreset) => {
-    setSelectedPreset(preset);
-    setShowPresetMenu(false);
+    if (!selectedGraph) return;
+    
+    const updates: Partial<Graph> = {dateRangePreset: preset};
     
     // Initialize custom dates to last 7 days if switching to custom
     if (preset === 'custom') {
       const end = new Date();
       const start = new Date();
       start.setDate(end.getDate() - 6);
-      setCustomStartDate(start);
-      setCustomEndDate(end);
+      updates.customStartDate = start.getTime();
+      updates.customEndDate = end.getTime();
     }
+    
+    updateGraph(updates);
+    setShowPresetMenu(false);
   };
 
   const getPresetLabel = (): string => {
-    switch (selectedPreset) {
+    if (!selectedGraph) return '';
+    
+    switch (selectedGraph.dateRangePreset) {
       case '7days':
         return 'Last 7 days';
       case '30days':
@@ -209,154 +294,362 @@ const GraphScreen = () => {
       case '90days':
         return 'Last 90 days';
       case 'custom':
-        const start = customStartDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        const end = customEndDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        return `${start} - ${end}`;
+        const start = selectedGraph.customStartDate ? new Date(selectedGraph.customStartDate) : new Date();
+        const end = selectedGraph.customEndDate ? new Date(selectedGraph.customEndDate) : new Date();
+        const startStr = start.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+        const endStr = end.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+        return `${startStr} - ${endStr}`;
       case 'all':
       default:
         return 'All time';
     }
   };
 
-  const visibleEventTypesArray = eventTypes.filter(t => visibleEventTypes.has(t.id));
+  const handleNameChange = (name: string) => {
+    if (!selectedGraph) return;
+    updateGraph({name});
+  };
 
-  return (
-    <ScrollView 
-      style={styles.container}
-      contentContainerStyle={styles.scrollContent}>
-      <View style={styles.header}>
-        <Text variant="heading">Graph</Text>
-        {dateRange && (
-          <Text variant="body" color="textSecondary">
-            {totalEvents} events
-          </Text>
-        )}
-      </View>
+  const handleNameBlur = () => {
+    setIsEditingName(false);
+  };
 
-      {/* Date Range Selector and Filter */}
-      <View style={styles.filterContainer}>
-        <TouchableOpacity
-          style={styles.filterButton}
-          onPress={() => setShowPresetMenu(!showPresetMenu)}>
-          <Text variant="body" style={styles.filterButtonText}>
-            {getPresetLabel()}
-          </Text>
-          <Text style={styles.filterButtonIcon}>▼</Text>
-        </TouchableOpacity>
+  const getPresetLabelForGraph = (g: Graph): string => {
+    switch (g.dateRangePreset) {
+      case '7days':
+        return 'Last 7 days';
+      case '30days':
+        return 'Last 30 days';
+      case '90days':
+        return 'Last 90 days';
+      case 'custom':
+        const start = g.customStartDate ? new Date(g.customStartDate) : new Date();
+        const end = g.customEndDate ? new Date(g.customEndDate) : new Date();
+        const startStr = start.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+        const endStr = end.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+        return `${startStr} - ${endStr}`;
+      case 'all':
+      default:
+        return 'All time';
+    }
+  };
 
-        <TouchableOpacity
-          style={styles.typeFilterButton}
-          onPress={() => setShowFilterModal(true)}>
-          <Ionicons 
-            name="funnel-outline" 
-            size={22} 
-            color={theme.colors.text} 
-          />
-          {visibleEventTypes.size < eventTypes.length && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{visibleEventTypes.size}</Text>
+  const renderGraphCard = (graph: Graph) => {
+    const isSelected = graph.id === selectedGraphId;
+    const graphData = isSelected ? data : [];
+    const graphMaxCount = graphData.length > 0 ? Math.max(...graphData.map(d => d.count), 1) : 1;
+    const visibleEventTypesArray = eventTypes.filter(t => graph.visibleEventTypeIds.includes(t.id));
+
+    return (
+      <View style={styles.graphCardWrapper}>
+        <Card padding="lg" style={styles.chartCard}>
+          {/* Graph Name */}
+          <View style={styles.graphNameContainer}>
+            {isSelected && isEditingName ? (
+              <TextInput
+                ref={nameInputRef}
+                style={styles.graphNameInput}
+                value={graph.name}
+                onChangeText={(name) => {
+                  const updated = {...graph, name, updatedAt: Date.now()};
+                  saveGraph(updated);
+                }}
+                onBlur={() => setIsEditingName(false)}
+                autoFocus
+                placeholder="Graph name"
+                placeholderTextColor={theme.colors.textTertiary}
+              />
+            ) : (
+              <TouchableOpacity
+                style={styles.graphNameButton}
+                onPress={() => {
+                  if (isSelected) {
+                    setIsEditingName(true);
+                    setTimeout(() => nameInputRef.current?.focus(), 100);
+                  }
+                }}>
+                <Text variant="subheading" style={styles.graphNameText}>
+                  {graph.name}
+                </Text>
+                {isSelected && (
+                  <Ionicons name="pencil-outline" size={16} color={theme.colors.textSecondary} />
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Date Range Selector and Filter - Inside Card */}
+          <View style={styles.filterContainer}>
+            <TouchableOpacity
+              style={styles.filterButton}
+              onPress={() => {
+                if (isSelected) {
+                  setShowPresetMenu(!showPresetMenu);
+                }
+              }}>
+              <Text variant="body" style={styles.filterButtonText}>
+                {getPresetLabelForGraph(graph)}
+              </Text>
+              {isSelected && <Text style={styles.filterButtonIcon}>▼</Text>}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.typeFilterButton}
+              onPress={() => {
+                if (isSelected) {
+                  setShowFilterModal(true);
+                }
+              }}>
+              <Ionicons 
+                name="funnel-outline" 
+                size={22} 
+                color={theme.colors.text} 
+              />
+              {graph.visibleEventTypeIds.length < eventTypes.length && (
+                <View style={styles.filterBadge}>
+                  <Text style={styles.filterBadgeText}>{graph.visibleEventTypeIds.length}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Custom Date Range Picker - Inside Card */}
+          {graph.dateRangePreset === 'custom' && (
+            <View style={styles.customDateContainer}>
+              <TouchableOpacity
+                style={styles.dateButton}
+                onPress={() => {
+                  if (isSelected) {
+                    setShowStartDatePicker(true);
+                  }
+                }}>
+                <Text variant="caption" color="textSecondary">From</Text>
+                <Text variant="body">
+                  {graph.customStartDate 
+                    ? new Date(graph.customStartDate).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})
+                    : 'Select date'}
+                </Text>
+              </TouchableOpacity>
+
+              <Text variant="body" color="textSecondary">→</Text>
+
+              <TouchableOpacity
+                style={styles.dateButton}
+                onPress={() => {
+                  if (isSelected) {
+                    setShowEndDatePicker(true);
+                  }
+                }}>
+                <Text variant="caption" color="textSecondary">To</Text>
+                <Text variant="body">
+                  {graph.customEndDate 
+                    ? new Date(graph.customEndDate).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})
+                    : 'Select date'}
+                </Text>
+              </TouchableOpacity>
             </View>
           )}
+
+          {/* Chart */}
+          {isSelected && graphData.length > 0 && graphData.some(d => d.count > 0) ? (
+            <View style={styles.chartContainer}>
+              <View style={styles.chart}>
+                {graphData.map((point, index) => {
+                  const height = (point.count / graphMaxCount) * 200;
+                  const eventTypeIds = Object.keys(point.eventsByType);
+
+                  return (
+                    <View key={index} style={styles.barContainer}>
+                      {point.count > 0 ? (
+                        <View style={styles.barStack}>
+                          {eventTypeIds.map((typeId, typeIndex) => {
+                            const typeCount = point.eventsByType[typeId];
+                            const typeHeight = (typeCount / graphMaxCount) * 200;
+                            const isTopSegment = typeIndex === eventTypeIds.length - 1;
+                            const isBottomSegment = typeIndex === 0;
+                            return (
+                              <View
+                                key={typeId}
+                                style={[
+                                  styles.barSegment,
+                                  {
+                                    height: Math.max(typeHeight, 4),
+                                    backgroundColor: getEventTypeColor(typeId),
+                                    borderTopLeftRadius: isTopSegment ? theme.borderRadius.sm : 0,
+                                    borderTopRightRadius: isTopSegment ? theme.borderRadius.sm : 0,
+                                    borderBottomLeftRadius: isBottomSegment ? theme.borderRadius.sm : 0,
+                                    borderBottomRightRadius: isBottomSegment ? theme.borderRadius.sm : 0,
+                                  },
+                                ]}
+                              />
+                            );
+                          })}
+                        </View>
+                      ) : (
+                        <View style={[styles.emptyBar]} />
+                      )}
+                      <Text variant="caption" style={styles.barLabel}>
+                        {point.dayLabel}
+                      </Text>
+                      {point.count > 0 && (
+                        <Text variant="caption" style={styles.barValue}>
+                          {point.count}
+                        </Text>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+
+              {/* Legend - Only show visible event types */}
+              <View style={styles.legend}>
+                {visibleEventTypesArray.map(type => (
+                  <View key={type.id} style={styles.legendItem}>
+                    <View
+                      style={[
+                        styles.legendColor,
+                        {backgroundColor: type.color},
+                      ]}
+                    />
+                    <Text variant="caption" style={styles.legendText}>
+                      {type.name}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : isSelected ? (
+            <View style={styles.emptyState}>
+              <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                No data to display yet.{'\n'}Record some events to see them here!
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.emptyState}>
+              <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                Swipe to view this graph
+              </Text>
+            </View>
+          )}
+        </Card>
+      </View>
+    );
+  };
+
+  const handleViewableItemsChanged = useRef(({viewableItems}: any) => {
+    if (viewableItems.length > 0 && viewableItems[0].isViewable) {
+      const newSelectedId = viewableItems[0].item.id;
+      if (newSelectedId !== selectedGraphId) {
+        setSelectedGraphId(newSelectedId);
+      }
+    }
+  }).current;
+
+  const viewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 50,
+  }).current;
+
+  if (!selectedGraph || graphs.length === 0) {
+    return (
+      <View style={styles.container}>
+        <Text variant="body" color="textSecondary">Loading...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text variant="heading">HippoGraphs</Text>
+        <TouchableOpacity
+          style={styles.graphSelectorButton}
+          onPress={() => setShowGraphSelector(true)}>
+          <Ionicons name="list-outline" size={22} color={theme.colors.text} />
         </TouchableOpacity>
       </View>
 
-      {/* Custom Date Range Picker */}
-      {selectedPreset === 'custom' && (
-        <View style={styles.customDateContainer}>
-          <TouchableOpacity
-            style={styles.dateButton}
-            onPress={() => setShowStartDatePicker(true)}>
-            <Text variant="caption" color="textSecondary">From</Text>
-            <Text variant="body">{customStartDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}</Text>
-          </TouchableOpacity>
+      <FlatList
+        ref={flatListRef}
+        data={graphs}
+        renderItem={({item}) => renderGraphCard(item)}
+        keyExtractor={(item) => item.id}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onViewableItemsChanged={handleViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        getItemLayout={(data, index) => ({
+          length: screenWidth,
+          offset: screenWidth * index,
+          index,
+        })}
+        contentContainerStyle={styles.flatListContent}
+        onScrollToIndexFailed={(info) => {
+          // Handle scroll to index failure
+          setTimeout(() => {
+            if (flatListRef.current && info.index < graphs.length) {
+              flatListRef.current.scrollToIndex({index: info.index, animated: false});
+            }
+          }, 100);
+        }}
+      />
 
-          <Text variant="body" color="textSecondary">→</Text>
+      {/* Graph Selector Modal */}
+      {showGraphSelector && (
+        <Modal transparent animationType="fade">
+          <View style={styles.filterModalOverlay}>
+            <TouchableOpacity
+              style={styles.filterModalBackdrop}
+              activeOpacity={1}
+              onPress={() => setShowGraphSelector(false)}
+            />
+            <View style={styles.filterModalContainer}>
+              <View style={styles.filterModalHeader}>
+                <Text variant="subheading">My HippoGraphs</Text>
+                <TouchableOpacity onPress={() => setShowGraphSelector(false)}>
+                  <Text style={styles.filterModalClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
 
-          <TouchableOpacity
-            style={styles.dateButton}
-            onPress={() => setShowEndDatePicker(true)}>
-            <Text variant="caption" color="textSecondary">To</Text>
-            <Text variant="body">{customEndDate.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <Card padding="lg" style={styles.chartCard}>
-        {data.length > 0 && data.some(d => d.count > 0) ? (
-          <View style={styles.chartContainer}>
-            <View style={styles.chart}>
-              {data.map((point, index) => {
-                const height = (point.count / maxCount) * 200;
-                const eventTypeIds = Object.keys(point.eventsByType);
-
-                return (
-                  <View key={index} style={styles.barContainer}>
-                    {point.count > 0 ? (
-                      <View style={styles.barStack}>
-                        {eventTypeIds.map((typeId, typeIndex) => {
-                          const typeCount = point.eventsByType[typeId];
-                          const typeHeight = (typeCount / maxCount) * 200;
-                          const isTopSegment = typeIndex === eventTypeIds.length - 1;
-                          const isBottomSegment = typeIndex === 0;
-                          return (
-                            <View
-                              key={typeId}
-                              style={[
-                                styles.barSegment,
-                                {
-                                  height: Math.max(typeHeight, 4),
-                                  backgroundColor: getEventTypeColor(typeId),
-                                  borderTopLeftRadius: isTopSegment ? theme.borderRadius.sm : 0,
-                                  borderTopRightRadius: isTopSegment ? theme.borderRadius.sm : 0,
-                                  borderBottomLeftRadius: isBottomSegment ? theme.borderRadius.sm : 0,
-                                  borderBottomRightRadius: isBottomSegment ? theme.borderRadius.sm : 0,
-                                },
-                              ]}
-                            />
-                          );
-                        })}
-                      </View>
-                    ) : (
-                      <View style={[styles.emptyBar]} />
-                    )}
-                    <Text variant="caption" style={styles.barLabel}>
-                      {point.dayLabel}
-                    </Text>
-                    {point.count > 0 && (
-                      <Text variant="caption" style={styles.barValue}>
-                        {point.count}
+              <ScrollView style={styles.filterModalList}>
+                {graphs.map(graph => (
+                  <View key={graph.id} style={styles.graphListItem}>
+                    <TouchableOpacity
+                      style={styles.graphListItemContent}
+                      onPress={() => {
+                        setSelectedGraphId(graph.id);
+                        setShowGraphSelector(false);
+                      }}>
+                      <Text variant="body" style={selectedGraphId === graph.id ? styles.graphListItemTextActive : styles.graphListItemText}>
+                        {graph.name}
                       </Text>
+                      {selectedGraphId === graph.id && (
+                        <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
+                      )}
+                    </TouchableOpacity>
+                    {graphs.length > 1 && (
+                      <TouchableOpacity
+                        style={styles.deleteGraphButton}
+                        onPress={() => deleteGraph(graph.id)}>
+                        <Ionicons name="trash-outline" size={18} color={theme.colors.error} />
+                      </TouchableOpacity>
                     )}
                   </View>
-                );
-              })}
-            </View>
+                ))}
+              </ScrollView>
 
-            {/* Legend - Only show visible event types */}
-            <View style={styles.legend}>
-              {visibleEventTypesArray.map(type => (
-                <View key={type.id} style={styles.legendItem}>
-                  <View
-                    style={[
-                      styles.legendColor,
-                      {backgroundColor: type.color},
-                    ]}
-                  />
-                  <Text variant="caption" style={styles.legendText}>
-                    {type.name}
-                  </Text>
-                </View>
-              ))}
+              <View style={styles.filterModalFooter}>
+                <Button
+                  title="New HippoGraph"
+                  onPress={createNewGraph}
+                  variant="primary"
+                  size="medium"
+                />
+              </View>
             </View>
           </View>
-        ) : (
-          <View style={styles.emptyState}>
-            <Text variant="body" color="textSecondary" style={styles.emptyText}>
-              No data to display yet.{'\n'}Record some events to see them here!
-            </Text>
-          </View>
-        )}
-      </Card>
+        </Modal>
+      )}
 
       {/* Date Range Preset Modal */}
       {showPresetMenu && (
@@ -375,30 +668,30 @@ const GraphScreen = () => {
                 </TouchableOpacity>
               </View>
               <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === '7days' && styles.presetOptionActive]}
+                style={[styles.presetOption, selectedGraph.dateRangePreset === '7days' && styles.presetOptionActive]}
                 onPress={() => handlePresetChange('7days')}>
-                <Text style={[styles.presetOptionText, selectedPreset === '7days' && styles.presetOptionTextActive]}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '7days' && styles.presetOptionTextActive]}>
                   Last 7 days
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === '30days' && styles.presetOptionActive]}
+                style={[styles.presetOption, selectedGraph.dateRangePreset === '30days' && styles.presetOptionActive]}
                 onPress={() => handlePresetChange('30days')}>
-                <Text style={[styles.presetOptionText, selectedPreset === '30days' && styles.presetOptionTextActive]}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '30days' && styles.presetOptionTextActive]}>
                   Last 30 days
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === '90days' && styles.presetOptionActive]}
+                style={[styles.presetOption, selectedGraph.dateRangePreset === '90days' && styles.presetOptionActive]}
                 onPress={() => handlePresetChange('90days')}>
-                <Text style={[styles.presetOptionText, selectedPreset === '90days' && styles.presetOptionTextActive]}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '90days' && styles.presetOptionTextActive]}>
                   Last 90 days
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.presetOption, selectedPreset === 'all' && styles.presetOptionActive]}
+                style={[styles.presetOption, selectedGraph.dateRangePreset === 'all' && styles.presetOptionActive]}
                 onPress={() => handlePresetChange('all')}>
-                <Text style={[styles.presetOptionText, selectedPreset === 'all' && styles.presetOptionTextActive]}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'all' && styles.presetOptionTextActive]}>
                   All time
                 </Text>
               </TouchableOpacity>
@@ -406,10 +699,10 @@ const GraphScreen = () => {
                 style={[
                   styles.presetOption,
                   {borderBottomWidth: 0},
-                  selectedPreset === 'custom' && styles.presetOptionActive
+                  selectedGraph.dateRangePreset === 'custom' && styles.presetOptionActive
                 ]}
                 onPress={() => handlePresetChange('custom')}>
-                <Text style={[styles.presetOptionText, selectedPreset === 'custom' && styles.presetOptionTextActive]}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'custom' && styles.presetOptionTextActive]}>
                   Custom range
                 </Text>
               </TouchableOpacity>
@@ -459,12 +752,12 @@ const GraphScreen = () => {
                         style={[
                           styles.filterModalCheckbox,
                           {borderColor: type.color},
-                          visibleEventTypes.has(type.id) && {
+                          selectedGraph.visibleEventTypeIds.includes(type.id) && {
                             backgroundColor: type.color,
                             borderColor: type.color,
                           },
                         ]}>
-                        {visibleEventTypes.has(type.id) && (
+                        {selectedGraph.visibleEventTypeIds.includes(type.id) && (
                           <Text style={styles.filterModalCheckmark}>✓</Text>
                         )}
                       </View>
@@ -493,27 +786,31 @@ const GraphScreen = () => {
       {/* Date Pickers */}
       {showStartDatePicker && (
         <DateTimePicker
-          value={customStartDate}
+          value={selectedGraph.customStartDate ? new Date(selectedGraph.customStartDate) : new Date()}
           mode="date"
           display="default"
           onChange={(event, date) => {
             setShowStartDatePicker(false);
-            if (date) setCustomStartDate(date);
+            if (date) {
+              updateGraph({customStartDate: date.getTime()});
+            }
           }}
         />
       )}
       {showEndDatePicker && (
         <DateTimePicker
-          value={customEndDate}
+          value={selectedGraph.customEndDate ? new Date(selectedGraph.customEndDate) : new Date()}
           mode="date"
           display="default"
           onChange={(event, date) => {
             setShowEndDatePicker(false);
-            if (date) setCustomEndDate(date);
+            if (date) {
+              updateGraph({customEndDate: date.getTime()});
+            }
           }}
         />
       )}
-    </ScrollView>
+    </View>
   );
 };
 
@@ -522,16 +819,54 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.surface,
   },
-  scrollContent: {
+  flatListContent: {
     paddingBottom: 120, // Extra padding for tab bar
   },
+  graphCardWrapper: {
+    width: screenWidth,
+    paddingHorizontal: theme.spacing.sm,
+  },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
   },
+  graphSelectorButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  graphNameContainer: {
+    marginBottom: theme.spacing.md,
+  },
+  graphNameButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  graphNameText: {
+    flex: 1,
+  },
+  graphNameInput: {
+    fontSize: theme.typography.fontSize.lg,
+    fontWeight: theme.typography.fontWeight.semibold,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
   filterContainer: {
     flexDirection: 'row',
-    paddingHorizontal: theme.spacing.lg,
     marginBottom: theme.spacing.md,
     gap: theme.spacing.sm,
   },
@@ -583,7 +918,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: theme.spacing.lg,
     marginBottom: theme.spacing.md,
     gap: theme.spacing.md,
   },
@@ -790,6 +1124,31 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
+  },
+  graphListItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  graphListItemContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  graphListItemText: {
+    color: theme.colors.text,
+  },
+  graphListItemTextActive: {
+    color: theme.colors.primary,
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  deleteGraphButton: {
+    padding: theme.spacing.xs,
+    marginLeft: theme.spacing.sm,
   },
 });
 

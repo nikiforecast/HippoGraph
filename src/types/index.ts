@@ -68,3 +68,16 @@ export interface CorrelationData {
   correlation: number;
 }
 
+export type DateRangePreset = '7days' | '30days' | '90days' | 'all' | 'custom';
+
+export interface Graph {
+  id: string;
+  name: string;
+  dateRangePreset: DateRangePreset;
+  customStartDate?: number; // timestamp
+  customEndDate?: number; // timestamp
+  visibleEventTypeIds: string[]; // Array of event type IDs to show
+  createdAt: number; // timestamp
+  updatedAt: number; // timestamp
+}
+

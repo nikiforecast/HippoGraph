@@ -748,17 +748,24 @@ const styles = StyleSheet.create({
   },
   header: {
     padding: theme.spacing.lg,
-    paddingBottom: theme.spacing.xs,
+    paddingBottom: theme.spacing.md,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   settingsButton: {
-    padding: theme.spacing.sm,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   cogAnimation: {
-    width: 32,
-    height: 32,
+    width: 24,
+    height: 24,
   },
   eventsSection: {
     flex: 1,
@@ -877,6 +884,7 @@ const styles = StyleSheet.create({
   },
   tabsContainer: {
     paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.sm,
     paddingBottom: theme.spacing.md,
   },
   calendarContainer: {

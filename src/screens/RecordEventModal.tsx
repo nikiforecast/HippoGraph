@@ -5,9 +5,10 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  TextInput,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Card, Text, Button, Input, theme} from '../design-system';
+import {Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType, VolumeUnit} from '../types';
 import DurationPicker from '../components/DurationPicker';
@@ -207,26 +208,28 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                   if (eventType.unitType === 'duration') {
                     return (
                       <View style={styles.valueInputContainer}>
-                        <Text variant="label" style={styles.valueLabel}>
-                          Duration
-                        </Text>
-                        <DurationPicker
-                          hours={hours}
-                          minutes={minutes}
-                          seconds={seconds}
-                          onHoursChange={(h) => {
-                            setHours(h);
-                            scrollToFooter();
-                          }}
-                          onMinutesChange={(m) => {
-                            setMinutes(m);
-                            scrollToFooter();
-                          }}
-                          onSecondsChange={(s) => {
-                            setSeconds(s);
-                            scrollToFooter();
-                          }}
-                        />
+                        <View style={styles.valueInputCard}>
+                          <Text variant="label" style={styles.valueLabel}>
+                            Duration
+                          </Text>
+                          <DurationPicker
+                            hours={hours}
+                            minutes={minutes}
+                            seconds={seconds}
+                            onHoursChange={(h) => {
+                              setHours(h);
+                              scrollToFooter();
+                            }}
+                            onMinutesChange={(m) => {
+                              setMinutes(m);
+                              scrollToFooter();
+                            }}
+                            onSecondsChange={(s) => {
+                              setSeconds(s);
+                              scrollToFooter();
+                            }}
+                          />
+                        </View>
                       </View>
                     );
                   }
@@ -235,21 +238,23 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                   if (eventType.unitType === 'volume') {
                     return (
                       <View style={styles.valueInputContainer}>
-                        <Text variant="label" style={styles.valueLabel}>
-                          Volume
-                        </Text>
-                        <VolumePicker
-                          value={volumeValue}
-                          unit={volumeUnit}
-                          onValueChange={(v) => {
-                            setVolumeValue(v);
-                            if (v) scrollToFooter();
-                          }}
-                          onUnitChange={(u) => {
-                            setVolumeUnit(u);
-                            scrollToFooter();
-                          }}
-                        />
+                        <View style={styles.valueInputCard}>
+                          <Text variant="label" style={styles.valueLabel}>
+                            Volume
+                          </Text>
+                          <VolumePicker
+                            value={volumeValue}
+                            unit={volumeUnit}
+                            onValueChange={(v) => {
+                              setVolumeValue(v);
+                              if (v) scrollToFooter();
+                            }}
+                            onUnitChange={(u) => {
+                              setVolumeUnit(u);
+                              scrollToFooter();
+                            }}
+                          />
+                        </View>
                       </View>
                     );
                   }
@@ -258,24 +263,26 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                     const selectedRating = value ? parseInt(value) : 0;
                     return (
                       <View style={styles.valueInputContainer}>
-                        <Text variant="label" style={styles.valueLabel}>
-                          Rating
-                        </Text>
-                        <View style={styles.starRatingContainer}>
-                          {[1, 2, 3, 4, 5].map(star => (
-                            <TouchableOpacity
-                              key={star}
-                              onPress={() => {
-                                setValue(star.toString());
-                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                scrollToFooter();
-                              }}
-                              activeOpacity={0.7}>
-                              <Text style={styles.star}>
-                                {star <= selectedRating ? '★' : '☆'}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
+                        <View style={styles.valueInputCard}>
+                          <Text variant="label" style={styles.valueLabel}>
+                            Rating
+                          </Text>
+                          <View style={styles.starRatingContainer}>
+                            {[1, 2, 3, 4, 5].map(star => (
+                              <TouchableOpacity
+                                key={star}
+                                onPress={() => {
+                                  setValue(star.toString());
+                                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                  scrollToFooter();
+                                }}
+                                activeOpacity={0.7}>
+                                <Text style={styles.star}>
+                                  {star <= selectedRating ? '★' : '☆'}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
                         </View>
                       </View>
                     );
@@ -297,16 +304,20 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
 
                   return (
                     <View style={styles.valueInputContainer}>
-                      <Text variant="label" style={styles.valueLabel}>
-                        {eventType.unitType ? eventType.unitType.charAt(0).toUpperCase() + eventType.unitType.slice(1) : 'Value'}
-                      </Text>
-                      <Input
-                        value={value}
-                        onChangeText={setValue}
-                        placeholder={placeholder}
-                        keyboardType={keyboardType}
-                        autoFocus={false}
-                      />
+                      <View style={styles.valueInputCard}>
+                        <Text variant="label" style={styles.valueLabel}>
+                          {eventType.unitType ? eventType.unitType.charAt(0).toUpperCase() + eventType.unitType.slice(1) : 'Value'}
+                        </Text>
+                        <TextInput
+                          value={value}
+                          onChangeText={setValue}
+                          placeholder={placeholder}
+                          placeholderTextColor={theme.colors.textTertiary}
+                          keyboardType={keyboardType}
+                          autoFocus={false}
+                          style={styles.plainInput}
+                        />
+                      </View>
                     </View>
                   );
                 })()}
@@ -400,6 +411,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     ...theme.shadows.md,
   },
   eventTypeText: {
@@ -408,9 +421,13 @@ const styles = StyleSheet.create({
   },
   valueInputContainer: {
     marginTop: theme.spacing.lg,
-    paddingTop: theme.spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
+  },
+  valueInputCard: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
   },
   valueLabel: {
     marginBottom: theme.spacing.sm,
@@ -426,6 +443,12 @@ const styles = StyleSheet.create({
     fontSize: 40,
     color: theme.colors.primary,
     lineHeight: 40,
+  },
+  plainInput: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    paddingVertical: theme.spacing.sm,
+    minHeight: 44,
   },
   footerContainer: {
     borderTopWidth: 1,

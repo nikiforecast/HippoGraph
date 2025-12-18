@@ -1,11 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Event, EventType} from '../types';
+import {Event, EventType, Graph} from '../types';
 
 const EVENTS_KEY = '@hippograph:events';
 const EVENT_TYPES_KEY = '@hippograph:eventTypes';
 const VISIBLE_EVENT_TYPES_KEY = '@hippograph:visibleEventTypes';
 const ENABLED_EVENT_TYPES_KEY = '@hippograph:enabledEventTypes';
 const PRESET_CUSTOMIZATIONS_KEY = '@hippograph:presetCustomizations';
+const GRAPHS_KEY = '@hippograph:graphs';
 
 class StorageService {
   // Preset event types that come with the app
@@ -176,6 +177,50 @@ class StorageService {
       console.error('Error saving enabled event types:', error);
       throw error;
     }
+  }
+
+  // Graphs
+  async getGraphs(): Promise<Graph[]> {
+    try {
+      const data = await AsyncStorage.getItem(GRAPHS_KEY);
+      if (data) {
+        return JSON.parse(data);
+      }
+      return [];
+    } catch (error) {
+      console.error('Error getting graphs:', error);
+      return [];
+    }
+  }
+
+  async saveGraphs(graphs: Graph[]): Promise<void> {
+    try {
+      await AsyncStorage.setItem(GRAPHS_KEY, JSON.stringify(graphs));
+    } catch (error) {
+      console.error('Error saving graphs:', error);
+      throw error;
+    }
+  }
+
+  async addGraph(graph: Graph): Promise<void> {
+    const graphs = await this.getGraphs();
+    graphs.push(graph);
+    await this.saveGraphs(graphs);
+  }
+
+  async updateGraph(graph: Graph): Promise<void> {
+    const graphs = await this.getGraphs();
+    const index = graphs.findIndex(g => g.id === graph.id);
+    if (index !== -1) {
+      graphs[index] = {...graph, updatedAt: Date.now()};
+      await this.saveGraphs(graphs);
+    }
+  }
+
+  async deleteGraph(id: string): Promise<void> {
+    const graphs = await this.getGraphs();
+    const filtered = graphs.filter(g => g.id !== id);
+    await this.saveGraphs(filtered);
   }
 }
 
