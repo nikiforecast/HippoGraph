@@ -653,8 +653,15 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           } else {
             const val = valueConfigValues[config.id];
             if (val && val.trim()) {
-              if (config.valueType === 'units' || config.valueType === 'rating') {
+              if (config.valueType === 'units') {
                 values![config.id] = parseFloat(val) || 0;
+              } else if (config.valueType === 'rating') {
+                // Rating levels are stored as strings, stars/numbers as numbers
+                if (config.ratingSubType === 'levels') {
+                  values![config.id] = val; // Store level name as string
+                } else {
+                  values![config.id] = parseFloat(val) || 0; // Store stars/numbers as number
+                }
               } else {
                 values![config.id] = val;
               }
@@ -947,7 +954,11 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                       {selectedType.valueConfigs.map(config => (
                         <View key={config.id} style={styles.valueConfigInput}>
                           <Text variant="label" style={styles.unitTypeLabel}>
-                            {config.label}
+                            {config.valueType === 'units' && config.unitType
+                              ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
+                              : config.valueType === 'rating'
+                              ? 'Rating'
+                              : config.label}
                           </Text>
                           {config.unitType === 'duration' ? (
                             <DurationPicker
@@ -1719,13 +1730,11 @@ const styles = StyleSheet.create({
     lineHeight: 40,
   },
   ratingSelector: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: 'column',
     gap: theme.spacing.sm,
   },
   ratingOption: {
-    flex: 1,
-    minWidth: '30%',
+    width: '100%',
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.md,
     borderRadius: theme.borderRadius.md,

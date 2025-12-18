@@ -184,32 +184,203 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     return eventType?.icon || '📝';
   };
 
-  const formatEventValue = (event: Event): string | null => {
+  const formatDuration = (totalMinutes: number): string => {
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = Math.floor(totalMinutes % 60);
+    const seconds = Math.round((totalMinutes % 1) * 60);
+    
+    const parts = [];
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0) parts.push(`${minutes}m`);
+    if (seconds > 0) parts.push(`${seconds}s`);
+    
+    return parts.length > 0 ? parts.join(' ') : '0s';
+  };
+
+  const formatVolume = (valueInMl: number, specificUnit?: string): string => {
+    if (specificUnit === 'litres') {
+      return `${(valueInMl / 1000).toFixed(2)} L`;
+    }
+    return `${valueInMl} ml`;
+  };
+
+  const formatDistance = (valueInCm: number, specificUnit?: string): string => {
+    if (specificUnit === 'km') {
+      return `${(valueInCm / 100000).toFixed(2)} km`;
+    } else if (specificUnit === 'metres') {
+      return `${(valueInCm / 100).toFixed(2)} m`;
+    } else if (specificUnit === 'inches') {
+      return `${(valueInCm / 2.54).toFixed(1)} in`;
+    } else if (specificUnit === 'feet') {
+      return `${(valueInCm / 30.48).toFixed(2)} ft`;
+    } else if (specificUnit === 'miles') {
+      return `${(valueInCm / 160934).toFixed(2)} mi`;
+    }
+    return `${valueInCm} cm`;
+  };
+
+  const formatWeight = (valueInKg: number, specificUnit?: string): string => {
+    if (specificUnit === 'pounds') {
+      return `${(valueInKg * 2.20462).toFixed(1)} lb`;
+    }
+    return `${valueInKg.toFixed(1)} kg`;
+  };
+
+  const formatHeight = (valueInCm: number, specificUnit?: string): string => {
+    if (specificUnit === 'imperial') {
+      const feet = Math.floor(valueInCm / 30.48);
+      const inches = Math.round((valueInCm % 30.48) / 2.54);
+      return `${feet}'${inches}"`;
+    }
+    return `${valueInCm} cm`;
+  };
+
+  const renderEventValues = (event: Event): React.ReactNode[] => {
     const eventType = eventTypes.find(et => et.id === event.typeId);
-    if (!event.value || !eventType?.valueType || eventType.valueType === 'none') {
-      return null;
+    if (!eventType) return [];
+
+    const valueElements: React.ReactNode[] = [];
+
+    // Handle multi-value configs (new format)
+    if (eventType.valueConfigs && event.values) {
+      eventType.valueConfigs.forEach((config, index) => {
+        const value = event.values?.[config.id];
+        if (value === undefined || value === null || value === '') return;
+
+        if (config.valueType === 'rating' && config.ratingSubType) {
+          if (config.ratingSubType === 'stars') {
+            const rating = parseInt(value.toString());
+            valueElements.push(
+              <View key={config.id} style={styles.valueItem}>
+                <View style={styles.starRatingContainer}>
+                  {[1, 2, 3, 4, 5].map(star => (
+                    <Text key={star} style={styles.star}>
+                      {star <= rating ? '★' : '☆'}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+            );
+          } else if (config.ratingSubType === 'numbers') {
+            valueElements.push(
+              <View key={config.id} style={styles.valueItem}>
+                <Text variant="body" bold style={styles.eventValue}>
+                  {value}/10
+                </Text>
+              </View>
+            );
+          } else if (config.ratingSubType === 'levels') {
+            const levels = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
+            // Levels can be stored as strings (level name) or numbers (1-5)
+            let levelText = value.toString();
+            // Check if it's a valid level name first
+            if (levels.includes(levelText)) {
+              // Already a valid level name, use it directly
+            } else if (!isNaN(parseFloat(levelText)) && isFinite(parseFloat(levelText))) {
+              // It's a number, convert to level name
+              const levelIndex = parseInt(levelText) - 1;
+              if (levelIndex >= 0 && levelIndex < levels.length) {
+                levelText = levels[levelIndex];
+              }
+            }
+            // Always display the level text, even if it doesn't match expected values
+            valueElements.push(
+              <View key={config.id} style={styles.valueItem}>
+                <Text variant="body" bold style={styles.eventValue}>
+                  {levelText}
+                </Text>
+              </View>
+            );
+          }
+        } else if (config.valueType === 'units' && config.unitType) {
+          const numValue = parseFloat(value.toString());
+          if (numValue > 0) {
+            let formattedValue = '';
+            if (config.unitType === 'duration') {
+              formattedValue = formatDuration(numValue);
+            } else if (config.unitType === 'volume') {
+              formattedValue = formatVolume(numValue, config.specificUnit);
+            } else if (config.unitType === 'distance') {
+              formattedValue = formatDistance(numValue, config.specificUnit);
+            } else if (config.unitType === 'weight') {
+              formattedValue = formatWeight(numValue, config.specificUnit);
+            } else if (config.unitType === 'height') {
+              formattedValue = formatHeight(numValue, config.specificUnit);
+            } else {
+              formattedValue = `${numValue} ${config.unitType}`;
+            }
+            valueElements.push(
+              <View key={config.id} style={styles.valueItem}>
+                <Text variant="body" bold style={styles.eventValue}>
+                  {formattedValue}
+                </Text>
+              </View>
+            );
+          }
+        } else if (config.valueType === 'size' || config.valueType === 'traffic_lights') {
+          valueElements.push(
+            <View key={config.id} style={styles.valueItem}>
+              <Text variant="body" bold style={styles.eventValue}>
+                {value.toString()}
+              </Text>
+            </View>
+          );
+        }
+      });
     }
-    
-    if (eventType.valueType === 'units' && event.unitType) {
-      // Special formatting for duration
-      if (event.unitType === 'duration') {
-        const totalMinutes = parseFloat(event.value.toString());
-        const hours = Math.floor(totalMinutes / 60);
-        const minutes = Math.floor(totalMinutes % 60);
-        const seconds = Math.round((totalMinutes % 1) * 60);
-        
-        const parts = [];
-        if (hours > 0) parts.push(`${hours}h`);
-        if (minutes > 0) parts.push(`${minutes}m`);
-        if (seconds > 0) parts.push(`${seconds}s`);
-        
-        return parts.length > 0 ? parts.join(' ') : '0s';
+
+    // Handle legacy single value (for backward compatibility)
+    if (event.value && eventType.valueType && eventType.valueType !== 'none') {
+      if (eventType.valueType === 'rating') {
+        const rating = parseInt(event.value.toString());
+        valueElements.push(
+          <View key="legacy-rating" style={styles.valueItem}>
+            <View style={styles.starRatingContainer}>
+              {[1, 2, 3, 4, 5].map(star => (
+                <Text key={star} style={styles.star}>
+                  {star <= rating ? '★' : '☆'}
+                </Text>
+              ))}
+            </View>
+          </View>
+        );
+      } else if (eventType.valueType === 'units' && event.unitType) {
+        const numValue = parseFloat(event.value.toString());
+        if (numValue > 0) {
+          let formattedValue = '';
+          if (event.unitType === 'duration') {
+            formattedValue = formatDuration(numValue);
+          } else if (event.unitType === 'volume') {
+            formattedValue = formatVolume(numValue, event.specificUnit);
+          } else if (event.unitType === 'distance') {
+            formattedValue = formatDistance(numValue, event.specificUnit);
+          } else if (event.unitType === 'weight') {
+            formattedValue = formatWeight(numValue, event.specificUnit);
+          } else if (event.unitType === 'height') {
+            formattedValue = formatHeight(numValue, event.specificUnit);
+          } else {
+            formattedValue = `${numValue} ${event.unitType}`;
+          }
+          valueElements.push(
+            <View key="legacy-units" style={styles.valueItem}>
+              <Text variant="body" bold style={styles.eventValue}>
+                {formattedValue}
+              </Text>
+            </View>
+          );
+        }
+      } else {
+        valueElements.push(
+          <View key="legacy-other" style={styles.valueItem}>
+            <Text variant="body" bold style={styles.eventValue}>
+              {event.value.toString()}
+            </Text>
+          </View>
+        );
       }
-      
-      return `${event.value} ${event.unitType}`;
     }
-    
-    return event.value.toString();
+
+    return valueElements;
   };
 
   const handleSettingsPress = () => {
@@ -354,10 +525,19 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                         <Text variant="caption" color="textSecondary" style={styles.dateTime}>
                           {formatTime(item.timestamp)}
                         </Text>
-                        {formatEventValue(item) && (
-                          <Text variant="body" bold style={styles.eventValue}>
-                            {formatEventValue(item)}
-                          </Text>
+                        {renderEventValues(item).length > 0 && (
+                          <View style={styles.valuesContainer}>
+                            {renderEventValues(item).map((element, index, array) => (
+                              <React.Fragment key={index}>
+                                {element}
+                                {index < array.length - 1 && (
+                                  <Text variant="body" color="textTertiary" style={styles.valueSeparator}>
+                                    {' | '}
+                                  </Text>
+                                )}
+                              </React.Fragment>
+                            ))}
+                          </View>
                         )}
                         {item.note && (
                           <Text variant="body" color="textSecondary" style={styles.note}>
@@ -497,10 +677,19 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                         <Text variant="caption" color="textSecondary" style={styles.dateTime}>
                           {formatTime(item.timestamp)}
                         </Text>
-                        {formatEventValue(item) && (
-                          <Text variant="body" bold style={styles.eventValue}>
-                            {formatEventValue(item)}
-                          </Text>
+                        {renderEventValues(item).length > 0 && (
+                          <View style={styles.valuesContainer}>
+                            {renderEventValues(item).map((element, index, array) => (
+                              <React.Fragment key={index}>
+                                {element}
+                                {index < array.length - 1 && (
+                                  <Text variant="body" color="textTertiary" style={styles.valueSeparator}>
+                                    {' | '}
+                                  </Text>
+                                )}
+                              </React.Fragment>
+                            ))}
+                          </View>
                         )}
                         {item.note && (
                           <Text variant="body" color="textSecondary" style={styles.note}>
@@ -624,9 +813,32 @@ const styles = StyleSheet.create({
   dateTime: {
     marginBottom: theme.spacing.xs,
   },
-  eventValue: {
+  valuesContainer: {
     marginTop: theme.spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 0,
+  },
+  valueItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  valueSeparator: {
+    marginHorizontal: theme.spacing.xs,
+  },
+  eventValue: {
     color: theme.colors.primary,
+  },
+  starRatingContainer: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs,
+    alignItems: 'center',
+  },
+  star: {
+    fontSize: 18,
+    color: theme.colors.primary,
+    lineHeight: 18,
   },
   note: {
     marginTop: theme.spacing.xs,

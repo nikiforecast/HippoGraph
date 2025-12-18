@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {
   Modal,
   View,
@@ -34,6 +34,8 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
   const [volumeValue, setVolumeValue] = useState<string>('');
   const [volumeUnit, setVolumeUnit] = useState<VolumeUnit>('ml');
   const insets = useSafeAreaInsets();
+  const scrollViewRef = useRef<ScrollView>(null);
+  const footerRef = useRef<View>(null);
 
   useEffect(() => {
     loadEventTypes();
@@ -129,6 +131,13 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
     return eventTypes.find(t => t.id === selectedType);
   };
 
+  const scrollToFooter = () => {
+    // Scroll to footer after a short delay to ensure layout is complete
+    setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({animated: true});
+    }, 100);
+  };
+
   return (
     <Modal
       visible={visible}
@@ -151,6 +160,7 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
               </View>
 
               <ScrollView
+                ref={scrollViewRef}
                 style={styles.scrollView}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}>
@@ -204,9 +214,18 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                           hours={hours}
                           minutes={minutes}
                           seconds={seconds}
-                          onHoursChange={setHours}
-                          onMinutesChange={setMinutes}
-                          onSecondsChange={setSeconds}
+                          onHoursChange={(h) => {
+                            setHours(h);
+                            scrollToFooter();
+                          }}
+                          onMinutesChange={(m) => {
+                            setMinutes(m);
+                            scrollToFooter();
+                          }}
+                          onSecondsChange={(s) => {
+                            setSeconds(s);
+                            scrollToFooter();
+                          }}
                         />
                       </View>
                     );
@@ -222,8 +241,14 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                         <VolumePicker
                           value={volumeValue}
                           unit={volumeUnit}
-                          onValueChange={setVolumeValue}
-                          onUnitChange={setVolumeUnit}
+                          onValueChange={(v) => {
+                            setVolumeValue(v);
+                            if (v) scrollToFooter();
+                          }}
+                          onUnitChange={(u) => {
+                            setVolumeUnit(u);
+                            scrollToFooter();
+                          }}
                         />
                       </View>
                     );
@@ -243,6 +268,7 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                               onPress={() => {
                                 setValue(star.toString());
                                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                scrollToFooter();
                               }}
                               activeOpacity={0.7}>
                               <Text style={styles.star}>
@@ -272,7 +298,7 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                   return (
                     <View style={styles.valueInputContainer}>
                       <Text variant="label" style={styles.valueLabel}>
-                        Value {eventType.unitType && `(${eventType.unitType})`}
+                        {eventType.unitType ? eventType.unitType.charAt(0).toUpperCase() + eventType.unitType.slice(1) : 'Value'}
                       </Text>
                       <Input
                         value={value}
@@ -286,7 +312,9 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                 })()}
               </ScrollView>
 
-              <View style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
+              <View 
+                ref={footerRef}
+                style={[styles.footerContainer, {paddingBottom: Math.max(insets.bottom, 16) + 16}]}>
                 <View style={styles.footer}>
                   <Button
                     title="Cancel"
