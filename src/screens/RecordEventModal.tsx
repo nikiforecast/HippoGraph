@@ -156,7 +156,7 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
             <View style={styles.modalContent}>
               <View style={styles.handle} />
               <View style={styles.header}>
-                <Text variant="heading">Record event</Text>
+                <Text variant="heading">Record events</Text>
                 
               </View>
 

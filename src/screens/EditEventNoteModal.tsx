@@ -1266,7 +1266,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         // Special handling for duration
                         if (configuredUnitType === 'duration') {
                           return (
-                            <>
+                            <Card padding="md" style={styles.valueConfigCard}>
                               <Text variant="label" style={styles.unitTypeLabel}>
                                 Duration
                               </Text>
@@ -1278,14 +1278,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 onMinutesChange={setMinutes}
                                 onSecondsChange={setSeconds}
                               />
-                            </>
+                            </Card>
                           );
                         }
                         
                         // Special handling for volume
                         if (configuredUnitType === 'volume') {
                           return (
-                            <>
+                            <Card padding="md" style={styles.valueConfigCard}>
                               <Text variant="label" style={styles.unitTypeLabel}>
                                 Volume
                               </Text>
@@ -1295,14 +1295,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 onValueChange={setVolumeValue}
                                 onUnitChange={setVolumeUnit}
                               />
-                            </>
+                            </Card>
                           );
                         }
                         
                         // Special handling for distance
                         if (configuredUnitType === 'distance') {
                           return (
-                            <>
+                            <Card padding="md" style={styles.valueConfigCard}>
                               <Text variant="label" style={styles.unitTypeLabel}>
                                 Distance
                               </Text>
@@ -1312,14 +1312,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 onValueChange={setDistanceValue}
                                 onUnitChange={setDistanceUnit}
                               />
-                            </>
+                            </Card>
                           );
                         }
                         
                         // Special handling for weight
                         if (configuredUnitType === 'weight') {
                           return (
-                            <>
+                            <Card padding="md" style={styles.valueConfigCard}>
                               <Text variant="label" style={styles.unitTypeLabel}>
                                 Weight
                               </Text>
@@ -1329,14 +1329,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 onValueChange={setWeightValue}
                                 onUnitChange={setWeightUnit}
                               />
-                            </>
+                            </Card>
                           );
                         }
                         
                         // Special handling for height
                         if (configuredUnitType === 'height') {
                           return (
-                            <>
+                            <Card padding="md" style={styles.valueConfigCard}>
                               <Text variant="label" style={styles.unitTypeLabel}>
                                 Height
                               </Text>
@@ -1346,7 +1346,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 onValueChange={setHeightValue}
                                 onUnitChange={setHeightUnit}
                               />
-                            </>
+                            </Card>
                           );
                         }
                         
@@ -1354,7 +1354,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         const unitLabel = (configuredUnitType as string).charAt(0).toUpperCase() + (configuredUnitType as string).slice(1);
                         
                         return (
-                          <>
+                          <Card padding="md" style={styles.valueConfigCard}>
                             <Text variant="label" style={styles.unitTypeLabel}>
                               {unitLabel}
                             </Text>
@@ -1366,7 +1366,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               placeholderTextColor={theme.colors.textTertiary}
                               keyboardType="numeric"
                             />
-                          </>
+                          </Card>
                         );
                       } else {
                         // Legacy: Show unit type selector for event types without configured unit type
@@ -1379,7 +1379,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                       ];
                       
                       return (
-                        <>
+                        <Card padding="md" style={styles.valueConfigCard}>
                           <View style={styles.unitTypeSelector}>
                             {unitTypes.map(ut => (
                               <TouchableOpacity
@@ -1407,7 +1407,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                             placeholderTextColor={theme.colors.textTertiary}
                             keyboardType="numeric"
                           />
-                        </>
+                        </Card>
                       );
                       }
                     }
@@ -1415,7 +1415,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     if (valueType === 'rating') {
                       const selectedRating = eventValue ? parseInt(eventValue) : 0;
                       return (
-                        <>
+                        <Card padding="md" style={styles.valueConfigCard}>
                           <Text variant="label" style={styles.unitTypeLabel}>
                             Rating
                           </Text>
@@ -1434,7 +1434,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               </TouchableOpacity>
                             ))}
                           </View>
-                        </>
+                        </Card>
                       );
                     }
                     
@@ -1798,6 +1798,8 @@ const styles = StyleSheet.create({
   valueConfigCard: {
     marginBottom: 0,
     backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   valueConfigCardHeader: {
     flexDirection: 'row',
