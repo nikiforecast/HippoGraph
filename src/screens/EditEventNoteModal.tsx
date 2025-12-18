@@ -76,6 +76,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [valueConfigDistances, setValueConfigDistances] = useState<Record<string, {value: string, unit: DistanceUnit}>>({});
   const [valueConfigWeights, setValueConfigWeights] = useState<Record<string, {value: string, unit: WeightUnit}>>({});
   const [valueConfigHeights, setValueConfigHeights] = useState<Record<string, {value: string, unit: HeightUnit}>>({});
+  // Track which Done buttons have been clicked (shows checkmark instead)
+  const [doneClicked, setDoneClicked] = useState<Record<string, boolean>>({});
+  const [legacyValueDone, setLegacyValueDone] = useState(false);
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
   const mainScrollViewRef = useRef<ScrollView>(null);
@@ -141,6 +144,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
         setNote('');
         setSelectedDate(new Date());
         hasInitialized.current = false;
+        setDoneClicked({});
+        setLegacyValueDone(false);
         
         // Select first event type
         if (eventTypes.length > 0) {
@@ -984,6 +989,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         
                         const handleDone = () => {
                           if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                            setDoneClicked({...doneClicked, [config.id]: true});
                             setTimeout(() => {
                               if (isLastValue) {
                                 // Scroll to note input
@@ -1035,7 +1041,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                       variant="body" 
                                       bold 
                                       color={hasValue ? "primary" : "textTertiary"}>
-                                      Done
+                                      {doneClicked[config.id] ? '✓' : 'Done'}
                                     </Text>
                                   </TouchableOpacity>
                                 )}
@@ -1265,11 +1271,41 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                       if (configuredUnitType) {
                         // Special handling for duration
                         if (configuredUnitType === 'duration') {
+                          const hasValue = (parseInt(hours) || 0) > 0 || (parseInt(minutes) || 0) > 0 || (parseInt(seconds) || 0) > 0;
+                          const handleDone = () => {
+                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                              setDoneClicked({...doneClicked, 'legacy-duration': true});
+                              setTimeout(() => {
+                                mainScrollViewRef.current?.scrollTo({
+                                  y: noteInputPosition.current - 20,
+                                  animated: true,
+                                });
+                              }, 100);
+                            }
+                          };
                           return (
                             <Card padding="md" style={styles.valueConfigCard}>
-                              <Text variant="label" style={styles.unitTypeLabel}>
-                                Duration
-                              </Text>
+                              <View style={styles.valueConfigCardHeader}>
+                                <Text variant="label" style={styles.unitTypeLabel}>
+                                  Duration
+                                </Text>
+                                {isRecordMode && (
+                                  <TouchableOpacity
+                                    onPress={handleDone}
+                                    disabled={!hasValue}
+                                    style={[
+                                      styles.doneButton,
+                                      !hasValue && styles.doneButtonDisabled
+                                    ]}>
+                                    <Text 
+                                      variant="body" 
+                                      bold 
+                                      color={hasValue ? "primary" : "textTertiary"}>
+                                      {doneClicked['legacy-duration'] ? '✓' : 'Done'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
                               <DurationPicker
                                 hours={hours}
                                 minutes={minutes}
@@ -1284,11 +1320,41 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         
                         // Special handling for volume
                         if (configuredUnitType === 'volume') {
+                          const hasValue = (parseFloat(volumeValue) || 0) > 0;
+                          const handleDone = () => {
+                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                              setDoneClicked({...doneClicked, 'legacy-volume': true});
+                              setTimeout(() => {
+                                mainScrollViewRef.current?.scrollTo({
+                                  y: noteInputPosition.current - 20,
+                                  animated: true,
+                                });
+                              }, 100);
+                            }
+                          };
                           return (
                             <Card padding="md" style={styles.valueConfigCard}>
-                              <Text variant="label" style={styles.unitTypeLabel}>
-                                Volume
-                              </Text>
+                              <View style={styles.valueConfigCardHeader}>
+                                <Text variant="label" style={styles.unitTypeLabel}>
+                                  Volume
+                                </Text>
+                                {isRecordMode && (
+                                  <TouchableOpacity
+                                    onPress={handleDone}
+                                    disabled={!hasValue}
+                                    style={[
+                                      styles.doneButton,
+                                      !hasValue && styles.doneButtonDisabled
+                                    ]}>
+                                    <Text 
+                                      variant="body" 
+                                      bold 
+                                      color={hasValue ? "primary" : "textTertiary"}>
+                                      {doneClicked['legacy-volume'] ? '✓' : 'Done'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
                               <VolumePicker
                                 value={volumeValue}
                                 unit={volumeUnit}
@@ -1301,11 +1367,41 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         
                         // Special handling for distance
                         if (configuredUnitType === 'distance') {
+                          const hasValue = (parseFloat(distanceValue) || 0) > 0;
+                          const handleDone = () => {
+                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                              setDoneClicked({...doneClicked, 'legacy-distance': true});
+                              setTimeout(() => {
+                                mainScrollViewRef.current?.scrollTo({
+                                  y: noteInputPosition.current - 20,
+                                  animated: true,
+                                });
+                              }, 100);
+                            }
+                          };
                           return (
                             <Card padding="md" style={styles.valueConfigCard}>
-                              <Text variant="label" style={styles.unitTypeLabel}>
-                                Distance
-                              </Text>
+                              <View style={styles.valueConfigCardHeader}>
+                                <Text variant="label" style={styles.unitTypeLabel}>
+                                  Distance
+                                </Text>
+                                {isRecordMode && (
+                                  <TouchableOpacity
+                                    onPress={handleDone}
+                                    disabled={!hasValue}
+                                    style={[
+                                      styles.doneButton,
+                                      !hasValue && styles.doneButtonDisabled
+                                    ]}>
+                                    <Text 
+                                      variant="body" 
+                                      bold 
+                                      color={hasValue ? "primary" : "textTertiary"}>
+                                      {doneClicked['legacy-distance'] ? '✓' : 'Done'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
                               <DistancePicker
                                 value={distanceValue}
                                 unit={distanceUnit}
@@ -1318,11 +1414,41 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         
                         // Special handling for weight
                         if (configuredUnitType === 'weight') {
+                          const hasValue = (parseFloat(weightValue) || 0) > 0;
+                          const handleDone = () => {
+                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                              setDoneClicked({...doneClicked, 'legacy-weight': true});
+                              setTimeout(() => {
+                                mainScrollViewRef.current?.scrollTo({
+                                  y: noteInputPosition.current - 20,
+                                  animated: true,
+                                });
+                              }, 100);
+                            }
+                          };
                           return (
                             <Card padding="md" style={styles.valueConfigCard}>
-                              <Text variant="label" style={styles.unitTypeLabel}>
-                                Weight
-                              </Text>
+                              <View style={styles.valueConfigCardHeader}>
+                                <Text variant="label" style={styles.unitTypeLabel}>
+                                  Weight
+                                </Text>
+                                {isRecordMode && (
+                                  <TouchableOpacity
+                                    onPress={handleDone}
+                                    disabled={!hasValue}
+                                    style={[
+                                      styles.doneButton,
+                                      !hasValue && styles.doneButtonDisabled
+                                    ]}>
+                                    <Text 
+                                      variant="body" 
+                                      bold 
+                                      color={hasValue ? "primary" : "textTertiary"}>
+                                      {doneClicked['legacy-weight'] ? '✓' : 'Done'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
                               <WeightPicker
                                 value={weightValue}
                                 unit={weightUnit}
@@ -1335,11 +1461,41 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         
                         // Special handling for height
                         if (configuredUnitType === 'height') {
+                          const hasValue = (parseFloat(heightValue) || 0) > 0;
+                          const handleDone = () => {
+                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                              setDoneClicked({...doneClicked, 'legacy-height': true});
+                              setTimeout(() => {
+                                mainScrollViewRef.current?.scrollTo({
+                                  y: noteInputPosition.current - 20,
+                                  animated: true,
+                                });
+                              }, 100);
+                            }
+                          };
                           return (
                             <Card padding="md" style={styles.valueConfigCard}>
-                              <Text variant="label" style={styles.unitTypeLabel}>
-                                Height
-                              </Text>
+                              <View style={styles.valueConfigCardHeader}>
+                                <Text variant="label" style={styles.unitTypeLabel}>
+                                  Height
+                                </Text>
+                                {isRecordMode && (
+                                  <TouchableOpacity
+                                    onPress={handleDone}
+                                    disabled={!hasValue}
+                                    style={[
+                                      styles.doneButton,
+                                      !hasValue && styles.doneButtonDisabled
+                                    ]}>
+                                    <Text 
+                                      variant="body" 
+                                      bold 
+                                      color={hasValue ? "primary" : "textTertiary"}>
+                                      {doneClicked['legacy-height'] ? '✓' : 'Done'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
+                              </View>
                               <HeightPicker
                                 value={heightValue}
                                 unit={heightUnit}
@@ -1352,12 +1508,42 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         
                         // Other unit types - just show the value input
                         const unitLabel = (configuredUnitType as string).charAt(0).toUpperCase() + (configuredUnitType as string).slice(1);
+                        const hasValue = eventValue && eventValue.trim() !== '';
+                        const handleDone = () => {
+                          if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                            setDoneClicked({...doneClicked, 'legacy-other-unit': true});
+                            setTimeout(() => {
+                              mainScrollViewRef.current?.scrollTo({
+                                y: noteInputPosition.current - 20,
+                                animated: true,
+                              });
+                            }, 100);
+                          }
+                        };
                         
                         return (
                           <Card padding="md" style={styles.valueConfigCard}>
-                            <Text variant="label" style={styles.unitTypeLabel}>
-                              {unitLabel}
-                            </Text>
+                            <View style={styles.valueConfigCardHeader}>
+                              <Text variant="label" style={styles.unitTypeLabel}>
+                                {unitLabel}
+                              </Text>
+                              {isRecordMode && (
+                                <TouchableOpacity
+                                  onPress={handleDone}
+                                  disabled={!hasValue}
+                                  style={[
+                                    styles.doneButton,
+                                    !hasValue && styles.doneButtonDisabled
+                                  ]}>
+                                  <Text 
+                                    variant="body" 
+                                    bold 
+                                    color={hasValue ? "primary" : "textTertiary"}>
+                                    {doneClicked['legacy-other-unit'] ? '✓' : 'Done'}
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
+                            </View>
                             <TextInput
                               style={styles.valueInput}
                               value={eventValue}
@@ -1377,9 +1563,42 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         {value: 'weight', label: 'Weight'},
                         {value: 'height', label: 'Height'},
                       ];
+                      const hasValue = eventValue && eventValue.trim() !== '';
+                      const handleDone = () => {
+                        if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                          setDoneClicked({...doneClicked, 'legacy-selector': true});
+                          setTimeout(() => {
+                            mainScrollViewRef.current?.scrollTo({
+                              y: noteInputPosition.current - 20,
+                              animated: true,
+                            });
+                          }, 100);
+                        }
+                      };
                       
                       return (
                         <Card padding="md" style={styles.valueConfigCard}>
+                          <View style={styles.valueConfigCardHeader}>
+                            <Text variant="label" style={styles.unitTypeLabel}>
+                              Value
+                            </Text>
+                            {isRecordMode && (
+                              <TouchableOpacity
+                                onPress={handleDone}
+                                disabled={!hasValue}
+                                style={[
+                                  styles.doneButton,
+                                  !hasValue && styles.doneButtonDisabled
+                                ]}>
+                                <Text 
+                                  variant="body" 
+                                  bold 
+                                  color={hasValue ? "primary" : "textTertiary"}>
+                                  {doneClicked['legacy-selector'] ? '✓' : 'Done'}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
                           <View style={styles.unitTypeSelector}>
                             {unitTypes.map(ut => (
                               <TouchableOpacity
@@ -1414,11 +1633,41 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     
                     if (valueType === 'rating') {
                       const selectedRating = eventValue ? parseInt(eventValue) : 0;
+                      const hasValue = selectedRating > 0;
+                      const handleDone = () => {
+                        if (isRecordMode && mainScrollViewRef.current && hasValue) {
+                          setDoneClicked({...doneClicked, 'legacy-rating': true});
+                          setTimeout(() => {
+                            mainScrollViewRef.current?.scrollTo({
+                              y: noteInputPosition.current - 20,
+                              animated: true,
+                            });
+                          }, 100);
+                        }
+                      };
                       return (
                         <Card padding="md" style={styles.valueConfigCard}>
-                          <Text variant="label" style={styles.unitTypeLabel}>
-                            Rating
-                          </Text>
+                          <View style={styles.valueConfigCardHeader}>
+                            <Text variant="label" style={styles.unitTypeLabel}>
+                              Rating
+                            </Text>
+                            {isRecordMode && (
+                              <TouchableOpacity
+                                onPress={handleDone}
+                                disabled={!hasValue}
+                                style={[
+                                  styles.doneButton,
+                                  !hasValue && styles.doneButtonDisabled
+                                ]}>
+                                <Text 
+                                  variant="body" 
+                                  bold 
+                                  color={hasValue ? "primary" : "textTertiary"}>
+                                  {doneClicked['legacy-rating'] ? '✓' : 'Done'}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
                           <View style={styles.starRatingContainer}>
                             {[1, 2, 3, 4, 5].map(star => (
                               <TouchableOpacity
@@ -1770,14 +2019,9 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.fontSize.md,
   },
   noteInput: {
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.md,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.text,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: 'transparent',
     minHeight: 100,
     textAlignVertical: 'top',
   },
@@ -1820,6 +2064,8 @@ const styles = StyleSheet.create({
   noteCard: {
     marginBottom: 0,
     backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   unitTypeSelector: {
     flexDirection: 'row',

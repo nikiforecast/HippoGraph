@@ -748,30 +748,37 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         // Create Event Type Form
         <>
           <View style={styles.inputSection}>
-          <Text variant="label" style={styles.inputLabel}>
-            Name
-          </Text>
         <View style={styles.nameEmojiRow}>
-          <TextInput
-            style={[styles.input, styles.nameInput]}
-            value={formName}
-            onChangeText={setFormName}
-            placeholder="Enter event name"
-            placeholderTextColor={theme.colors.textTertiary}
-            autoFocus
-          />
-          <View style={styles.emojiInputWrapper}>
+          <View style={styles.nameInputContainer}>
+            <Text variant="label" style={styles.inputLabel}>
+              Name
+            </Text>
             <TextInput
-              style={styles.emojiInputShort}
-              value={formEmoji}
-              onChangeText={setFormEmoji}
-              placeholder=""
-              maxLength={2}
-              keyboardType="default"
+              style={[styles.input, styles.nameInput]}
+              value={formName}
+              onChangeText={setFormName}
+              placeholder="Enter event name"
+              placeholderTextColor={theme.colors.textTertiary}
+              autoFocus
             />
-            {!formEmoji && (
-              <Text style={styles.emojiPlaceholder}>🙂</Text>
-            )}
+          </View>
+          <View style={styles.emojiInputContainer}>
+            <Text variant="label" style={styles.inputLabel}>
+              Emoji
+            </Text>
+            <View style={styles.emojiInputWrapper}>
+              <TextInput
+                style={styles.emojiInputShort}
+                value={formEmoji}
+                onChangeText={setFormEmoji}
+                placeholder=""
+                maxLength={2}
+                keyboardType="default"
+              />
+              {!formEmoji && (
+                <Text style={styles.emojiPlaceholder}>🙂</Text>
+              )}
+            </View>
           </View>
         </View>
       </View>
@@ -1014,10 +1021,16 @@ const styles = StyleSheet.create({
   nameEmojiRow: {
     flexDirection: 'row',
     gap: theme.spacing.sm,
-    alignItems: 'center',
+    alignItems: 'flex-end',
+  },
+  nameInputContainer: {
+    flex: 1,
   },
   nameInput: {
     flex: 1,
+  },
+  emojiInputContainer: {
+    width: 60,
   },
   emojiInputWrapper: {
     position: 'relative',
