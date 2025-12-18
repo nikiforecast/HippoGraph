@@ -5,7 +5,7 @@ import {Text, theme} from '../design-system';
 
 interface CalendarGridProps {
   currentDate: Date;
-  markedDates: {[key: string]: {emoji: string}};
+  markedDates: {[key: string]: {emoji?: string; count?: number}};
   onDayPress: (dateString: string) => void;
   selectedDate?: string | null;
   onPrevMonth?: () => void;
@@ -128,9 +128,19 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
           {day}
         </Text>
         {hasEvents && isCurrentMonth && (
-          <Text style={styles.dayEmoji}>
-            {markedDates[dateString]?.emoji}
-          </Text>
+          <>
+            {markedDates[dateString]?.count ? (
+              <View style={styles.countBadge}>
+                <Text style={styles.countText}>
+                  {markedDates[dateString].count}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.dayEmoji}>
+                {markedDates[dateString]?.emoji}
+              </Text>
+            )}
+          </>
         )}
       </TouchableOpacity>
     );
@@ -278,6 +288,21 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 4,
     fontSize: 18,
+  },
+  countBadge: {
+    position: 'absolute',
+    bottom: 4,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: theme.colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  countText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });
 

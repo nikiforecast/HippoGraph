@@ -560,7 +560,7 @@ const GraphScreen = () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text variant="heading">HippoGraphss</Text>
+        <Text variant="heading">HippoGraphs</Text>
         <TouchableOpacity
           style={styles.graphSelectorButton}
           onPress={() => setShowGraphSelector(true)}>

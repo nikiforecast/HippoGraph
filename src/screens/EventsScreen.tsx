@@ -449,8 +449,10 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       
       if (!marked[dateString]) {
         const dayEvents = getEventsForDate(dateString);
-        // Get the first event's emoji (or combine multiple emojis)
-        const emoji = dayEvents.length > 0 ? getEventTypeEmoji(dayEvents[0].typeId) : '📝';
+        const eventCount = dayEvents.length;
+        
+        // If more than 1 event, show count; otherwise show emoji
+        const emoji = eventCount === 1 ? getEventTypeEmoji(dayEvents[0].typeId) : undefined;
         
         marked[dateString] = {
           marked: true,
@@ -464,6 +466,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
             },
           },
           emoji: emoji,
+          count: eventCount > 1 ? eventCount : undefined,
         };
       }
     });
@@ -495,7 +498,9 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
         </View>
         
         {dayEvents.length > 0 ? (
-          <ScrollView style={styles.dayEventsList}>
+          <ScrollView 
+            style={styles.dayEventsList}
+            contentContainerStyle={styles.dayEventsListContent}>
             {dayEvents.map(item => (
               <Swipeable
                 key={item.id}
@@ -553,11 +558,13 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
             ))}
           </ScrollView>
         ) : (
-          <Card padding="lg" style={styles.emptyCard}>
-            <Text variant="body" color="textSecondary" style={styles.emptyText}>
-              No events recorded for this day.
-            </Text>
-          </Card>
+          <View style={styles.emptyCardContainer}>
+            <Card padding="lg" style={styles.emptyCard}>
+              <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                No events recorded for this day.
+              </Text>
+            </Card>
+          </View>
         )}
       </View>
     );
@@ -783,9 +790,8 @@ const styles = StyleSheet.create({
     paddingBottom: 120, // Extra padding for tab bar
   },
   dayHeader: {
-    paddingVertical: theme.spacing.sm,
-    paddingTop: theme.spacing.xs,
-    backgroundColor: theme.colors.surface,
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
   },
   eventCardWrapper: {
     marginBottom: theme.spacing.md,
@@ -942,7 +948,6 @@ const styles = StyleSheet.create({
   },
   dayViewContainer: {
     flex: 1,
-    paddingBottom: 120,
   },
   backButton: {
     flexDirection: 'row',
@@ -956,6 +961,13 @@ const styles = StyleSheet.create({
   },
   dayEventsList: {
     flex: 1,
+  },
+  dayEventsListContent: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingBottom: 140,
+  },
+  emptyCardContainer: {
+    paddingHorizontal: theme.spacing.lg,
   },
   calendarNavigation: {
     flexDirection: 'row',
