@@ -1,6 +1,7 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {View, StyleSheet, SectionList, TouchableOpacity, Animated, Alert, ScrollView} from 'react-native';
-import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import {GestureHandlerRootView, GestureDetector, Gesture} from 'react-native-gesture-handler';
+import {runOnJS} from 'react-native-reanimated';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import CalendarGrid from '../components/CalendarGrid';
 import LottieView from 'lottie-react-native';
@@ -594,33 +595,54 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     
     const markedDates = getMarkedDates();
     
+    const handlePrevMonth = () => {
+      const prevMonth = new Date(currentCalendarDate);
+      prevMonth.setMonth(prevMonth.getMonth() - 1);
+      setCurrentCalendarDate(prevMonth);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    };
+    
+    const handleNextMonth = () => {
+      const nextMonth = new Date(currentCalendarDate);
+      nextMonth.setMonth(nextMonth.getMonth() + 1);
+      setCurrentCalendarDate(nextMonth);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    };
+    
+    const swipeGesture = Gesture.Pan()
+      .onEnd((event) => {
+        'worklet';
+        const swipeThreshold = 50;
+        if (event.translationX > swipeThreshold) {
+          // Swipe right - go to previous month
+          runOnJS(handlePrevMonth)();
+        } else if (event.translationX < -swipeThreshold) {
+          // Swipe left - go to next month
+          runOnJS(handleNextMonth)();
+        }
+      });
+    
     return (
-      <View style={styles.calendarContainer}>
-        <CalendarGrid
-          currentDate={currentCalendarDate}
-          markedDates={markedDates}
-          onDayPress={setSelectedDate}
-          selectedDate={selectedDate}
-          onPrevMonth={() => {
-            const prevMonth = new Date(currentCalendarDate);
-            prevMonth.setMonth(prevMonth.getMonth() - 1);
-            setCurrentCalendarDate(prevMonth);
-          }}
-          onNextMonth={() => {
-            const nextMonth = new Date(currentCalendarDate);
-            nextMonth.setMonth(nextMonth.getMonth() + 1);
-            setCurrentCalendarDate(nextMonth);
-          }}
-        />
+      <GestureDetector gesture={swipeGesture}>
+        <View style={styles.calendarContainer}>
+          <CalendarGrid
+            currentDate={currentCalendarDate}
+            markedDates={markedDates}
+            onDayPress={setSelectedDate}
+            selectedDate={selectedDate}
+            onPrevMonth={handlePrevMonth}
+            onNextMonth={handleNextMonth}
+          />
         
-        {Object.keys(markedDates).length === 0 && (
-          <Card padding="lg" style={styles.emptyCard}>
-            <Text variant="body" color="textSecondary" style={styles.emptyText}>
-              No events recorded yet.{'\n'}Tap the + button to record your first event!
-            </Text>
-          </Card>
-        )}
-      </View>
+          {Object.keys(markedDates).length === 0 && (
+            <Card padding="lg" style={styles.emptyCard}>
+              <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                No events recorded yet.{'\n'}Tap the + button to record your first event!
+              </Text>
+            </Card>
+          )}
+        </View>
+      </GestureDetector>
     );
   };
 
