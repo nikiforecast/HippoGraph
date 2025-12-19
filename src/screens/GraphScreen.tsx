@@ -1,6 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Platform, Modal, TextInput, FlatList} from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal, TextInput, FlatList} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
@@ -22,8 +21,6 @@ const GraphScreen = () => {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
   const [showPresetMenu, setShowPresetMenu] = useState(false);
-  const [showStartDatePicker, setShowStartDatePicker] = useState(false);
-  const [showEndDatePicker, setShowEndDatePicker] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showGraphSelector, setShowGraphSelector] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -42,7 +39,7 @@ const GraphScreen = () => {
     if (selectedGraph) {
       loadData();
     }
-  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.customStartDate, selectedGraph?.customEndDate, selectedGraph?.visibleEventTypeIds]);
+  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.visibleEventTypeIds]);
 
   useEffect(() => {
     // Scroll to selected graph when graphs change
@@ -167,36 +164,27 @@ const GraphScreen = () => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    let startDate: Date;
-    let endDate: Date = new Date(today);
-
-    if (selectedGraph.dateRangePreset === 'custom') {
-      startDate = selectedGraph.customStartDate ? new Date(selectedGraph.customStartDate) : new Date();
-      startDate.setHours(0, 0, 0, 0);
-      endDate = selectedGraph.customEndDate ? new Date(selectedGraph.customEndDate) : new Date();
-      endDate.setHours(0, 0, 0, 0);
-    } else {
-      let numDays: number;
-      switch (selectedGraph.dateRangePreset) {
-        case '7days':
-          numDays = 7;
-          break;
-        case '30days':
-          numDays = 30;
-          break;
-        case '90days':
-          numDays = 90;
-          break;
-        case 'all':
-          numDays = 365; // Max 1 year
-          break;
-        default:
-          numDays = 7;
-      }
-      
-      startDate = new Date(today);
-      startDate.setDate(today.getDate() - (numDays - 1));
+    let numDays: number;
+    switch (selectedGraph.dateRangePreset) {
+      case '7days':
+        numDays = 7;
+        break;
+      case '30days':
+        numDays = 30;
+        break;
+      case '90days':
+        numDays = 90;
+        break;
+      case 'all':
+        numDays = 365; // Max 1 year
+        break;
+      default:
+        numDays = 7;
     }
+    
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - (numDays - 1));
+    const endDate = new Date(today);
 
     const currentDate = new Date(startDate);
     while (currentDate <= endDate) {
@@ -316,18 +304,7 @@ const GraphScreen = () => {
   const handlePresetChange = (preset: DateRangePreset) => {
     if (!selectedGraph) return;
     
-    const updates: Partial<Graph> = {dateRangePreset: preset};
-    
-    // Initialize custom dates to last 7 days if switching to custom
-    if (preset === 'custom') {
-      const end = new Date();
-      const start = new Date();
-      start.setDate(end.getDate() - 6);
-      updates.customStartDate = start.getTime();
-      updates.customEndDate = end.getTime();
-    }
-    
-    updateGraph(updates);
+    updateGraph({dateRangePreset: preset});
     setShowPresetMenu(false);
   };
 
@@ -341,12 +318,6 @@ const GraphScreen = () => {
         return 'Last 30 days';
       case '90days':
         return 'Last 90 days';
-      case 'custom':
-        const start = selectedGraph.customStartDate ? new Date(selectedGraph.customStartDate) : new Date();
-        const end = selectedGraph.customEndDate ? new Date(selectedGraph.customEndDate) : new Date();
-        const startStr = start.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        const endStr = end.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        return `${startStr} - ${endStr}`;
       case 'all':
       default:
         return 'All time';
@@ -370,12 +341,6 @@ const GraphScreen = () => {
         return 'Last 30 days';
       case '90days':
         return 'Last 90 days';
-      case 'custom':
-        const start = g.customStartDate ? new Date(g.customStartDate) : new Date();
-        const end = g.customEndDate ? new Date(g.customEndDate) : new Date();
-        const startStr = start.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        const endStr = end.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
-        return `${startStr} - ${endStr}`;
       case 'all':
       default:
         return 'All time';
@@ -460,43 +425,6 @@ const GraphScreen = () => {
               )}
             </TouchableOpacity>
           </View>
-
-          {/* Custom Date Range Picker - Inside Card */}
-          {graph.dateRangePreset === 'custom' && (
-            <View style={styles.customDateContainer}>
-              <TouchableOpacity
-                style={styles.dateButton}
-                onPress={() => {
-                  if (isSelected) {
-                    setShowStartDatePicker(true);
-                  }
-                }}>
-                <Text variant="caption" color="textSecondary">From</Text>
-                <Text variant="body">
-                  {graph.customStartDate 
-                    ? new Date(graph.customStartDate).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})
-                    : 'Select date'}
-                </Text>
-              </TouchableOpacity>
-
-              <Text variant="body" color="textSecondary">→</Text>
-
-              <TouchableOpacity
-                style={styles.dateButton}
-                onPress={() => {
-                  if (isSelected) {
-                    setShowEndDatePicker(true);
-                  }
-                }}>
-                <Text variant="caption" color="textSecondary">To</Text>
-                <Text variant="body">
-                  {graph.customEndDate 
-                    ? new Date(graph.customEndDate).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})
-                    : 'Select date'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
 
           {/* Chart */}
           {isSelected && graphData.length > 0 && graphData.some(d => d.count > 0) ? (
@@ -782,21 +710,14 @@ const GraphScreen = () => {
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.presetOption, selectedGraph.dateRangePreset === 'all' && styles.presetOptionActive]}
-                onPress={() => handlePresetChange('all')}>
-                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'all' && styles.presetOptionTextActive]}>
-                  All time
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
                 style={[
                   styles.presetOption,
                   {borderBottomWidth: 0},
-                  selectedGraph.dateRangePreset === 'custom' && styles.presetOptionActive
+                  selectedGraph.dateRangePreset === 'all' && styles.presetOptionActive
                 ]}
-                onPress={() => handlePresetChange('custom')}>
-                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'custom' && styles.presetOptionTextActive]}>
-                  Custom range
+                onPress={() => handlePresetChange('all')}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'all' && styles.presetOptionTextActive]}>
+                  All time
                 </Text>
               </TouchableOpacity>
             </View>
@@ -876,33 +797,6 @@ const GraphScreen = () => {
         </Modal>
       )}
 
-      {/* Date Pickers */}
-      {showStartDatePicker && (
-        <DateTimePicker
-          value={selectedGraph.customStartDate ? new Date(selectedGraph.customStartDate) : new Date()}
-          mode="date"
-          display="default"
-          onChange={(event, date) => {
-            setShowStartDatePicker(false);
-            if (date) {
-              updateGraph({customStartDate: date.getTime()});
-            }
-          }}
-        />
-      )}
-      {showEndDatePicker && (
-        <DateTimePicker
-          value={selectedGraph.customEndDate ? new Date(selectedGraph.customEndDate) : new Date()}
-          mode="date"
-          display="default"
-          onChange={(event, date) => {
-            setShowEndDatePicker(false);
-            if (date) {
-              updateGraph({customEndDate: date.getTime()});
-            }
-          }}
-        />
-      )}
     </View>
   );
 };
@@ -1006,24 +900,6 @@ const styles = StyleSheet.create({
   presetOptionTextActive: {
     color: theme.colors.primary,
     fontWeight: theme.typography.fontWeight.semibold,
-  },
-  customDateContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: theme.spacing.md,
-    gap: theme.spacing.md,
-  },
-  dateButton: {
-    flex: 1,
-    backgroundColor: theme.colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.md,
-    alignItems: 'center',
-    minHeight: 52,
   },
   typeFilterButton: {
     flexDirection: 'row',
