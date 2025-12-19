@@ -1,8 +1,9 @@
-import React, {useState, useRef} from 'react';
+import React, {useState, useRef, useEffect} from 'react';
 import {View, TouchableOpacity, StyleSheet, Animated} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
+import LottieView from 'lottie-react-native';
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -26,6 +27,17 @@ const SimpleNavigator = () => {
   const [playReverseAnimation, setPlayReverseAnimation] = useState(false);
   const insets = useSafeAreaInsets();
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const eventsLottieRef = useRef<LottieView>(null);
+  const graphLottieRef = useRef<LottieView>(null);
+
+  useEffect(() => {
+    if (currentScreen === 'events' && eventsLottieRef.current) {
+      eventsLottieRef.current.play();
+    }
+    if (currentScreen === 'graph' && graphLottieRef.current) {
+      graphLottieRef.current.play();
+    }
+  }, [currentScreen]);
 
   const handlePlusPress = () => {
     // Haptic feedback
@@ -97,10 +109,18 @@ const SimpleNavigator = () => {
               style={styles.tab}
               onPress={() => setCurrentScreen('events')}
               activeOpacity={0.7}>
-              <Ionicons
-                name={currentScreen === 'events' ? 'list' : 'list-outline'}
-                size={24}
-                color={currentScreen === 'events' ? theme.colors.primary : theme.colors.textSecondary}
+              <LottieView
+                ref={eventsLottieRef}
+                source={require('../../assets/animations/events.json')}
+                style={styles.lottieIcon}
+                loop={false}
+                autoPlay={currentScreen === 'events'}
+                colorFilters={[
+                  {
+                    keypath: '*',
+                    color: currentScreen === 'events' ? theme.colors.primary : theme.colors.textSecondary,
+                  },
+                ]}
               />
               <Text
                 variant="label"
@@ -128,10 +148,18 @@ const SimpleNavigator = () => {
               style={styles.tab}
               onPress={() => setCurrentScreen('graph')}
               activeOpacity={0.7}>
-              <Ionicons
-                name={currentScreen === 'graph' ? 'bar-chart' : 'bar-chart-outline'}
-                size={24}
-                color={currentScreen === 'graph' ? theme.colors.primary : theme.colors.textSecondary}
+              <LottieView
+                ref={graphLottieRef}
+                source={require('../../assets/animations/graph.json')}
+                style={styles.lottieIcon}
+                loop={false}
+                autoPlay={currentScreen === 'graph'}
+                colorFilters={[
+                  {
+                    keypath: '*',
+                    color: currentScreen === 'graph' ? theme.colors.primary : theme.colors.textSecondary,
+                  },
+                ]}
               />
               <Text
                 variant="label"
@@ -196,6 +224,10 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: theme.typography.fontSize.xs,
   },
+  lottieIcon: {
+    width: 24,
+    height: 24,
+  },
   plusButton: {
     position: 'absolute',
     bottom: 4, // Positioned above tab bar
@@ -218,8 +250,8 @@ const styles = StyleSheet.create({
   },
   plusText: {
     color: '#FFFFFF',
-    fontSize: 40,
-    lineHeight: 40,
+    fontSize: 48,
+    lineHeight: 48,
     fontWeight: '300',
   },
 });
