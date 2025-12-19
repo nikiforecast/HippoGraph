@@ -15,6 +15,7 @@ import GraphScreen from '../screens/GraphScreen';
 import SettingsScreen from '../screens/SettingsScreen';
 import EditEventNoteModal from '../screens/EditEventNoteModal';
 import CreateEventTypeModal from '../screens/CreateEventTypeModal';
+import {PlusIcon} from '../components/PlusIcon';
 
 type Screen = 'events' | 'graph' | 'settings';
 
@@ -140,7 +141,7 @@ const SimpleNavigator = () => {
                   styles.plusIcon,
                   {transform: [{scale: scaleAnim}]}
                 ]}>
-                <Text variant="heading" style={styles.plusText}>+</Text>
+                <PlusIcon size={28} color="#FFFFFF" />
               </Animated.View>
             </TouchableOpacity>
 
@@ -247,12 +248,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     ...theme.shadows.lg,
-  },
-  plusText: {
-    color: '#FFFFFF',
-    fontSize: 48,
-    lineHeight: 48,
-    fontWeight: '300',
   },
 });
 

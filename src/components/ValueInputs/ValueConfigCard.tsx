@@ -2,7 +2,10 @@ import React from 'react';
 import {View, StyleSheet, TouchableOpacity, TextInput} from 'react-native';
 import {Card, Text, theme} from '../../design-system';
 import {ValueConfig, VolumeUnit, DistanceUnit, WeightUnit, HeightUnit} from '../../types';
-import {DurationValueInput, UnitValueInput, RatingValueInput, CustomValueInput} from './index';
+import {DurationValueInput} from './DurationValueInput';
+import {UnitValueInput} from './UnitValueInput';
+import {RatingValueInput} from './RatingValueInput';
+import {CustomValueInput} from './CustomValueInput';
 import {getShortUnitLabel} from '../../constants/unitConstants';
 
 interface ValueConfigCardProps {

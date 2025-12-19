@@ -5,6 +5,7 @@ import {
   View,
   Text,
   StyleSheet,
+  ViewStyle,
 } from 'react-native';
 import {theme} from '../theme';
 
@@ -12,21 +13,24 @@ interface InputProps extends TextInputProps {
   label?: string;
   error?: string;
   helperText?: string;
+  containerStyle?: ViewStyle;
 }
 
-export const Input: React.FC<InputProps> = ({
+export const Input = React.forwardRef<TextInput, InputProps>(({
   label,
   error,
   helperText,
   style,
+  containerStyle,
   ...props
-}) => {
+}, ref) => {
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, containerStyle]}>
       {label && (
         <Text style={styles.label}>{label}</Text>
       )}
       <TextInput
+        ref={ref}
         style={[
           styles.input,
           error && styles.inputError,
@@ -44,7 +48,7 @@ export const Input: React.FC<InputProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

@@ -469,6 +469,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     marginBottom: theme.spacing.md,
     marginTop: theme.spacing.lg,
+    fontSize: theme.typography.fontSize.md,
   },
   appSettingsCard: {
     marginBottom: 0,

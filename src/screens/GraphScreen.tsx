@@ -1,9 +1,10 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal, TextInput, FlatList, Alert} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
-import {Card, Text, Button, theme} from '../design-system';
+import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType, Graph, DateRangePreset} from '../types';
+import {EditIcon} from '../components/EditIcon';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -378,9 +379,10 @@ const GraphScreen = () => {
           {/* Graph Name */}
           <View style={styles.graphNameContainer}>
             {isSelected && isEditingName ? (
-              <TextInput
+              <Input
                 ref={nameInputRef}
                 style={styles.graphNameInput}
+                containerStyle={styles.graphNameInputContainer}
                 value={graph.name}
                 onChangeText={(name) => {
                   const updated = {...graph, name, updatedAt: Date.now()};
@@ -389,7 +391,6 @@ const GraphScreen = () => {
                 onBlur={() => setIsEditingName(false)}
                 autoFocus
                 placeholder="Graph name"
-                placeholderTextColor={theme.colors.textTertiary}
                 returnKeyType="done"
               />
             ) : (
@@ -405,7 +406,7 @@ const GraphScreen = () => {
                   {graph.name}
                 </Text>
                 {isSelected && (
-                  <Ionicons name="create-outline" size={18} color={theme.colors.textSecondary} />
+                  <EditIcon size={18} color={theme.colors.textSecondary} />
                 )}
               </TouchableOpacity>
             )}
@@ -876,16 +877,15 @@ const styles = StyleSheet.create({
   graphNameText: {
     flex: 1,
   },
+  graphNameInputContainer: {
+    marginBottom: 0,
+  },
   graphNameInput: {
     fontSize: theme.typography.fontSize.lg,
     fontWeight: theme.typography.fontWeight.semibold,
-    color: theme.colors.text,
     backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    minHeight: undefined,
   },
   filterContainer: {
     flexDirection: 'row',

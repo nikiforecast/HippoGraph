@@ -9,6 +9,7 @@ import {Text} from '../design-system';
 import EventsScreen from '../screens/EventsScreen';
 import GraphScreen from '../screens/GraphScreen';
 import EditEventNoteModal from '../screens/EditEventNoteModal';
+import {PlusIcon} from '../components/PlusIcon';
 
 const Tab = createBottomTabNavigator();
 
@@ -110,7 +111,7 @@ const CustomTabBar: React.FC<CustomTabBarProps> = ({
         onPress={onPlusPress}
         activeOpacity={0.8}>
         <View style={styles.plusIcon}>
-          <Text variant="heading" style={styles.plusText}>+</Text>
+          <PlusIcon size={24} color="#FFFFFF" />
         </View>
       </TouchableOpacity>
     </View>
@@ -154,12 +155,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     ...theme.shadows.lg,
-  },
-  plusText: {
-    color: '#FFFFFF',
-    fontSize: theme.typography.fontSize.xxxl,
-    lineHeight: theme.typography.fontSize.xxxl,
-    marginTop: -4,
   },
 });
 
