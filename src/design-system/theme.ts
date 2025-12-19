@@ -38,10 +38,10 @@ export const colors = {
     '#9D4EDD', // Purple
     '#FF6B9D', // Pink
     '#FFB84D', // Orange
+    '#34D399', // Green
+    '#60A5FA', // Blue
     '#4ECDC4', // Teal
     '#A78BFA', // Light purple
-    '#60A5FA', // Light blue
-    '#34D399', // Green
     '#F472B6', // Rose
     '#818CF8', // Indigo
   ],

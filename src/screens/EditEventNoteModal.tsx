@@ -89,6 +89,15 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const noteInputPosition = useRef<number>(0);
   const slideAnim = useRef(new Animated.Value(300)).current;
   const [isClosing, setIsClosing] = useState(false);
+  
+  // Star animation scales - create refs for all possible stars
+  const starScalesRef = useRef<Record<string, Animated.Value[]>>({});
+  const getStarScales = (id: string) => {
+    if (!starScalesRef.current[id]) {
+      starScalesRef.current[id] = [1, 2, 3, 4, 5].map(() => new Animated.Value(1));
+    }
+    return starScalesRef.current[id];
+  };
 
   useEffect(() => {
     loadEventTypes();
@@ -1165,24 +1174,50 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               
                               if (ratingSubType === 'stars') {
                                 const selectedRating = currentValue ? parseInt(currentValue) : 0;
+                                const starScales = getStarScales(`config-${config.id}`);
+                                
+                                const animateStar = (index: number) => {
+                                  Animated.sequence([
+                                    Animated.timing(starScales[index], {
+                                      toValue: 1.3,
+                                      duration: 100,
+                                      useNativeDriver: true,
+                                    }),
+                                    Animated.timing(starScales[index], {
+                                      toValue: 1,
+                                      duration: 100,
+                                      useNativeDriver: true,
+                                    }),
+                                  ]).start();
+                                };
+                                
                                 return (
                                   <View style={styles.starRatingContainer}>
-                                    {[1, 2, 3, 4, 5].map(star => (
-                                      <TouchableOpacity
-                                        key={star}
-                                        onPress={() => {
-                                          setValueConfigValues({
-                                            ...valueConfigValues,
-                                            [config.id]: star.toString(),
-                                          });
-                                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                        }}
-                                        activeOpacity={0.7}>
-                                        <Text style={styles.star}>
-                                          {star <= selectedRating ? '★' : '☆'}
-                                        </Text>
-                                      </TouchableOpacity>
-                                    ))}
+                                    {[1, 2, 3, 4, 5].map((star, index) => {
+                                      const isSelected = star <= selectedRating;
+                                      return (
+                                        <TouchableOpacity
+                                          key={star}
+                                          onPress={() => {
+                                            setValueConfigValues({
+                                              ...valueConfigValues,
+                                              [config.id]: star.toString(),
+                                            });
+                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                                            animateStar(index);
+                                          }}
+                                          activeOpacity={0.7}>
+                                          <Animated.Text 
+                                            style={[
+                                              styles.star,
+                                              isSelected ? styles.starFilled : styles.starOutline,
+                                              { transform: [{ scale: starScales[index] }] }
+                                            ]}>
+                                            {isSelected ? '★' : '☆'}
+                                          </Animated.Text>
+                                        </TouchableOpacity>
+                                      );
+                                    })}
                                   </View>
                                 );
                               } else if (ratingSubType === 'numbers') {
@@ -1669,19 +1704,51 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                             )}
                           </View>
                           <View style={styles.starRatingContainer}>
-                            {[1, 2, 3, 4, 5].map(star => (
-                              <TouchableOpacity
-                                key={star}
-                                onPress={() => {
-                                  setEventValue(star.toString());
-                                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                }}
-                                activeOpacity={0.7}>
-                                <Text style={styles.star}>
-                                  {star <= selectedRating ? '★' : '☆'}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
+                            {(() => {
+                              const starScales = getStarScales('legacy-rating');
+                              
+                              const animateStar = (index: number) => {
+                                Animated.sequence([
+                                  Animated.timing(starScales[index], {
+                                    toValue: 1.3,
+                                    duration: 100,
+                                    useNativeDriver: true,
+                                  }),
+                                  Animated.timing(starScales[index], {
+                                    toValue: 1,
+                                    duration: 100,
+                                    useNativeDriver: true,
+                                  }),
+                                ]).start();
+                              };
+                              
+                              return (
+                                <>
+                                  {[1, 2, 3, 4, 5].map((star, index) => {
+                                    const isSelected = star <= selectedRating;
+                                    return (
+                                      <TouchableOpacity
+                                        key={star}
+                                        onPress={() => {
+                                          setEventValue(star.toString());
+                                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                                          animateStar(index);
+                                        }}
+                                        activeOpacity={0.7}>
+                                        <Animated.Text 
+                                          style={[
+                                            styles.star,
+                                            isSelected ? styles.starFilled : styles.starOutline,
+                                            { transform: [{ scale: starScales[index] }] }
+                                          ]}>
+                                          {isSelected ? '★' : '☆'}
+                                        </Animated.Text>
+                                      </TouchableOpacity>
+                                    );
+                                  })}
+                                </>
+                              );
+                            })()}
                           </View>
                         </Card>
                       );
@@ -2098,15 +2165,22 @@ const styles = StyleSheet.create({
   },
   starRatingContainer: {
     flexDirection: 'row',
-    gap: theme.spacing.md,
+    gap: theme.spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: theme.spacing.sm,
+    paddingTop: theme.spacing.md,
   },
   star: {
     fontSize: 40,
+    lineHeight: 48,
+  },
+  starFilled: {
     color: theme.colors.primary,
-    lineHeight: 40,
+  },
+  starOutline: {
+    color: theme.colors.primary,
+    fontWeight: '300' as const,
   },
   ratingSelector: {
     flexDirection: 'column',

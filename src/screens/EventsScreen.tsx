@@ -253,11 +253,19 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
             valueElements.push(
               <View key={config.id} style={styles.valueItem}>
                 <View style={styles.starRatingContainer}>
-                  {[1, 2, 3, 4, 5].map(star => (
-                    <Text key={star} style={styles.star}>
-                      {star <= rating ? '★' : '☆'}
-                    </Text>
-                  ))}
+                  {[1, 2, 3, 4, 5].map(star => {
+                    const isFilled = star <= rating;
+                    return (
+                      <Text 
+                        key={star} 
+                        style={[
+                          styles.star,
+                          isFilled ? styles.starFilled : styles.starOutline
+                        ]}>
+                        {isFilled ? '★' : '☆'}
+                      </Text>
+                    );
+                  })}
                 </View>
               </View>
             );
@@ -336,11 +344,19 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
         valueElements.push(
           <View key="legacy-rating" style={styles.valueItem}>
             <View style={styles.starRatingContainer}>
-              {[1, 2, 3, 4, 5].map(star => (
-                <Text key={star} style={styles.star}>
-                  {star <= rating ? '★' : '☆'}
-                </Text>
-              ))}
+              {[1, 2, 3, 4, 5].map(star => {
+                const isFilled = star <= rating;
+                return (
+                  <Text 
+                    key={star} 
+                    style={[
+                      styles.star,
+                      isFilled ? styles.starFilled : styles.starOutline
+                    ]}>
+                    {isFilled ? '★' : '☆'}
+                  </Text>
+                );
+              })}
             </View>
           </View>
         );
@@ -850,8 +866,13 @@ const styles = StyleSheet.create({
   },
   star: {
     fontSize: 18,
-    color: theme.colors.primary,
     lineHeight: 18,
+  },
+  starFilled: {
+    color: theme.colors.primary,
+  },
+  starOutline: {
+    color: '#4B5563',
   },
   note: {
     marginTop: theme.spacing.xs,

@@ -1358,6 +1358,8 @@ const styles = StyleSheet.create({
     fontSize: 24,
     color: theme.colors.primary,
     lineHeight: 24,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
   },
   listItemCheckboxSmall: {
     width: 24,
