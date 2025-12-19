@@ -58,7 +58,7 @@ const VALUE_TYPES: {value: ValueType, label: string, description?: string}[] = [
   {value: 'units', label: 'Units', description: 'Measurable quantities'},
   {value: 'rating', label: 'Rating', description: 'Stars (1 to 5)'},
   {value: 'size', label: 'Size', description: 'Small, Medium, Large'},
-  {value: 'traffic_lights', label: 'Traffic Lights', description: 'Red, Amber, Green'},
+  {value: 'traffic_lights', label: 'Traffic lights', description: 'Red, Amber, Green'},
   {value: 'custom', label: 'Custom values', description: 'Your own options'},
 ];
 
@@ -73,7 +73,7 @@ const UNIT_TYPES: {value: UnitType, label: string, icon?: string}[] = [
 const RATING_SUBTYPES: {value: RatingSubType, label: string}[] = [
   {value: 'stars', label: 'Stars (1 - 5)'},
   {value: 'numbers', label: 'Numbers (1 - 10)'},
-  {value: 'levels', label: 'Very low - Very high'},
+  {value: 'levels', label: 'Very low - very high'},
 ];
 
 const CUSTOM_SELECTION_TYPES: {value: CustomValueSelectionType, label: string, description: string}[] = [
@@ -242,7 +242,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       } else if (ratingSubType === 'numbers') {
         return 'Rating (Numbers 1-10)';
       } else if (ratingSubType === 'levels') {
-        return 'Rating (Very low - Very high)';
+        return 'Rating (Very low - very high)';
       }
     }
     const typeLabel = VALUE_TYPES.find(vt => vt.value === valueType)?.label || valueType;
@@ -339,7 +339,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         } else if (ratingSubType === 'numbers') {
           label = 'Rating (Numbers 1-10)';
         } else if (ratingSubType === 'levels') {
-          label = 'Rating (Very low - Very high)';
+          label = 'Rating (Very low - very high)';
         }
         newConfig = {
           id: editingValueId,
@@ -403,7 +403,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           } else if (ratingSubType === 'numbers') {
             label = 'Rating (Numbers 1-10)';
           } else if (ratingSubType === 'levels') {
-            label = 'Rating (Very low - Very high)';
+            label = 'Rating (Very low - very high)';
           }
           newConfigs.push({
             id: `${baseTimestamp}_${counter++}_rating_${ratingSubType}`,
@@ -897,7 +897,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       } else if (subtype.value === 'numbers') {
                         label = 'Rating (Numbers 1-10)';
                       } else if (subtype.value === 'levels') {
-                        label = 'Rating (Very low - Very high)';
+                        label = 'Rating (Very low - very high)';
                       }
                       
                       if (editingValueId) {

@@ -103,7 +103,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
 
   const handleDeleteEventType = async (typeId: string) => {
     Alert.alert(
-      'Delete Event Type',
+      'Delete event type',
       'Are you sure? This will not delete recorded events, but they will show as "Unknown".',
       [
         {
@@ -140,7 +140,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
 
   const handleClearAllData = () => {
     Alert.alert(
-      'Clear All Data',
+      'Clear all data',
       'This will permanently delete all your events, custom event types, and settings. This action cannot be undone.\n\nPreset event types will be restored to their default state.',
       [
         {
@@ -148,7 +148,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
           style: 'cancel',
         },
         {
-          text: 'Clear All',
+          text: 'Clear all',
           style: 'destructive',
           onPress: async () => {
             try {
@@ -317,7 +317,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         {/* App Settings Section */}
         <View style={styles.section}>
           <Text variant="label" style={styles.sectionTitle}>
-            App Settings
+            App settings
           </Text>
           <Card padding="md" style={styles.appSettingsCard}>
             <TouchableOpacity

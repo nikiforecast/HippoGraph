@@ -148,7 +148,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
 
   const handleDeleteEvent = async (eventId: string) => {
     Alert.alert(
-      'Delete Event',
+      'Delete event',
       'Are you sure you want to delete this event?',
       [
         {
