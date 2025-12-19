@@ -25,3 +25,6 @@ export {BottomModal} from './components/BottomModal';
 export {Tabs} from './components/Tabs';
 export type {TabsProps, Tab} from './components/Tabs';
 
+export {SelectOption} from './components/SelectOption';
+export type {SelectOptionProps} from './components/SelectOption';
+

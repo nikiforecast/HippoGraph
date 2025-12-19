@@ -1,6 +1,6 @@
 import React from 'react';
-import {View, StyleSheet, TextInput, TouchableOpacity} from 'react-native';
-import {Text} from '../../design-system';
+import {View, StyleSheet, TextInput} from 'react-native';
+import {SelectOption} from '../../design-system';
 import {ValueConfig, CustomValueSelectionType} from '../../types';
 import {theme} from '../../design-system';
 import * as Haptics from 'expo-haptics';
@@ -11,6 +11,7 @@ interface CustomValueInputProps {
   currentValue: string;
   onValueChange: (value: string) => void;
   label?: string;
+  onSelect?: () => void; // Callback for when a single select option is selected
 }
 
 export const CustomValueInput: React.FC<CustomValueInputProps> = ({
@@ -19,13 +20,17 @@ export const CustomValueInput: React.FC<CustomValueInputProps> = ({
   currentValue,
   onValueChange,
   label,
+  onSelect,
 }) => {
   const selectionType = customConfig.selectionType;
   
   // Handle single/multi select with options
   if (selectionType === 'single' || selectionType === 'multi') {
+    // Parse selected values for multi-select: split by comma and filter out empty strings
     const selectedValues = selectionType === 'multi' && currentValue
-      ? (typeof currentValue === 'string' ? currentValue.split(',') : currentValue)
+      ? (typeof currentValue === 'string' 
+          ? currentValue.split(',').map(id => id.trim()).filter(id => id.length > 0)
+          : currentValue)
       : [];
     
     return (
@@ -36,36 +41,32 @@ export const CustomValueInput: React.FC<CustomValueInputProps> = ({
             : currentValue === option.id;
           
           return (
-            <TouchableOpacity
+            <SelectOption
               key={option.id}
-              style={[
-                styles.customValueOption,
-                isSelected && styles.customValueOptionSelected,
-              ]}
+              label={option.label}
+              selected={isSelected}
               onPress={() => {
                 if (selectionType === 'multi') {
                   // Multi-select: toggle option
                   const newSelected = isSelected
                     ? selectedValues.filter(id => id !== option.id)
                     : [...selectedValues, option.id];
-                  onValueChange(newSelected.join(','));
+                  // Join with comma and ensure no empty strings
+                  const newValue = newSelected.filter(id => id.length > 0).join(',');
+                  onValueChange(newValue);
                 } else {
-                  // Single select: set option
+                  // Single select: set option and trigger onSelect callback
                   onValueChange(option.id);
+                  if (onSelect) {
+                    // Small delay to ensure state is updated
+                    setTimeout(() => {
+                      onSelect();
+                    }, 50);
+                  }
                 }
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}>
-              <Text 
-                style={[
-                  styles.customValueOptionText,
-                  isSelected && styles.customValueOptionTextSelected,
-                ]}>
-                {option.label}
-              </Text>
-              {selectionType === 'multi' && isSelected && (
-                <Text style={styles.customValueCheckmark}>✓</Text>
-              )}
-            </TouchableOpacity>
+              }}
+            />
           );
         })}
       </View>
@@ -90,35 +91,6 @@ const styles = StyleSheet.create({
   customValueSelector: {
     flexDirection: 'column',
     gap: theme.spacing.sm,
-  },
-  customValueOption: {
-    width: '100%',
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.md,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.surface,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  customValueOptionSelected: {
-    backgroundColor: theme.colors.primary,
-    borderColor: theme.colors.primary,
-  },
-  customValueOptionText: {
-    fontSize: theme.typography.fontSize.md,
-    color: theme.colors.text,
-  },
-  customValueOptionTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: theme.typography.fontWeight.semibold,
-  },
-  customValueCheckmark: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: theme.typography.fontWeight.bold,
   },
   valueInput: {
     borderWidth: 1,

@@ -369,16 +369,16 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
         } else if (config.valueType === 'custom' && config.customValueConfig) {
           // Handle custom values
           const displayValue = (() => {
-            if (config.customValueConfig.multiSelect) {
+            if (config.customValueConfig.selectionType === 'multi') {
               // Multi-select: value is comma-separated string of option IDs
               const selectedIds = value.toString().split(',').filter(v => v.trim());
               const selectedLabels = selectedIds
-                .map(id => config.customValueConfig?.options.find(opt => opt.id === id)?.label)
+                .map(id => config.customValueConfig?.options?.find(opt => opt.id === id)?.label)
                 .filter(Boolean);
               return selectedLabels.join(', ');
             } else {
               // Single select: value is option ID
-              const option = config.customValueConfig.options.find(opt => opt.id === value.toString());
+              const option = config.customValueConfig.options?.find(opt => opt.id === value.toString());
               return option?.label || value.toString();
             }
           })();

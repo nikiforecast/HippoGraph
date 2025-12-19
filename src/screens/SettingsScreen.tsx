@@ -138,6 +138,35 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     setEditingEventType(undefined);
   };
 
+  const handleClearAllData = () => {
+    Alert.alert(
+      'Clear All Data',
+      'This will permanently delete all your events, custom event types, and settings. This action cannot be undone.\n\nPreset event types will be restored to their default state.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Clear All',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await StorageService.clearAllData();
+              // Reload data
+              await loadEventTypes();
+              await loadEnabledEventTypes();
+              Alert.alert('Success', 'All data has been cleared.');
+            } catch (error) {
+              console.error('Error clearing all data:', error);
+              Alert.alert('Error', 'Failed to clear all data. Please try again.');
+            }
+          },
+        },
+      ],
+    );
+  };
+
   // Filter event types based on active tab
   const filteredEventTypes = eventTypes.filter(type => {
     if (activeTab === 'preset') {
@@ -284,6 +313,29 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
             />
           )}
         </View>
+
+        {/* App Settings Section */}
+        <View style={styles.section}>
+          <Text variant="label" style={styles.sectionTitle}>
+            App Settings
+          </Text>
+          <Card padding="md" style={styles.appSettingsCard}>
+            <TouchableOpacity
+              style={styles.appSettingsRow}
+              onPress={handleClearAllData}
+              activeOpacity={0.7}>
+              <View style={styles.appSettingsLeft}>
+                <Text variant="body" style={styles.appSettingsLabel}>
+                  Clear all data
+                </Text>
+                <Text variant="body" color="textSecondary" style={styles.appSettingsDescription}>
+                  Delete all events, event types, and settings
+                </Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </TouchableOpacity>
+          </Card>
+        </View>
       </ScrollView>
 
       <CreateEventTypeModal
@@ -413,6 +465,27 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: 'center',
+  },
+  sectionTitle: {
+    marginBottom: theme.spacing.md,
+    marginTop: theme.spacing.lg,
+  },
+  appSettingsCard: {
+    marginBottom: 0,
+  },
+  appSettingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  appSettingsLeft: {
+    flex: 1,
+  },
+  appSettingsLabel: {
+    marginBottom: theme.spacing.xs,
+  },
+  appSettingsDescription: {
+    fontSize: theme.typography.fontSize.sm,
   },
 });
 

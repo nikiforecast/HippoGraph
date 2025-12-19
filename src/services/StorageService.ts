@@ -395,6 +395,18 @@ class StorageService {
     const filtered = graphs.filter(g => g.id !== id);
     await this.saveGraphs(filtered);
   }
+
+  async clearAllData(): Promise<void> {
+    // Clear all data except preset customizations (which will be reset to defaults)
+    await AsyncStorage.multiRemove([
+      EVENTS_KEY,
+      EVENT_TYPES_KEY,
+      VISIBLE_EVENT_TYPES_KEY,
+      ENABLED_EVENT_TYPES_KEY,
+      PRESET_CUSTOMIZATIONS_KEY,
+      GRAPHS_KEY,
+    ]);
+  }
 }
 
 export default new StorageService();

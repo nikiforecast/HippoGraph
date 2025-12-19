@@ -3,6 +3,7 @@ import {View, StyleSheet, TouchableOpacity, TextInput} from 'react-native';
 import {Card, Text, theme} from '../../design-system';
 import {ValueConfig, VolumeUnit, DistanceUnit, WeightUnit, HeightUnit} from '../../types';
 import {DurationValueInput, UnitValueInput, RatingValueInput, CustomValueInput} from './index';
+import {getShortUnitLabel} from '../../constants/unitConstants';
 
 interface ValueConfigCardProps {
   config: ValueConfig;
@@ -48,11 +49,34 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
   const getLabel = () => {
     if (config.valueType === 'rating') {
       return 'Rating';
+    } else if (config.valueType === 'units' && config.unitType === 'distance' && config.specificUnit) {
+      // For distance, show "Distance (km)" or "Distance (m)" format
+      let displayUnit: string;
+      if (config.specificUnit === 'km') {
+        displayUnit = 'km';
+      } else if (config.specificUnit === 'miles') {
+        displayUnit = 'mi';
+      } else if (config.specificUnit === 'metres') {
+        // Handle metres if it's used as a distance unit
+        displayUnit = 'm';
+      } else {
+        // Fallback: try to get short unit label
+        try {
+          displayUnit = getShortUnitLabel('distance', config.specificUnit);
+        } catch {
+          displayUnit = config.specificUnit;
+        }
+      }
+      return `Distance (${displayUnit})`;
     } else if (config.valueType === 'units' && config.label.includes('(')) {
       return config.label.split('(')[0].trim();
     }
     return config.label;
   };
+
+  // Check if this is a single select custom value
+  const isSingleSelect = config.valueType === 'custom' && 
+    config.customValueConfig?.selectionType === 'single';
 
   const renderValueInput = () => {
     if (config.unitType === 'duration') {
@@ -92,6 +116,7 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
           currentValue={customValue || ''}
           onValueChange={onCustomValueChange}
           label={config.label}
+          onSelect={isRecordMode && isSingleSelect ? onDoneClick : undefined}
         />
       );
     } else {
@@ -126,7 +151,7 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
               </Text>
             </TouchableOpacity>
           )}
-          {isRecordMode && (
+          {isRecordMode && !isSingleSelect && (
             <TouchableOpacity
               onPress={onDoneClick}
               disabled={!hasValue}

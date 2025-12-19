@@ -12,6 +12,7 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   Animated,
+  LayoutAnimation,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -1156,6 +1157,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         }
 
                         const handleUnitValueChange = (v: string) => {
+                          // Configure instant layout animation for Done button appearance
+                          LayoutAnimation.configureNext({
+                            duration: 0,
+                            create: { type: 'linear', property: 'opacity' },
+                            update: { type: 'linear', property: 'opacity' },
+                            delete: { type: 'linear', property: 'opacity' },
+                          });
+                          
                           if (config.unitType === 'volume') {
                             setValueConfigVolumes({
                               ...valueConfigVolumes,
@@ -1242,6 +1251,13 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               customValue={valueConfigValues[config.id]}
                               textValue={valueConfigValues[config.id]}
                               onDurationChange={(field, value) => {
+                                // Configure instant layout animation for Done button appearance
+                                LayoutAnimation.configureNext({
+                                  duration: 0,
+                                  create: { type: 'linear', property: 'opacity' },
+                                  update: { type: 'linear', property: 'opacity' },
+                                  delete: { type: 'linear', property: 'opacity' },
+                                });
                                 setValueConfigDurations({
                                   ...valueConfigDurations,
                                   [config.id]: {
@@ -1252,18 +1268,39 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               }}
                               onUnitValueChange={handleUnitValueChange}
                               onRatingValueChange={(value) => {
+                                // Configure instant layout animation for Done button appearance
+                                LayoutAnimation.configureNext({
+                                  duration: 0,
+                                  create: { type: 'linear', property: 'opacity' },
+                                  update: { type: 'linear', property: 'opacity' },
+                                  delete: { type: 'linear', property: 'opacity' },
+                                });
                                 setValueConfigValues({
                                   ...valueConfigValues,
                                   [config.id]: value,
                                 });
                               }}
                               onCustomValueChange={(value) => {
+                                // Configure instant layout animation for Done button appearance
+                                LayoutAnimation.configureNext({
+                                  duration: 0,
+                                  create: { type: 'linear', property: 'opacity' },
+                                  update: { type: 'linear', property: 'opacity' },
+                                  delete: { type: 'linear', property: 'opacity' },
+                                });
                                 setValueConfigValues({
                                   ...valueConfigValues,
                                   [config.id]: value,
                                 });
                               }}
                               onTextValueChange={(value) => {
+                                // Configure instant layout animation for Done button appearance
+                                LayoutAnimation.configureNext({
+                                  duration: 0,
+                                  create: { type: 'linear', property: 'opacity' },
+                                  update: { type: 'linear', property: 'opacity' },
+                                  delete: { type: 'linear', property: 'opacity' },
+                                });
                                 setValueConfigValues({
                                   ...valueConfigValues,
                                   [config.id]: value,
