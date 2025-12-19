@@ -8,10 +8,13 @@ export interface CustomValueOption {
   label: string;
 }
 
+// Custom value selection type
+export type CustomValueSelectionType = 'single' | 'multi' | 'number' | 'text';
+
 // Custom value configuration
 export interface CustomValueConfig {
-  multiSelect: boolean;
-  options: CustomValueOption[];
+  selectionType: CustomValueSelectionType;
+  options?: CustomValueOption[]; // Optional: only for single/multi select types
 }
 
 // Specific units for each unit type

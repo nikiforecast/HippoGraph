@@ -13,7 +13,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {BottomModal, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType, CustomValueConfig, CustomValueOption} from '../types';
+import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType, CustomValueConfig, CustomValueOption, CustomValueSelectionType} from '../types';
 
 interface CreateEventTypeModalProps {
   visible: boolean;
@@ -45,6 +45,13 @@ const RATING_SUBTYPES: {value: RatingSubType, label: string}[] = [
   {value: 'stars', label: 'Stars (1 - 5)'},
   {value: 'numbers', label: 'Numbers (1 - 10)'},
   {value: 'levels', label: 'Very low - Very high'},
+];
+
+const CUSTOM_SELECTION_TYPES: {value: CustomValueSelectionType, label: string, description: string}[] = [
+  {value: 'single', label: 'Single select', description: 'Choose one option'},
+  {value: 'multi', label: 'Multi select', description: 'Choose multiple options'},
+  {value: 'number', label: 'Number', description: 'Enter a number'},
+  {value: 'text', label: 'Text', description: 'Enter text'},
 ];
 
 // Specific units for each unit type
@@ -93,7 +100,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [newValueType, setNewValueType] = useState<ValueType>('units');
   const [newUnitType, setNewUnitType] = useState<UnitType>('duration');
   const [newSpecificUnit, setNewSpecificUnit] = useState<SpecificUnit>('minutes');
-  const [customValueMultiSelect, setCustomValueMultiSelect] = useState<boolean>(false);
+  const [customValueSelectionType, setCustomValueSelectionType] = useState<CustomValueSelectionType>('single');
   const [customValueOptions, setCustomValueOptions] = useState<CustomValueOption[]>([]);
   const [newOptionLabel, setNewOptionLabel] = useState<string>('');
   const [editingOptionId, setEditingOptionId] = useState<string | null>(null);
@@ -440,34 +447,53 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   return;
                 }
                 
-                // Filter out empty options
-                const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
-                
-                if (validOptions.length === 0) {
-                  Alert.alert('Error', 'Please add at least one option');
-                  return;
+                // For single/multi select types, validate options
+                if (customValueSelectionType === 'single' || customValueSelectionType === 'multi') {
+                  const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
+                  
+                  if (validOptions.length === 0) {
+                    Alert.alert('Error', 'Please add at least one option');
+                    return;
+                  }
+                  
+                  const newConfig: ValueConfig = {
+                    id: Date.now().toString() + Math.random(),
+                    label: newOptionLabel.trim(),
+                    valueType: 'custom',
+                    customValueConfig: {
+                      selectionType: customValueSelectionType,
+                      options: validOptions,
+                    },
+                  };
+
+                  console.log('Creating custom value config:', JSON.stringify(newConfig, null, 2));
+                  setValueConfigs(prev => {
+                    const updated = [...prev, newConfig];
+                    console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
+                    return updated;
+                  });
+                } else {
+                  // For number/text types, no options needed
+                  const newConfig: ValueConfig = {
+                    id: Date.now().toString() + Math.random(),
+                    label: newOptionLabel.trim(),
+                    valueType: 'custom',
+                    customValueConfig: {
+                      selectionType: customValueSelectionType,
+                    },
+                  };
+
+                  console.log('Creating custom value config:', JSON.stringify(newConfig, null, 2));
+                  setValueConfigs(prev => {
+                    const updated = [...prev, newConfig];
+                    console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
+                    return updated;
+                  });
                 }
-
-                const newConfig: ValueConfig = {
-                  id: Date.now().toString() + Math.random(),
-                  label: newOptionLabel.trim(),
-                  valueType: 'custom',
-                  customValueConfig: {
-                    multiSelect: customValueMultiSelect,
-                    options: validOptions,
-                  },
-                };
-
-                console.log('Creating custom value config:', JSON.stringify(newConfig, null, 2));
-                setValueConfigs(prev => {
-                  const updated = [...prev, newConfig];
-                  console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
-                  return updated;
-                });
                 
                 // Reset state
                 setNewOptionLabel('');
-                setCustomValueMultiSelect(false);
+                setCustomValueSelectionType('single');
                 setCustomValueOptions([]);
                 setEditingOptionId(null);
                 setNavigationStack([]);
@@ -475,7 +501,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               variant="primary"
               size="medium"
               fullWidth
-              disabled={!newOptionLabel.trim() || customValueOptions.filter(o => o.label.trim() !== '').length === 0}
+              disabled={
+                !newOptionLabel.trim() || 
+                ((customValueSelectionType === 'single' || customValueSelectionType === 'multi') && 
+                 customValueOptions.filter(o => o.label.trim() !== '').length === 0)
+              }
             />
           </View>
         ) : (
@@ -842,55 +872,36 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 />
               </View>
 
-              {/* Multi-select toggle */}
+              {/* Selection Type */}
               <View style={styles.customValueSection}>
                 <Text variant="label" style={styles.inputLabel}>
                   Selection Type
                 </Text>
-                <View style={styles.radioGroup}>
+                {CUSTOM_SELECTION_TYPES.map((selectionType) => (
                   <TouchableOpacity
-                    style={styles.radioOption}
-                    onPress={() => setCustomValueMultiSelect(false)}
-                    activeOpacity={0.7}>
+                    key={selectionType.value}
+                    style={styles.listItem}
+                    onPress={() => setCustomValueSelectionType(selectionType.value)}>
+                    <View style={styles.listItemLeft}>
+                      <View style={styles.listItemTextContainer}>
+                        <Text style={styles.listItemTitle}>{selectionType.label}</Text>
+                        <Text style={styles.listItemSubtitle}>{selectionType.description}</Text>
+                      </View>
+                    </View>
                     <View style={[
-                      styles.radioCircle,
-                      !customValueMultiSelect && styles.radioCircleSelected
+                      styles.listItemCheckbox,
+                      customValueSelectionType === selectionType.value && styles.listItemCheckboxSelected
                     ]}>
-                      {!customValueMultiSelect && (
-                        <View style={styles.radioCircleInner} />
+                      {customValueSelectionType === selectionType.value && (
+                        <Text style={styles.listItemCheckmark}>✓</Text>
                       )}
                     </View>
-                    <Text style={[
-                      styles.radioLabel,
-                      !customValueMultiSelect && styles.radioLabelSelected
-                    ]}>
-                      Single
-                    </Text>
                   </TouchableOpacity>
-                  
-                  <TouchableOpacity
-                    style={styles.radioOption}
-                    onPress={() => setCustomValueMultiSelect(true)}
-                    activeOpacity={0.7}>
-                    <View style={[
-                      styles.radioCircle,
-                      customValueMultiSelect && styles.radioCircleSelected
-                    ]}>
-                      {customValueMultiSelect && (
-                        <View style={styles.radioCircleInner} />
-                      )}
-                    </View>
-                    <Text style={[
-                      styles.radioLabel,
-                      customValueMultiSelect && styles.radioLabelSelected
-                    ]}>
-                      Multiple
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                ))}
               </View>
 
-              {/* Options List */}
+              {/* Options List - Only show for single/multi select types */}
+              {(customValueSelectionType === 'single' || customValueSelectionType === 'multi') && (
               <View style={styles.customValueSection}>
                 <Text variant="label" style={styles.inputLabel}>
                   Options
@@ -957,6 +968,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   <Text style={styles.addOptionButtonText}>+ Add Option</Text>
                 </TouchableOpacity>
               </View>
+              )}
             </View>
           ) : null}
         </ScrollView>
@@ -1670,43 +1682,6 @@ const styles = StyleSheet.create({
   addOptionButtonText: {
     color: theme.colors.primary,
     fontSize: theme.typography.fontSize.md,
-    fontWeight: theme.typography.fontWeight.semibold,
-  },
-  radioGroup: {
-    flexDirection: 'row',
-    gap: theme.spacing.xl,
-  },
-  radioOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  radioOptionSelected: {
-    // No additional styling needed
-  },
-  radioCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioCircleSelected: {
-    borderColor: theme.colors.primary,
-  },
-  radioCircleInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: theme.colors.primary,
-  },
-  radioLabel: {
-    fontSize: theme.typography.fontSize.md,
-    color: theme.colors.text,
-  },
-  radioLabelSelected: {
     fontWeight: theme.typography.fontWeight.semibold,
   },
 });

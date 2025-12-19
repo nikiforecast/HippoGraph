@@ -1313,63 +1313,85 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 configId: config.id,
                                 configLabel: config.label,
                                 customConfig: config.customValueConfig,
+                                selectionType: config.customValueConfig?.selectionType,
                                 optionsCount: config.customValueConfig?.options?.length,
                                 currentValue: valueConfigValues[config.id]
                               });
                               const customConfig = config.customValueConfig;
                               const currentValue = valueConfigValues[config.id];
-                              const selectedValues = customConfig.multiSelect && currentValue
-                                ? (typeof currentValue === 'string' ? currentValue.split(',') : currentValue)
-                                : [];
+                              const selectionType = customConfig.selectionType;
                               
-                              return (
-                                <View style={styles.customValueSelector}>
-                                  {customConfig.options.map(option => {
-                                    console.log('Rendering option:', option);
-                                    const isSelected = customConfig.multiSelect
-                                      ? selectedValues.includes(option.id)
-                                      : currentValue === option.id;
-                                    
-                                    return (
-                                      <TouchableOpacity
-                                        key={option.id}
-                                        style={[
-                                          styles.customValueOption,
-                                          isSelected && styles.customValueOptionSelected,
-                                        ]}
-                                        onPress={() => {
-                                          if (customConfig.multiSelect) {
-                                            // Multi-select: toggle option
-                                            const newSelected = isSelected
-                                              ? selectedValues.filter(id => id !== option.id)
-                                              : [...selectedValues, option.id];
-                                            setValueConfigValues({
-                                              ...valueConfigValues,
-                                              [config.id]: newSelected.join(','),
-                                            });
-                                          } else {
-                                            // Single select: set option
-                                            setValueConfigValues({
-                                              ...valueConfigValues,
-                                              [config.id]: option.id,
-                                            });
-                                          }
-                                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                        }}>
-                                        <Text 
+                              // Handle single/multi select with options
+                              if (selectionType === 'single' || selectionType === 'multi') {
+                                const selectedValues = selectionType === 'multi' && currentValue
+                                  ? (typeof currentValue === 'string' ? currentValue.split(',') : currentValue)
+                                  : [];
+                                
+                                return (
+                                  <View style={styles.customValueSelector}>
+                                    {customConfig.options?.map(option => {
+                                      console.log('Rendering option:', option);
+                                      const isSelected = selectionType === 'multi'
+                                        ? selectedValues.includes(option.id)
+                                        : currentValue === option.id;
+                                      
+                                      return (
+                                        <TouchableOpacity
+                                          key={option.id}
                                           style={[
-                                            styles.customValueOptionText,
-                                            isSelected && styles.customValueOptionTextSelected,
-                                          ]}>
-                                          {option.label}
-                                        </Text>
-                                        {customConfig.multiSelect && isSelected && (
-                                          <Text style={styles.customValueCheckmark}>✓</Text>
-                                        )}
-                                      </TouchableOpacity>
-                                    );
+                                            styles.customValueOption,
+                                            isSelected && styles.customValueOptionSelected,
+                                          ]}
+                                          onPress={() => {
+                                            if (selectionType === 'multi') {
+                                              // Multi-select: toggle option
+                                              const newSelected = isSelected
+                                                ? selectedValues.filter(id => id !== option.id)
+                                                : [...selectedValues, option.id];
+                                              setValueConfigValues({
+                                                ...valueConfigValues,
+                                                [config.id]: newSelected.join(','),
+                                              });
+                                            } else {
+                                              // Single select: set option
+                                              setValueConfigValues({
+                                                ...valueConfigValues,
+                                                [config.id]: option.id,
+                                              });
+                                            }
+                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                          }}>
+                                          <Text 
+                                            style={[
+                                              styles.customValueOptionText,
+                                              isSelected && styles.customValueOptionTextSelected,
+                                            ]}>
+                                            {option.label}
+                                          </Text>
+                                          {selectionType === 'multi' && isSelected && (
+                                            <Text style={styles.customValueCheckmark}>✓</Text>
+                                          )}
+                                        </TouchableOpacity>
+                                      );
+                                    })}
+                                  </View>
+                                );
+                              }
+                              
+                              // Handle number/text input
+                              return (
+                                <TextInput
+                                  style={styles.valueInput}
+                                  value={valueConfigValues[config.id] || ''}
+                                  onChangeText={(text) => setValueConfigValues({
+                                    ...valueConfigValues,
+                                    [config.id]: text,
                                   })}
-                                </View>
+                                  placeholder={`Enter ${config.label.toLowerCase()}...`}
+                                  placeholderTextColor={theme.colors.textTertiary}
+                                  keyboardType={selectionType === 'number' ? 'numeric' : 'default'}
+                                  returnKeyType="done"
+                                />
                               );
                             })()
                           ) : (
