@@ -2398,8 +2398,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   pickerContainer: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderTopLeftRadius: theme.borderRadius.xl,
+    borderTopRightRadius: theme.borderRadius.xl,
     alignItems: 'center',
     justifyContent: 'center',
+    width: '100%',
   },
   picker: {
     width: '100%',
@@ -2416,6 +2420,7 @@ const styles = StyleSheet.create({
     fontWeight: theme.typography.fontWeight.semibold,
   },
   pickerHeader: {
+    backgroundColor: theme.colors.surfaceElevated,
     flexDirection: 'row',
     justifyContent: 'flex-end',
     paddingHorizontal: theme.spacing.lg,
