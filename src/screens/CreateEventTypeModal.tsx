@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {
   View,
   StyleSheet,
@@ -13,7 +13,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {BottomModal, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType} from '../types';
+import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType, CustomValueConfig, CustomValueOption} from '../types';
 
 interface CreateEventTypeModalProps {
   visible: boolean;
@@ -30,6 +30,7 @@ const VALUE_TYPES: {value: ValueType, label: string, description?: string}[] = [
   {value: 'rating', label: 'Rating', description: 'Stars (1 to 5)'},
   {value: 'size', label: 'Size', description: 'Small, Medium, Large'},
   {value: 'traffic_lights', label: 'Traffic Lights', description: 'Red, Amber, Green'},
+  {value: 'custom', label: 'Custom Values', description: 'Your own options'},
 ];
 
 const UNIT_TYPES: {value: UnitType, label: string, icon?: string}[] = [
@@ -92,12 +93,19 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [newValueType, setNewValueType] = useState<ValueType>('units');
   const [newUnitType, setNewUnitType] = useState<UnitType>('duration');
   const [newSpecificUnit, setNewSpecificUnit] = useState<SpecificUnit>('minutes');
+  const [customValueMultiSelect, setCustomValueMultiSelect] = useState<boolean>(false);
+  const [customValueOptions, setCustomValueOptions] = useState<CustomValueOption[]>([]);
+  const [newOptionLabel, setNewOptionLabel] = useState<string>('');
+  const [editingOptionId, setEditingOptionId] = useState<string | null>(null);
   
   // State for navigation stack and value selection
   const [navigationStack, setNavigationStack] = useState<string[]>([]);
   const [selectedValueTypes, setSelectedValueTypes] = useState<Set<ValueType>>(new Set());
   const [selectedUnitTypes, setSelectedUnitTypes] = useState<Set<UnitType>>(new Set());
   const [selectedRatingSubTypes, setSelectedRatingSubTypes] = useState<Set<RatingSubType>>(new Set());
+  
+  // Refs
+  const scrollViewRef = useRef<ScrollView>(null);
 
   // Debug logging
   useEffect(() => {
@@ -363,6 +371,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           icon: formEmoji.trim() || undefined,
           valueConfigs: valueConfigs.length > 0 ? valueConfigs : undefined,
         };
+        console.log('Saving updated event type:', JSON.stringify(updatedEventType, null, 2));
         // Use updateEventType which handles both preset and custom types
         await StorageService.updateEventType(updatedEventType);
       } else {
@@ -374,6 +383,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           icon: formEmoji.trim() || undefined,
           valueConfigs: valueConfigs.length > 0 ? valueConfigs : undefined,
         };
+        console.log('Saving new event type:', JSON.stringify(newEventType, null, 2));
         await StorageService.addEventType(newEventType);
       }
       setFormName('');
@@ -383,6 +393,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       onEventTypeCreated();
       onClose();
     } catch (error) {
+      console.error('Error saving event type:', error);
       Alert.alert('Error', `Failed to ${eventType ? 'update' : 'create'} event type`);
     }
   };
@@ -418,6 +429,55 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               fullWidth
             />
           </View>
+        ) : isAddingValue && navigationStack.length === 1 && navigationStack[0] === 'custom' ? (
+          // Show Done button on custom value configuration
+          <View style={styles.doneButtonContainer}>
+            <Button
+              title="Done"
+              onPress={() => {
+                if (!newOptionLabel.trim()) {
+                  Alert.alert('Error', 'Please enter a name for this value');
+                  return;
+                }
+                
+                // Filter out empty options
+                const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
+                
+                if (validOptions.length === 0) {
+                  Alert.alert('Error', 'Please add at least one option');
+                  return;
+                }
+
+                const newConfig: ValueConfig = {
+                  id: Date.now().toString() + Math.random(),
+                  label: newOptionLabel.trim(),
+                  valueType: 'custom',
+                  customValueConfig: {
+                    multiSelect: customValueMultiSelect,
+                    options: validOptions,
+                  },
+                };
+
+                console.log('Creating custom value config:', JSON.stringify(newConfig, null, 2));
+                setValueConfigs(prev => {
+                  const updated = [...prev, newConfig];
+                  console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
+                  return updated;
+                });
+                
+                // Reset state
+                setNewOptionLabel('');
+                setCustomValueMultiSelect(false);
+                setCustomValueOptions([]);
+                setEditingOptionId(null);
+                setNavigationStack([]);
+              }}
+              variant="primary"
+              size="medium"
+              fullWidth
+              disabled={!newOptionLabel.trim() || customValueOptions.filter(o => o.label.trim() !== '').length === 0}
+            />
+          </View>
         ) : (
           <View style={styles.footer}>
             <Button
@@ -440,7 +500,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       }>
       {isAddingValue ? (
         // Add Value View  
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollViewRef} showsVerticalScrollIndicator={false}>
           {navigationStack.length === 0 ? (
             // Main menu
             <View style={styles.listContainer}>
@@ -538,6 +598,19 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                     <Text style={styles.listItemCheckmark}>✓</Text>
                   )}
                 </View>
+              </TouchableOpacity>
+
+              {/* Custom Values - with chevron for navigation */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => setNavigationStack(['custom'])}>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Custom values</Text>
+                    <Text style={styles.listItemSubtitle}>Create your own options</Text>
+                  </View>
+                </View>
+                <Text style={styles.listItemChevron}>›</Text>
               </TouchableOpacity>
 
               {/* Free text - always selected (required) */}
@@ -742,6 +815,149 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 );
               })}
             </View>
+          ) : navigationStack[0] === 'custom' && navigationStack.length === 1 ? (
+            // Custom Values configuration
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack([])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+
+              {/* Value Name Input */}
+              <View style={styles.customValueSection}>
+                <Text variant="label" style={styles.inputLabel}>
+                  Value name
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={newOptionLabel}
+                  onChangeText={setNewOptionLabel}
+                  placeholder="e.g., Mood, Weather, Location"
+                  placeholderTextColor={theme.colors.textTertiary}
+                  returnKeyType="done"
+                  autoFocus
+                />
+              </View>
+
+              {/* Multi-select toggle */}
+              <View style={styles.customValueSection}>
+                <Text variant="label" style={styles.inputLabel}>
+                  Selection Type
+                </Text>
+                <View style={styles.radioGroup}>
+                  <TouchableOpacity
+                    style={styles.radioOption}
+                    onPress={() => setCustomValueMultiSelect(false)}
+                    activeOpacity={0.7}>
+                    <View style={[
+                      styles.radioCircle,
+                      !customValueMultiSelect && styles.radioCircleSelected
+                    ]}>
+                      {!customValueMultiSelect && (
+                        <View style={styles.radioCircleInner} />
+                      )}
+                    </View>
+                    <Text style={[
+                      styles.radioLabel,
+                      !customValueMultiSelect && styles.radioLabelSelected
+                    ]}>
+                      Single
+                    </Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity
+                    style={styles.radioOption}
+                    onPress={() => setCustomValueMultiSelect(true)}
+                    activeOpacity={0.7}>
+                    <View style={[
+                      styles.radioCircle,
+                      customValueMultiSelect && styles.radioCircleSelected
+                    ]}>
+                      {customValueMultiSelect && (
+                        <View style={styles.radioCircleInner} />
+                      )}
+                    </View>
+                    <Text style={[
+                      styles.radioLabel,
+                      customValueMultiSelect && styles.radioLabelSelected
+                    ]}>
+                      Multiple
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Options List */}
+              <View style={styles.customValueSection}>
+                <Text variant="label" style={styles.inputLabel}>
+                  Options
+                </Text>
+                {customValueOptions.map((option, index) => (
+                  <Swipeable
+                    key={option.id}
+                    renderRightActions={() => (
+                      <TouchableOpacity
+                        style={styles.deleteButton}
+                        onPress={() => {
+                          setCustomValueOptions(prev => prev.filter(o => o.id !== option.id));
+                        }}>
+                        <Text style={styles.deleteButtonText}>Delete</Text>
+                      </TouchableOpacity>
+                    )}
+                    overshootRight={false}
+                    friction={1.5}>
+                    <View style={styles.customOptionItem}>
+                      {editingOptionId === option.id ? (
+                        <TextInput
+                          style={styles.input}
+                          value={option.label}
+                          onChangeText={(text) => {
+                            setCustomValueOptions(prev => prev.map(o => 
+                              o.id === option.id ? {...o, label: text} : o
+                            ));
+                          }}
+                          onBlur={() => setEditingOptionId(null)}
+                          placeholder={`Option ${index + 1}`}
+                          placeholderTextColor={theme.colors.textTertiary}
+                          autoFocus
+                          returnKeyType="done"
+                        />
+                      ) : (
+                        <TouchableOpacity
+                          style={{flex: 1}}
+                          onPress={() => setEditingOptionId(option.id)}>
+                          <Text style={styles.customOptionText}>
+                            {option.label || `Option ${index + 1}`}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </Swipeable>
+                ))}
+                
+                {/* Add Option Button */}
+                <TouchableOpacity
+                  style={styles.addOptionButton}
+                  onPress={() => {
+                    const newOption: CustomValueOption = {
+                      id: Date.now().toString() + Math.random(),
+                      label: '',
+                    };
+                    setCustomValueOptions(prev => [...prev, newOption]);
+                    setEditingOptionId(newOption.id);
+                    
+                    // Scroll to the bottom after a short delay to ensure the new input is rendered
+                    setTimeout(() => {
+                      scrollViewRef.current?.scrollToEnd({ animated: true });
+                    }, 100);
+                  }}>
+                  <Text style={styles.addOptionButtonText}>+ Add Option</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           ) : null}
         </ScrollView>
       ) : (
@@ -760,6 +976,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               placeholder="Enter event name"
               placeholderTextColor={theme.colors.textTertiary}
               autoFocus={!eventType}
+              returnKeyType="done"
             />
           </View>
           <View style={styles.emojiInputContainer}>
@@ -774,6 +991,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 placeholder=""
                 maxLength={2}
                 keyboardType="default"
+                returnKeyType="done"
               />
               {!formEmoji && (
                 <Text style={styles.emojiPlaceholder} pointerEvents="none">🙂</Text>
@@ -788,11 +1006,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         <View style={styles.sectionHeader}>
           <View>
             <Text variant="label" style={styles.inputLabel}>
-              Values to track (optional)
+              Values to record (optional)
             </Text>
-            <Text style={styles.sectionDescription}>
-              Add mutliple values to record for each event
-            </Text>
+            
           </View>
         </View>
 
@@ -1427,6 +1643,71 @@ const styles = StyleSheet.create({
   },
   doneButtonContainer: {
     paddingHorizontal: theme.spacing.lg,
+  },
+  customValueSection: {
+    marginBottom: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.lg,
+  },
+  customOptionItem: {
+    backgroundColor: theme.colors.surface,
+    padding: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    marginBottom: theme.spacing.sm,
+  },
+  customOptionText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  addOptionButton: {
+    padding: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 2,
+    borderColor: theme.colors.primary,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    marginTop: theme.spacing.sm,
+  },
+  addOptionButtonText: {
+    color: theme.colors.primary,
+    fontSize: theme.typography.fontSize.md,
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  radioGroup: {
+    flexDirection: 'row',
+    gap: theme.spacing.xl,
+  },
+  radioOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  radioOptionSelected: {
+    // No additional styling needed
+  },
+  radioCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: theme.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioCircleSelected: {
+    borderColor: theme.colors.primary,
+  },
+  radioCircleInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: theme.colors.primary,
+  },
+  radioLabel: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  radioLabelSelected: {
+    fontWeight: theme.typography.fontWeight.semibold,
   },
 });
 

@@ -316,6 +316,7 @@ const RecordEventModal: React.FC<RecordEventModalProps> = ({
                           keyboardType={keyboardType}
                           autoFocus={false}
                           style={styles.plainInput}
+                          returnKeyType="done"
                         />
                       </View>
                     </View>

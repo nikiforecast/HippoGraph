@@ -180,6 +180,7 @@ const ConfigScreen = () => {
                 onChangeText={setFormName}
                 placeholder="Enter event name"
                 placeholderTextColor="#999"
+                returnKeyType="done"
               />
 
               <Text style={styles.inputLabel}>Color</Text>

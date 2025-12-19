@@ -390,6 +390,7 @@ const GraphScreen = () => {
                 autoFocus
                 placeholder="Graph name"
                 placeholderTextColor={theme.colors.textTertiary}
+                returnKeyType="done"
               />
             ) : (
               <TouchableOpacity

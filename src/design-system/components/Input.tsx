@@ -33,6 +33,7 @@ export const Input: React.FC<InputProps> = ({
           style,
         ]}
         placeholderTextColor={theme.colors.textTertiary}
+        returnKeyType="done"
         {...props}
       />
       {error && (

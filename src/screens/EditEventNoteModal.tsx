@@ -18,7 +18,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {Text, Button, theme, Card} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, SpecificUnit, DistanceUnit, WeightUnit, HeightUnit} from '../types';
+import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, SpecificUnit, DistanceUnit, WeightUnit, HeightUnit, CustomValueConfig, CustomValueOption} from '../types';
 import DurationPicker from '../components/DurationPicker';
 import VolumePicker from '../components/VolumePicker';
 import DistancePicker from '../components/DistancePicker';
@@ -184,6 +184,12 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
 
   const loadEventTypes = async () => {
     const allTypes = await StorageService.getEventTypes();
+    console.log('Loaded event types from storage:', allTypes.length);
+    allTypes.forEach(type => {
+      if (type.valueConfigs && type.valueConfigs.length > 0) {
+        console.log(`Event type "${type.name}" has ${type.valueConfigs.length} value configs:`, JSON.stringify(type.valueConfigs, null, 2));
+      }
+    });
     const enabled = await StorageService.getEnabledEventTypes();
     
     // Filter to only show enabled types
@@ -679,6 +685,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 } else {
                   values![config.id] = parseFloat(val) || 0; // Store stars/numbers as number
                 }
+              } else if (config.valueType === 'custom' && config.customValueConfig) {
+                // Custom values: store as comma-separated string for multi-select, string for single select
+                values![config.id] = val;
               } else {
                 values![config.id] = val;
               }
@@ -965,12 +974,16 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               {(() => {
                 const selectedType = eventTypes.find(t => t.id === selectedTypeId);
                 // Check for multi-value configs first
+                if (selectedType) {
+                  console.log(`Selected event type: "${selectedType.name}", valueConfigs:`, JSON.stringify(selectedType.valueConfigs, null, 2));
+                }
                 if (selectedType?.valueConfigs && selectedType.valueConfigs.length > 0) {
                   // Render inputs for each value config
                   return (
                     <View style={styles.section}>
                       {selectedType.valueConfigs.map((config, index) => {
-                        const isLastValue = index === selectedType.valueConfigs.length - 1;
+                        console.log(`Rendering valueConfig: ${config.label}, valueType: ${config.valueType}, customValueConfig:`, config.customValueConfig);
+                        const isLastValue = index === (selectedType.valueConfigs?.length || 0) - 1;
                         
                         // Check if this value config has a value entered
                         const hasValue = (() => {
@@ -989,6 +1002,10 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                           } else if (config.unitType === 'height') {
                             const height = valueConfigHeights[config.id];
                             return height && height.value && parseFloat(height.value) > 0;
+                          } else if (config.valueType === 'custom') {
+                            // For custom values, check if anything is selected
+                            const val = valueConfigValues[config.id];
+                            return val && val.trim() !== '';
                           } else if (config.valueType === 'rating') {
                             return valueConfigValues[config.id] && valueConfigValues[config.id].trim() !== '';
                           } else {
@@ -1008,13 +1025,15 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 });
                               } else {
                                 // Scroll to next value config
-                                const nextConfig = selectedType.valueConfigs[index + 1];
-                                const nextPosition = valueConfigPositions.current[nextConfig.id];
-                                if (nextPosition !== undefined) {
-                                  mainScrollViewRef.current?.scrollTo({
-                                    y: nextPosition - 20,
-                                    animated: true,
-                                  });
+                                const nextConfig = selectedType.valueConfigs?.[index + 1];
+                                if (nextConfig) {
+                                  const nextPosition = valueConfigPositions.current[nextConfig.id];
+                                  if (nextPosition !== undefined) {
+                                    mainScrollViewRef.current?.scrollTo({
+                                      y: nextPosition - 20,
+                                      animated: true,
+                                    });
+                                  }
                                 }
                               }
                             }, 100);
@@ -1239,6 +1258,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                     placeholderTextColor={theme.colors.textTertiary}
                                     keyboardType="numeric"
                                     maxLength={2}
+                                    returnKeyType="done"
                                   />
                                 );
                               } else if (ratingSubType === 'levels') {
@@ -1270,18 +1290,112 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               }
                               return null;
                             })()
+                          ) : config.valueType === 'custom' ? (
+                            (() => {
+                              console.log('CUSTOM VALUE CHECK:', {
+                                configId: config.id,
+                                configLabel: config.label,
+                                valueType: config.valueType,
+                                hasCustomValueConfig: !!config.customValueConfig,
+                                customValueConfig: config.customValueConfig
+                              });
+                              
+                              if (!config.customValueConfig) {
+                                console.error('Custom value config is missing for:', config.label);
+                                return (
+                                  <Text style={{color: theme.colors.error}}>
+                                    Error: Custom value configuration missing
+                                  </Text>
+                                );
+                              }
+                              
+                              console.log('RENDERING CUSTOM VALUE:', {
+                                configId: config.id,
+                                configLabel: config.label,
+                                customConfig: config.customValueConfig,
+                                optionsCount: config.customValueConfig?.options?.length,
+                                currentValue: valueConfigValues[config.id]
+                              });
+                              const customConfig = config.customValueConfig;
+                              const currentValue = valueConfigValues[config.id];
+                              const selectedValues = customConfig.multiSelect && currentValue
+                                ? (typeof currentValue === 'string' ? currentValue.split(',') : currentValue)
+                                : [];
+                              
+                              return (
+                                <View style={styles.customValueSelector}>
+                                  {customConfig.options.map(option => {
+                                    console.log('Rendering option:', option);
+                                    const isSelected = customConfig.multiSelect
+                                      ? selectedValues.includes(option.id)
+                                      : currentValue === option.id;
+                                    
+                                    return (
+                                      <TouchableOpacity
+                                        key={option.id}
+                                        style={[
+                                          styles.customValueOption,
+                                          isSelected && styles.customValueOptionSelected,
+                                        ]}
+                                        onPress={() => {
+                                          if (customConfig.multiSelect) {
+                                            // Multi-select: toggle option
+                                            const newSelected = isSelected
+                                              ? selectedValues.filter(id => id !== option.id)
+                                              : [...selectedValues, option.id];
+                                            setValueConfigValues({
+                                              ...valueConfigValues,
+                                              [config.id]: newSelected.join(','),
+                                            });
+                                          } else {
+                                            // Single select: set option
+                                            setValueConfigValues({
+                                              ...valueConfigValues,
+                                              [config.id]: option.id,
+                                            });
+                                          }
+                                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                        }}>
+                                        <Text 
+                                          style={[
+                                            styles.customValueOptionText,
+                                            isSelected && styles.customValueOptionTextSelected,
+                                          ]}>
+                                          {option.label}
+                                        </Text>
+                                        {customConfig.multiSelect && isSelected && (
+                                          <Text style={styles.customValueCheckmark}>✓</Text>
+                                        )}
+                                      </TouchableOpacity>
+                                    );
+                                  })}
+                                </View>
+                              );
+                            })()
                           ) : (
-                            <TextInput
-                              style={styles.valueInput}
-                              value={valueConfigValues[config.id] || ''}
-                              onChangeText={(text) => setValueConfigValues({
-                                ...valueConfigValues,
-                                [config.id]: text,
-                              })}
-                              placeholder={`Enter ${config.label.toLowerCase()}...`}
-                              placeholderTextColor={theme.colors.textTertiary}
-                              keyboardType={config.valueType === 'units' ? 'numeric' : 'default'}
-                            />
+                            (() => {
+                              console.log('FALLBACK TO TEXT INPUT:', {
+                                configId: config.id,
+                                configLabel: config.label,
+                                valueType: config.valueType,
+                                unitType: config.unitType,
+                                ratingSubType: config.ratingSubType
+                              });
+                              return (
+                                <TextInput
+                                  style={styles.valueInput}
+                                  value={valueConfigValues[config.id] || ''}
+                                  onChangeText={(text) => setValueConfigValues({
+                                    ...valueConfigValues,
+                                    [config.id]: text,
+                                  })}
+                                  placeholder={`Enter ${config.label.toLowerCase()}...`}
+                                  placeholderTextColor={theme.colors.textTertiary}
+                                  keyboardType={config.valueType === 'units' ? 'numeric' : 'default'}
+                                  returnKeyType="done"
+                                />
+                              );
+                            })()
                           )}
                               </View>
                             </Card>
@@ -1586,6 +1700,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               placeholder={`Enter ${unitLabel.toLowerCase()}...`}
                               placeholderTextColor={theme.colors.textTertiary}
                               keyboardType="numeric"
+                              returnKeyType="done"
                             />
                           </Card>
                         );
@@ -1660,6 +1775,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                             placeholder="Enter value..."
                             placeholderTextColor={theme.colors.textTertiary}
                             keyboardType="numeric"
+                            returnKeyType="done"
                           />
                         </Card>
                       );
@@ -1837,6 +1953,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                       placeholderTextColor={theme.colors.textTertiary}
                       multiline
                       numberOfLines={4}
+                      returnKeyType="default"
                     />
                   </Card>
                 )}
@@ -1849,6 +1966,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     placeholderTextColor={theme.colors.textTertiary}
                     multiline
                     numberOfLines={4}
+                    returnKeyType="default"
                   />
                 )}
               </View>
@@ -2208,6 +2326,39 @@ const styles = StyleSheet.create({
   ratingOptionTextSelected: {
     color: '#FFFFFF',
     fontWeight: theme.typography.fontWeight.semibold,
+  },
+  customValueSelector: {
+    flexDirection: 'column',
+    gap: theme.spacing.sm,
+  },
+  customValueOption: {
+    width: '100%',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  customValueOptionSelected: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  customValueOptionText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  customValueOptionTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  customValueCheckmark: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: theme.typography.fontWeight.bold,
   },
   sizeSelector: {
     gap: theme.spacing.sm,

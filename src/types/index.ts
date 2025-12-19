@@ -1,6 +1,18 @@
-export type ValueType = 'none' | 'units' | 'rating' | 'size' | 'traffic_lights';
+export type ValueType = 'none' | 'units' | 'rating' | 'size' | 'traffic_lights' | 'custom';
 
 export type UnitType = 'volume' | 'duration' | 'distance' | 'weight' | 'height';
+
+// Custom value option
+export interface CustomValueOption {
+  id: string;
+  label: string;
+}
+
+// Custom value configuration
+export interface CustomValueConfig {
+  multiSelect: boolean;
+  options: CustomValueOption[];
+}
 
 // Specific units for each unit type
 export type VolumeUnit = 'ml' | 'litres';
@@ -21,6 +33,7 @@ export interface ValueConfig {
   unitType?: UnitType;
   specificUnit?: SpecificUnit;
   ratingSubType?: RatingSubType; // For rating value types: 'stars' (1-5), 'numbers' (1-10), 'levels' (Very low - Very high)
+  customValueConfig?: CustomValueConfig; // For custom value types
 }
 
 export interface Event {
@@ -33,7 +46,7 @@ export interface Event {
   unitType?: UnitType;
   specificUnit?: SpecificUnit;
   // New multi-value support
-  values?: Record<string, string | number>; // key is ValueConfig.id
+  values?: Record<string, string | number | string[]>; // key is ValueConfig.id, string[] for multi-select custom values
 }
 
 export interface EventType {

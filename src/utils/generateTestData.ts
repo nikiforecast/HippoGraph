@@ -150,6 +150,28 @@ function generateValueForConfig(config: any): any {
       const colors = ['red', 'amber', 'green'];
       return colors[Math.floor(Math.random() * colors.length)];
 
+    case 'custom':
+      // Random custom value
+      if (config.customValueConfig && config.customValueConfig.options.length > 0) {
+        if (config.customValueConfig.multiSelect) {
+          // Multi-select: randomly select 1-3 options
+          const numToSelect = Math.min(
+            Math.floor(Math.random() * 3) + 1,
+            config.customValueConfig.options.length
+          );
+          const shuffled = [...config.customValueConfig.options].sort(() => Math.random() - 0.5);
+          const selected = shuffled.slice(0, numToSelect).map(opt => opt.id);
+          return selected.join(',');
+        } else {
+          // Single select: pick one random option
+          const randomOption = config.customValueConfig.options[
+            Math.floor(Math.random() * config.customValueConfig.options.length)
+          ];
+          return randomOption.id;
+        }
+      }
+      return '';
+
     default:
       return Math.floor(Math.random() * 100);
   }
