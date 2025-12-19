@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useRef} from 'react';
+import React, {useState, useEffect, useRef, useMemo} from 'react';
 import {View, StyleSheet, SectionList, TouchableOpacity, Animated, Alert, ScrollView} from 'react-native';
 import {GestureHandlerRootView, GestureDetector, Gesture} from 'react-native-gesture-handler';
 import {runOnJS} from 'react-native-reanimated';
@@ -119,6 +119,9 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
         data: groups[dayKey],
       }));
   };
+
+  // Memoize grouped events to avoid recalculating on every render
+  const groupedEvents = useMemo(() => groupEventsByDay(events), [events]);
 
   const handleEditNote = (event: Event) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -565,7 +568,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
           </Text>
         </TouchableOpacity>
         
-        <View style={styles.dayHeader}>
+        <View style={styles.dayHeaderCalendar}>
           <Text variant="heading">{dayLabel}</Text>
         </View>
         
@@ -739,9 +742,14 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       <View style={viewType === 'calendar' ? styles.eventsSectionCalendar : styles.eventsSection}>
         {viewType === 'list' ? (
           <SectionList
-            sections={groupEventsByDay(events)}
+            sections={groupedEvents}
             keyExtractor={item => item.id}
             contentContainerStyle={styles.list}
+            removeClippedSubviews={true}
+            maxToRenderPerBatch={10}
+            updateCellsBatchingPeriod={50}
+            initialNumToRender={20}
+            windowSize={10}
             renderSectionHeader={({section: {title, data}}) => (
               <View style={styles.dayHeader}>
                 <View style={styles.dayHeaderContent}>
@@ -892,6 +900,10 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.md,
     backgroundColor: theme.colors.surface,
     marginBottom: theme.spacing.sm,
+  },
+  dayHeaderCalendar: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
   },
   dayHeaderContent: {
     flexDirection: 'row',

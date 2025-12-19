@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     height: Platform.OS === 'ios' ? 150 : 50,
   },
   pickerItem: {
-    fontSize: theme.typography.fontSize.lg,
+    fontSize: theme.typography.fontSize.xxxl,
     color: theme.colors.text,
     height: Platform.OS === 'ios' ? 150 : undefined,
   },
