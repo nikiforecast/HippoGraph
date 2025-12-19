@@ -1,6 +1,6 @@
 export type ValueType = 'none' | 'units' | 'rating' | 'size' | 'traffic_lights' | 'custom';
 
-export type UnitType = 'volume' | 'duration' | 'distance' | 'weight' | 'height';
+export type UnitType = 'volume' | 'duration' | 'distance' | 'weight' | 'height' | 'measurements';
 
 // Custom value option
 export interface CustomValueOption {
@@ -20,11 +20,12 @@ export interface CustomValueConfig {
 // Specific units for each unit type
 export type VolumeUnit = 'ml' | 'litres';
 export type DurationUnit = 'seconds' | 'minutes' | 'hours';
-export type DistanceUnit = 'cm' | 'metres' | 'km' | 'inches' | 'feet' | 'miles';
+export type DistanceUnit = 'km' | 'miles';
 export type WeightUnit = 'kg' | 'pounds';
 export type HeightUnit = 'metric' | 'imperial';
+export type MeasurementsUnit = 'cm' | 'metres' | 'inches' | 'feet';
 
-export type SpecificUnit = VolumeUnit | DurationUnit | DistanceUnit | WeightUnit | HeightUnit;
+export type SpecificUnit = VolumeUnit | DurationUnit | DistanceUnit | WeightUnit | HeightUnit | MeasurementsUnit;
 
 export type RatingSubType = 'stars' | 'numbers' | 'levels';
 

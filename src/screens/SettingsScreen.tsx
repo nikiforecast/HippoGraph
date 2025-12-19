@@ -7,7 +7,6 @@ import {Card, Text, theme, Tabs, Button} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType} from '../types';
 import CreateEventTypeModal from './CreateEventTypeModal';
-import {generateTestData} from '../utils/generateTestData';
 
 interface SettingsScreenProps {
   onBack?: () => void;
@@ -72,18 +71,21 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   };
 
   const handleEventTypeCreated = async () => {
+    // Get the current type IDs before reloading
+    const existingTypeIds = new Set(eventTypes.map(t => t.id));
+    
     await loadEventTypes();
     const types = await StorageService.getEventTypes();
     const enabled = await StorageService.getEnabledEventTypes();
     
     // Get current enabled set
     const currentEnabled = enabled !== null ? new Set(enabled) : new Set<string>();
-    const currentTypeIds = new Set(types.map(t => t.id));
     
-    // Find types that exist but aren't enabled (new types)
+    // Only enable truly NEW types (types that didn't exist before)
     let hasNewTypes = false;
     types.forEach(type => {
-      if (!currentEnabled.has(type.id)) {
+      // Only enable if this is a NEW type (not in existingTypeIds) and not already enabled
+      if (!existingTypeIds.has(type.id) && !currentEnabled.has(type.id)) {
         currentEnabled.add(type.id);
         hasNewTypes = true;
       }
@@ -117,39 +119,6 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
               loadEventTypes();
             } catch (error) {
               console.error('Error deleting event type:', error);
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  const handleGenerateTestData = async () => {
-    Alert.alert(
-      'Generate Test Data',
-      'This will create sample events for the past 3 months using your enabled event types. Continue?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Generate',
-          onPress: async () => {
-            try {
-              await generateTestData();
-              Alert.alert(
-                'Success!',
-                'Test data has been generated. Check your Events and Hippographs tabs to see the results.',
-                [{text: 'OK'}]
-              );
-            } catch (error) {
-              console.error('Error generating test data:', error);
-              Alert.alert(
-                'Error',
-                'Failed to generate test data. Make sure you have some enabled event types first.',
-                [{text: 'OK'}]
-              );
             }
           },
         },
@@ -306,31 +275,12 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
             <Button
               title="+ Add event type"
               onPress={() => setCreateModalVisible(true)}
-              variant="primary"
+              variant="dashed"
               size="medium"
               fullWidth
               style={styles.addEventTypeButton}
             />
           )}
-        </View>
-
-        {/* Developer Tools Section */}
-        <View style={styles.section}>
-          <Text variant="label" style={styles.sectionTitle}>
-            Developer Tools
-          </Text>
-          <Card padding="md">
-            <Text variant="body" color="textSecondary" style={styles.devToolsDescription}>
-              Generate sample event data for the past 3 months to test how the app looks with real usage.
-            </Text>
-            <Button
-              title="Generate 3 Months of Test Data"
-              onPress={handleGenerateTestData}
-              variant="secondary"
-              size="medium"
-              style={styles.devButton}
-            />
-          </Card>
         </View>
       </ScrollView>
 
@@ -461,16 +411,6 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: 'center',
-  },
-  sectionTitle: {
-    marginBottom: theme.spacing.md,
-  },
-  devToolsDescription: {
-    marginBottom: theme.spacing.md,
-    lineHeight: 20,
-  },
-  devButton: {
-    marginTop: theme.spacing.sm,
   },
 });
 

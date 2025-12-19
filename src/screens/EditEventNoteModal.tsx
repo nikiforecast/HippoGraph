@@ -18,16 +18,53 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {Text, Button, theme, Card} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, SpecificUnit, DistanceUnit, WeightUnit, HeightUnit, CustomValueConfig, CustomValueOption} from '../types';
+import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, SpecificUnit, DistanceUnit, WeightUnit, HeightUnit, MeasurementsUnit, CustomValueConfig, CustomValueOption} from '../types';
 import DurationPicker from '../components/DurationPicker';
-import VolumePicker from '../components/VolumePicker';
-import DistancePicker from '../components/DistancePicker';
-import WeightPicker from '../components/WeightPicker';
-import HeightPicker from '../components/HeightPicker';
+import {Picker} from '@react-native-picker/picker';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const ITEM_WIDTH = 140; // Fixed width for each card
 const ITEM_SPACING = 12;
+
+// Unit labels mapping
+const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: string}[]> = {
+  volume: [
+    {value: 'ml', label: 'Millilitres (ml)'},
+    {value: 'litres', label: 'Litres (L)'},
+  ],
+  duration: [
+    {value: 'seconds', label: 'Seconds'},
+    {value: 'minutes', label: 'Minutes'},
+    {value: 'hours', label: 'Hours'},
+  ],
+  measurements: [
+    {value: 'cm', label: 'Centimetres (cm)'},
+    {value: 'metres', label: 'Metres (m)'},
+    {value: 'inches', label: 'Inches (in)'},
+    {value: 'feet', label: 'Feet (ft)'},
+  ],
+  distance: [
+    {value: 'km', label: 'Kilometres (km)'},
+    {value: 'miles', label: 'Miles (mi)'},
+  ],
+  weight: [
+    {value: 'kg', label: 'Kilograms (kg)'},
+    {value: 'pounds', label: 'Pounds (lb)'},
+  ],
+  height: [
+    {value: 'metric', label: 'Metric (cm/m)'},
+    {value: 'imperial', label: 'Imperial (ft/in)'},
+  ],
+};
+
+const getShortUnitLabel = (unitType: UnitType, specificUnit: SpecificUnit): string => {
+  const units = SPECIFIC_UNITS[unitType];
+  const unit = units?.find(u => u.value === specificUnit);
+  if (!unit) return specificUnit;
+  // Extract short form from label like "Centimetres (cm)" -> "cm"
+  const match = unit.label.match(/\(([^)]+)\)/);
+  return match ? match[1] : unit.label;
+};
 
 interface EditEventNoteModalProps {
   visible: boolean;
@@ -76,6 +113,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [valueConfigDistances, setValueConfigDistances] = useState<Record<string, {value: string, unit: DistanceUnit}>>({});
   const [valueConfigWeights, setValueConfigWeights] = useState<Record<string, {value: string, unit: WeightUnit}>>({});
   const [valueConfigHeights, setValueConfigHeights] = useState<Record<string, {value: string, unit: HeightUnit}>>({});
+  const [valueConfigMeasurements, setValueConfigMeasurements] = useState<Record<string, string>>({});
   // Track which Done buttons have been clicked (shows checkmark instead)
   const [doneClicked, setDoneClicked] = useState<Record<string, boolean>>({});
   const [legacyValueDone, setLegacyValueDone] = useState(false);
@@ -235,6 +273,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           const newDistances: Record<string, {value: string, unit: DistanceUnit}> = {};
           const newWeights: Record<string, {value: string, unit: WeightUnit}> = {};
           const newHeights: Record<string, {value: string, unit: HeightUnit}> = {};
+          const newMeasurements: Record<string, string> = {};
           selectedType.valueConfigs.forEach(config => {
             newValues[config.id] = '';
             if (config.unitType === 'duration') {
@@ -247,6 +286,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               newWeights[config.id] = {value: '', unit: (config.specificUnit as WeightUnit) || 'kg'};
             } else if (config.unitType === 'height') {
               newHeights[config.id] = {value: '', unit: (config.specificUnit as HeightUnit) || 'metric'};
+            } else if (config.unitType === 'measurements') {
+              newMeasurements[config.id] = '';
             }
           });
           setValueConfigValues(newValues);
@@ -255,6 +296,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           setValueConfigDistances(newDistances);
           setValueConfigWeights(newWeights);
           setValueConfigHeights(newHeights);
+          setValueConfigMeasurements(newMeasurements);
         } else if (event && event.typeId === selectedTypeId && event.values) {
           // Load existing values from event
           const loadedValues: Record<string, string> = {};
@@ -263,6 +305,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           const loadedDistances: Record<string, {value: string, unit: DistanceUnit}> = {};
           const loadedWeights: Record<string, {value: string, unit: WeightUnit}> = {};
           const loadedHeights: Record<string, {value: string, unit: HeightUnit}> = {};
+          const loadedMeasurements: Record<string, string> = {};
           
           selectedType.valueConfigs.forEach(config => {
             const value = event.values?.[config.id];
@@ -328,6 +371,16 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 };
               }
               loadedValues[config.id] = '';
+            } else if (config.unitType === 'measurements' && value) {
+              // Measurements are stored in cm, convert to display unit
+              const numValue = parseFloat(value.toString()); // stored in cm
+              const unit = config.specificUnit || 'cm';
+              let displayValue = numValue;
+              if (unit === 'metres') displayValue = numValue / 100;
+              else if (unit === 'inches') displayValue = numValue / 2.54;
+              else if (unit === 'feet') displayValue = numValue / 30.48;
+              loadedMeasurements[config.id] = displayValue.toString();
+              loadedValues[config.id] = '';
             } else {
               loadedValues[config.id] = value?.toString() || '';
             }
@@ -338,6 +391,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           setValueConfigDistances(loadedDistances);
           setValueConfigWeights(loadedWeights);
           setValueConfigHeights(loadedHeights);
+          setValueConfigMeasurements(loadedMeasurements);
         }
         // Reset legacy single value fields
         setEventValue('');
@@ -626,7 +680,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               const numValue = parseFloat(volume.value);
               if (numValue > 0) {
                 // Convert to ml if needed (litres * 1000)
-                const valueInMl = volume.unit === 'litres' ? numValue * 1000 : numValue;
+                const unit = config.specificUnit || 'ml';
+                const valueInMl = unit === 'litres' ? numValue * 1000 : numValue;
                 values![config.id] = valueInMl;
               }
             }
@@ -636,12 +691,11 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               const numValue = parseFloat(distance.value);
               if (numValue > 0) {
                 // Convert to cm (base unit)
+                const unit = config.specificUnit || 'metres';
                 let valueInCm = numValue;
-                if (distance.unit === 'metres') valueInCm = numValue * 100;
-                else if (distance.unit === 'km') valueInCm = numValue * 100000;
-                else if (distance.unit === 'inches') valueInCm = numValue * 2.54;
-                else if (distance.unit === 'feet') valueInCm = numValue * 30.48;
-                else if (distance.unit === 'miles') valueInCm = numValue * 160934.4;
+                if (unit === 'metres') valueInCm = numValue * 100;
+                else if (unit === 'km') valueInCm = numValue * 100000;
+                else if (unit === 'miles') valueInCm = numValue * 160934.4;
                 values![config.id] = valueInCm;
               }
             }
@@ -651,7 +705,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               const numValue = parseFloat(weight.value);
               if (numValue > 0) {
                 // Convert to kg (base unit)
-                const valueInKg = weight.unit === 'pounds' ? numValue / 2.20462 : numValue;
+                const unit = config.specificUnit || 'kg';
+                const valueInKg = unit === 'pounds' ? numValue / 2.20462 : numValue;
                 values![config.id] = valueInKg;
               }
             }
@@ -659,8 +714,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             const height = valueConfigHeights[config.id];
             if (height && height.value) {
               // Convert to cm (base unit)
+              const unit = config.specificUnit || 'metric';
               let valueInCm = 0;
-              if (height.unit === 'metric') {
+              if (unit === 'metric') {
                 valueInCm = parseFloat(height.value) || 0;
               } else {
                 // Imperial: format is "feet.inches"
@@ -670,6 +726,20 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 valueInCm = feet * 30.48 + inches * 2.54;
               }
               if (valueInCm > 0) {
+                values![config.id] = valueInCm;
+              }
+            }
+          } else if (config.unitType === 'measurements') {
+            const measurement = valueConfigMeasurements[config.id];
+            if (measurement) {
+              const numValue = parseFloat(measurement);
+              if (numValue > 0) {
+                // Convert to cm (base unit)
+                const unit = config.specificUnit || 'cm';
+                let valueInCm = numValue;
+                if (unit === 'metres') valueInCm = numValue * 100;
+                else if (unit === 'inches') valueInCm = numValue * 2.54;
+                else if (unit === 'feet') valueInCm = numValue * 30.48;
                 values![config.id] = valueInCm;
               }
             }
@@ -1002,6 +1072,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                           } else if (config.unitType === 'height') {
                             const height = valueConfigHeights[config.id];
                             return height && height.value && parseFloat(height.value) > 0;
+                          } else if (config.unitType === 'measurements') {
+                            const measurement = valueConfigMeasurements[config.id];
+                            return measurement && parseFloat(measurement) > 0;
                           } else if (config.valueType === 'custom') {
                             // For custom values, check if anything is selected
                             const val = valueConfigValues[config.id];
@@ -1051,8 +1124,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                             <Card padding="md" style={styles.valueConfigCard}>
                               <View style={styles.valueConfigCardHeader}>
                                 <Text variant="label" style={styles.unitTypeLabel}>
-                                  {config.valueType === 'units' && config.unitType
-                                    ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
+                                  {config.valueType === 'units' && config.unitType && config.specificUnit
+                                    ? `${config.label} (${getShortUnitLabel(config.unitType, config.specificUnit)})`
                                     : config.valueType === 'rating'
                                     ? 'Rating'
                                     : config.label}
@@ -1102,90 +1175,95 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 },
                               })}
                             />
-                          ) : config.unitType === 'volume' ? (
-                            <VolumePicker
-                              value={valueConfigVolumes[config.id]?.value || ''}
-                              unit={valueConfigVolumes[config.id]?.unit || (config.specificUnit as VolumeUnit) || 'ml'}
-                              onValueChange={(v) => setValueConfigVolumes({
-                                ...valueConfigVolumes,
-                                [config.id]: {
-                                  ...valueConfigVolumes[config.id],
-                                  value: v,
-                                  unit: valueConfigVolumes[config.id]?.unit || (config.specificUnit as VolumeUnit) || 'ml',
-                                },
-                              })}
-                              onUnitChange={(u) => setValueConfigVolumes({
-                                ...valueConfigVolumes,
-                                [config.id]: {
-                                  ...valueConfigVolumes[config.id],
-                                  value: valueConfigVolumes[config.id]?.value || '',
-                                  unit: u,
-                                },
-                              })}
-                            />
-                          ) : config.unitType === 'distance' ? (
-                            <DistancePicker
-                              value={valueConfigDistances[config.id]?.value || ''}
-                              unit={valueConfigDistances[config.id]?.unit || (config.specificUnit as DistanceUnit) || 'metres'}
-                              onValueChange={(v) => setValueConfigDistances({
-                                ...valueConfigDistances,
-                                [config.id]: {
-                                  ...valueConfigDistances[config.id],
-                                  value: v,
-                                  unit: valueConfigDistances[config.id]?.unit || (config.specificUnit as DistanceUnit) || 'metres',
-                                },
-                              })}
-                              onUnitChange={(u) => setValueConfigDistances({
-                                ...valueConfigDistances,
-                                [config.id]: {
-                                  ...valueConfigDistances[config.id],
-                                  value: valueConfigDistances[config.id]?.value || '',
-                                  unit: u,
-                                },
-                              })}
-                            />
-                          ) : config.unitType === 'weight' ? (
-                            <WeightPicker
-                              value={valueConfigWeights[config.id]?.value || ''}
-                              unit={valueConfigWeights[config.id]?.unit || (config.specificUnit as WeightUnit) || 'kg'}
-                              onValueChange={(v) => setValueConfigWeights({
-                                ...valueConfigWeights,
-                                [config.id]: {
-                                  ...valueConfigWeights[config.id],
-                                  value: v,
-                                  unit: valueConfigWeights[config.id]?.unit || (config.specificUnit as WeightUnit) || 'kg',
-                                },
-                              })}
-                              onUnitChange={(u) => setValueConfigWeights({
-                                ...valueConfigWeights,
-                                [config.id]: {
-                                  ...valueConfigWeights[config.id],
-                                  value: valueConfigWeights[config.id]?.value || '',
-                                  unit: u,
-                                },
-                              })}
-                            />
-                          ) : config.unitType === 'height' ? (
-                            <HeightPicker
-                              value={valueConfigHeights[config.id]?.value || ''}
-                              unit={valueConfigHeights[config.id]?.unit || (config.specificUnit as HeightUnit) || 'metric'}
-                              onValueChange={(v) => setValueConfigHeights({
-                                ...valueConfigHeights,
-                                [config.id]: {
-                                  ...valueConfigHeights[config.id],
-                                  value: v,
-                                  unit: valueConfigHeights[config.id]?.unit || (config.specificUnit as HeightUnit) || 'metric',
-                                },
-                              })}
-                              onUnitChange={(u) => setValueConfigHeights({
-                                ...valueConfigHeights,
-                                [config.id]: {
-                                  ...valueConfigHeights[config.id],
-                                  value: valueConfigHeights[config.id]?.value || '',
-                                  unit: u,
-                                },
-                              })}
-                            />
+                          ) : config.unitType && config.specificUnit ? (
+                            (() => {
+                              // Handle all unit types (volume, distance, weight, height, measurements) with a simple picker
+                              const unitLabel = getShortUnitLabel(config.unitType, config.specificUnit);
+                              
+                              // Get current value based on unit type
+                              let currentValue = '0';
+                              if (config.unitType === 'volume') {
+                                currentValue = valueConfigVolumes[config.id]?.value || '0';
+                              } else if (config.unitType === 'distance') {
+                                currentValue = valueConfigDistances[config.id]?.value || '0';
+                              } else if (config.unitType === 'weight') {
+                                currentValue = valueConfigWeights[config.id]?.value || '0';
+                              } else if (config.unitType === 'height') {
+                                currentValue = valueConfigHeights[config.id]?.value || '0';
+                              } else if (config.unitType === 'measurements') {
+                                currentValue = valueConfigMeasurements[config.id] || '0';
+                              }
+                              
+                              // Determine max value based on unit type
+                              let maxValue = 10000;
+                              if (config.unitType === 'volume') {
+                                maxValue = config.specificUnit === 'litres' ? 100 : 1000;
+                              } else if (config.unitType === 'measurements') {
+                                maxValue = 10000;
+                              } else if (config.unitType === 'distance') {
+                                maxValue = config.specificUnit === 'km' || config.specificUnit === 'miles' ? 1000 : 10000;
+                              } else if (config.unitType === 'weight') {
+                                maxValue = 1000;
+                              }
+                              
+                              const valueArray = Array.from({length: maxValue + 1}, (_, i) => i.toString());
+                              
+                              const handleValueChange = (v: string) => {
+                                if (config.unitType === 'volume') {
+                                  setValueConfigVolumes({
+                                    ...valueConfigVolumes,
+                                    [config.id]: {
+                                      value: v,
+                                      unit: config.specificUnit as VolumeUnit,
+                                    },
+                                  });
+                                } else if (config.unitType === 'distance') {
+                                  setValueConfigDistances({
+                                    ...valueConfigDistances,
+                                    [config.id]: {
+                                      value: v,
+                                      unit: config.specificUnit as DistanceUnit,
+                                    },
+                                  });
+                                } else if (config.unitType === 'weight') {
+                                  setValueConfigWeights({
+                                    ...valueConfigWeights,
+                                    [config.id]: {
+                                      value: v,
+                                      unit: config.specificUnit as WeightUnit,
+                                    },
+                                  });
+                                } else if (config.unitType === 'height') {
+                                  setValueConfigHeights({
+                                    ...valueConfigHeights,
+                                    [config.id]: {
+                                      value: v,
+                                      unit: config.specificUnit as HeightUnit,
+                                    },
+                                  });
+                                } else if (config.unitType === 'measurements') {
+                                  setValueConfigMeasurements({
+                                    ...valueConfigMeasurements,
+                                    [config.id]: v,
+                                  });
+                                }
+                              };
+                              
+                              return (
+                                <View style={styles.pickerContainer}>
+                                  <Picker
+                                    selectedValue={currentValue}
+                                    onValueChange={handleValueChange}
+                                    style={styles.picker}
+                                    itemStyle={styles.pickerItem}>
+                                    {valueArray.map(v => (
+                                      <Picker.Item key={v} label={v} value={v} />
+                                    ))}
+                                  </Picker>
+                                  <Text variant="caption" style={styles.unitLabel}>{unitLabel}</Text>
+                                </View>
+                              );
+                            })()
                           ) : config.valueType === 'rating' ? (
                             (() => {
                               const ratingSubType = config.ratingSubType || 'stars'; // Default to stars for backward compatibility
@@ -2461,11 +2539,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   pickerContainer: {
-    backgroundColor: theme.colors.surfaceElevated,
-    borderTopLeftRadius: theme.borderRadius.xl,
-    borderTopRightRadius: theme.borderRadius.xl,
-    paddingBottom: theme.spacing.xl,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  picker: {
+    width: '100%',
+    height: Platform.OS === 'ios' ? 150 : 50,
+  },
+  pickerItem: {
+    fontSize: theme.typography.fontSize.lg,
+    color: theme.colors.text,
+    height: Platform.OS === 'ios' ? 150 : undefined,
+  },
+  unitLabel: {
+    marginTop: Platform.OS === 'ios' ? -theme.spacing.md : theme.spacing.xs,
+    color: theme.colors.textSecondary,
+    fontWeight: theme.typography.fontWeight.semibold,
   },
   pickerHeader: {
     flexDirection: 'row',
@@ -2483,8 +2572,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   picker: {
-    height: 200,
     width: '100%',
+    height: Platform.OS === 'ios' ? 150 : 50,
+  },
+  pickerItem: {
+    fontSize: theme.typography.fontSize.lg,
+    color: theme.colors.text,
+    height: Platform.OS === 'ios' ? 150 : undefined,
+  },
+  unitLabel: {
+    marginTop: Platform.OS === 'ios' ? -theme.spacing.md : theme.spacing.xs,
+    color: theme.colors.textSecondary,
+    fontWeight: theme.typography.fontWeight.semibold,
   },
 });
 

@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import {theme} from '../theme';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'dashed';
 export type ButtonSize = 'small' | 'medium' | 'large';
 
 interface ButtonProps {
@@ -59,7 +59,7 @@ export const Button: React.FC<ButtonProps> = ({
       activeOpacity={0.7}>
       {loading ? (
         <ActivityIndicator
-          color={variant === 'primary' ? '#FFFFFF' : theme.colors.primary}
+          color={(variant === 'primary' || variant === 'secondary') ? '#FFFFFF' : theme.colors.primary}
           size="small"
         />
       ) : (
@@ -91,6 +91,13 @@ const styles = StyleSheet.create({
   },
   ghost: {
     backgroundColor: 'transparent',
+  },
+  dashed: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 2,
+    borderColor: theme.colors.border,
+    borderStyle: 'dashed',
+    borderRadius: theme.borderRadius.lg,
   },
   
   // Sizes
@@ -124,6 +131,9 @@ const styles = StyleSheet.create({
     color: theme.colors.primary,
   },
   text_ghost: {
+    color: theme.colors.primary,
+  },
+  text_dashed: {
     color: theme.colors.primary,
   },
   

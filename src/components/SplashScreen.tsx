@@ -8,7 +8,7 @@ export const SplashScreen = () => {
     <View style={styles.container}>
       <View style={styles.content}>
         <LottieView
-          source={require('../../assets/animations/gear-spin.json')}
+          source={require('../../assets/animations/hippo.json')}
           autoPlay
           loop
           style={styles.animation}
@@ -24,7 +24,7 @@ export const SplashScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
+    backgroundColor: '#131628',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -32,8 +32,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   animation: {
-    width: 120,
-    height: 120,
+    width: 280,
+    height: 200,
     marginBottom: theme.spacing.lg,
   },
   appName: {
@@ -42,6 +42,7 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
   },
 });
+
 
 
 

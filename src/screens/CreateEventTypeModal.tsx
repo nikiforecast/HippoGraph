@@ -7,11 +7,15 @@ import {
   Alert,
   ScrollView,
   Animated,
+  Keyboard,
+  Dimensions,
+  Platform,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
-import {BottomModal, Text, Button, theme} from '../design-system';
+import {BottomModal, Text, Button, Card, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType, CustomValueConfig, CustomValueOption, CustomValueSelectionType} from '../types';
 
@@ -30,13 +34,13 @@ const VALUE_TYPES: {value: ValueType, label: string, description?: string}[] = [
   {value: 'rating', label: 'Rating', description: 'Stars (1 to 5)'},
   {value: 'size', label: 'Size', description: 'Small, Medium, Large'},
   {value: 'traffic_lights', label: 'Traffic Lights', description: 'Red, Amber, Green'},
-  {value: 'custom', label: 'Custom Values', description: 'Your own options'},
+  {value: 'custom', label: 'Custom values', description: 'Your own options'},
 ];
 
 const UNIT_TYPES: {value: UnitType, label: string, icon?: string}[] = [
   {value: 'volume', label: 'Volume', icon: '🧪'},
-  {value: 'duration', label: 'Duration', icon: '⏱️'},
-  {value: 'distance', label: 'Distance', icon: '📏'},
+  {value: 'measurements', label: 'Measurements', icon: '📏'},
+  {value: 'distance', label: 'Distance', icon: '🗺️'},
   {value: 'weight', label: 'Weight', icon: '⚖️'},
   {value: 'height', label: 'Height', icon: '📐'},
 ];
@@ -65,12 +69,14 @@ const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: string}[]> =
     {value: 'minutes', label: 'Minutes'},
     {value: 'hours', label: 'Hours'},
   ],
-  distance: [
+  measurements: [
     {value: 'cm', label: 'Centimetres (cm)'},
     {value: 'metres', label: 'Metres (m)'},
-    {value: 'km', label: 'Kilometres (km)'},
     {value: 'inches', label: 'Inches (in)'},
     {value: 'feet', label: 'Feet (ft)'},
+  ],
+  distance: [
+    {value: 'km', label: 'Kilometres (km)'},
     {value: 'miles', label: 'Miles (mi)'},
   ],
   weight: [
@@ -104,6 +110,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [customValueOptions, setCustomValueOptions] = useState<CustomValueOption[]>([]);
   const [newOptionLabel, setNewOptionLabel] = useState<string>('');
   const [focusedOptionId, setFocusedOptionId] = useState<string | null>(null);
+  const [selectionTypeExpanded, setSelectionTypeExpanded] = useState(false);
   
   // State for navigation stack and value selection
   const [navigationStack, setNavigationStack] = useState<string[]>([]);
@@ -113,6 +120,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   
   // Refs
   const scrollViewRef = useRef<ScrollView>(null);
+  const colorScaleAnims = useRef(COLORS.map(() => new Animated.Value(1))).current;
 
   // Debug logging
   useEffect(() => {
@@ -192,7 +200,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
   const generateValueLabel = (valueType: ValueType, unitType?: UnitType, specificUnit?: SpecificUnit, ratingSubType?: RatingSubType): string => {
     if (valueType === 'units' && unitType) {
-      // Capitalize first letter - just return the unit type name, not the specific unit
+      // If specific unit is provided, return its label
+      if (specificUnit && SPECIFIC_UNITS[unitType]) {
+        const specificUnitData = SPECIFIC_UNITS[unitType].find(su => su.value === specificUnit);
+        if (specificUnitData) {
+          return specificUnitData.label;
+        }
+      }
+      // Otherwise, capitalize first letter of unit type name
       const unitLabel = unitType.charAt(0).toUpperCase() + unitType.slice(1);
       return unitLabel;
     }
@@ -209,6 +224,49 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     return typeLabel;
   };
 
+  const handleEditValue = (config: ValueConfig) => {
+    console.log('handleEditValue called with config:', config);
+    
+    // Set editing mode
+    setEditingValueId(config.id);
+    
+    // Pre-populate fields based on value type
+    if (config.valueType === 'custom') {
+      // Handle custom value editing
+      setNewOptionLabel(config.label);
+      setCustomValueSelectionType(config.customValueConfig?.selectionType || 'single');
+      setCustomValueOptions(config.customValueConfig?.options || []);
+      setSelectionTypeExpanded(false);
+      setNavigationStack(['custom']);
+    } else if (config.valueType === 'units' && config.unitType) {
+      // Handle units editing
+      setNewValueType('units');
+      setNewUnitType(config.unitType);
+      setNewSpecificUnit(config.specificUnit || 'minutes');
+      // Set the unit type as selected so the Done button is enabled
+      setSelectedUnitTypes(new Set([config.unitType]));
+      // Duration is now a top-level type, don't navigate into sub-screens
+      if (config.unitType === 'duration') {
+        setNavigationStack([]);
+      } else {
+        setNavigationStack(['units', config.unitType]);
+      }
+    } else if (config.valueType === 'rating' && config.ratingSubType) {
+      // Handle rating editing
+      setNewValueType('rating');
+      // Set the rating subtype as selected so the Done button is enabled
+      setSelectedRatingSubTypes(new Set([config.ratingSubType]));
+      setNavigationStack(['rating']);
+    } else {
+      // Handle other types (size, traffic_lights) - now under rating parent
+      setNewValueType(config.valueType);
+      setNavigationStack(['rating']);
+    }
+    
+    // Open the modal
+    setIsAddingValue(true);
+  };
+
   const handleAddValue = () => {
     console.log('handleAddValue called');
     console.log('Selected value types:', Array.from(selectedValueTypes));
@@ -216,14 +274,38 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
     if (editingValueId) {
       // Edit mode: update single existing value config
-      const label = generateValueLabel(newValueType, newUnitType, newSpecificUnit);
-    const newConfig: ValueConfig = {
-        id: editingValueId,
-      label,
-      valueType: newValueType,
-      unitType: newValueType === 'units' ? newUnitType : undefined,
-      specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
-    };
+      const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
+      let newConfig: ValueConfig;
+      
+      if (existingConfig?.valueType === 'rating') {
+        // For rating types, get the selected rating subtype from the navigation stack
+        const ratingSubType = navigationStack.length > 1 ? navigationStack[1] as RatingSubType : existingConfig.ratingSubType;
+        let label = 'Rating';
+        if (ratingSubType === 'stars') {
+          label = 'Rating (Stars 1-5)';
+        } else if (ratingSubType === 'numbers') {
+          label = 'Rating (Numbers 1-10)';
+        } else if (ratingSubType === 'levels') {
+          label = 'Rating (Very low - Very high)';
+        }
+        newConfig = {
+          id: editingValueId,
+          label,
+          valueType: 'rating',
+          ratingSubType: ratingSubType,
+        };
+      } else {
+        // For units and other types
+        const label = generateValueLabel(newValueType, newUnitType, newSpecificUnit);
+        newConfig = {
+          id: editingValueId,
+          label,
+          valueType: newValueType,
+          unitType: newValueType === 'units' ? newUnitType : undefined,
+          specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
+        };
+      }
+      
       setValueConfigs(prev => prev.map(vc => 
         vc.id === editingValueId ? newConfig : vc
       ));
@@ -236,6 +318,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       setNavigationStack([]);
       setSelectedValueTypes(new Set());
       setSelectedUnitTypes(new Set());
+      setSelectedRatingSubTypes(new Set());
     } else {
       // Add mode: create ValueConfigs for all selected value types
       const newConfigs: ValueConfig[] = [];
@@ -350,6 +433,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setSelectedValueTypes(new Set());
     setSelectedUnitTypes(new Set());
     setSelectedRatingSubTypes(new Set());
+    setSelectionTypeExpanded(false);
+    setNewOptionLabel('');
+    setCustomValueSelectionType('single');
+    setCustomValueOptions([]);
+    setFocusedOptionId(null);
   };
 
   // Debug logging for isAddingValue state
@@ -409,105 +497,108 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     <BottomModal
         visible={visible}
         onClose={isAddingValue ? handleCancelAddValue : onClose}
-        title={isAddingValue ? 'Add value' : (eventType ? 'Edit event type' : 'Create event type')}
+        title={isAddingValue ? (editingValueId ? 'Edit value' : 'Add value') : (eventType ? 'Edit event type' : 'Create event type')}
         subtitle={isAddingValue 
           ? undefined 
           : (eventType ? 'Update the event type details' : 'Add a new type of event to track')}
       footer={
-        isAddingValue && navigationStack.length === 0 ? (
-          // Only show Done button on main menu
-          <View style={styles.doneButtonContainer}>
-          <Button
-            title="Done"
-            onPress={handleAddValue}
-            variant="primary"
-            size="medium"
-            fullWidth
-          />
-          </View>
-        ) : isAddingValue && navigationStack.length === 1 && (navigationStack[0] === 'units' || navigationStack[0] === 'rating') ? (
-          // Show Done button on unit type or rating subtype selection to go back to main menu
-          <View style={styles.doneButtonContainer}>
-            <Button
-              title="Done"
-              onPress={() => setNavigationStack([])}
-              variant="primary"
-              size="medium"
-              fullWidth
-            />
-          </View>
-        ) : isAddingValue && navigationStack.length === 1 && navigationStack[0] === 'custom' ? (
-          // Show Done button on custom value configuration
-          <View style={styles.doneButtonContainer}>
-            <Button
-              title="Done"
-              onPress={() => {
-                if (!newOptionLabel.trim()) {
-                  Alert.alert('Error', 'Please enter a name for this value');
-                  return;
-                }
-                
-                // For single/multi select types, validate options
-                if (customValueSelectionType === 'single' || customValueSelectionType === 'multi') {
-                  const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
-                  
-                  if (validOptions.length === 0) {
-                    Alert.alert('Error', 'Please add at least one option');
-                    return;
-                  }
-                  
-                  const newConfig: ValueConfig = {
-                    id: Date.now().toString() + Math.random(),
-                    label: newOptionLabel.trim(),
-                    valueType: 'custom',
-                    customValueConfig: {
-                      selectionType: customValueSelectionType,
-                      options: validOptions,
-                    },
-                  };
+        isAddingValue && navigationStack.length === 1 && navigationStack[0] === 'custom' ? (
+          // Show Done/Save button on custom value configuration - only if conditions are met
+          (() => {
+            const hasValidName = newOptionLabel.trim() !== '';
+            const needsOptions = customValueSelectionType === 'single' || customValueSelectionType === 'multi';
+            const hasValidOptions = customValueOptions.filter(o => o.label.trim() !== '').length > 0;
+            const shouldShowButton = hasValidName && (!needsOptions || hasValidOptions);
+            
+            return shouldShowButton ? (
+              <View style={styles.doneButtonContainer}>
+                <Button
+                  title={editingValueId ? "Save" : "Done"}
+                  onPress={() => {
+                    if (!newOptionLabel.trim()) {
+                      Alert.alert('Error', 'Please enter a name for this value');
+                      return;
+                    }
+                    
+                    // For single/multi select types, validate options
+                    if (customValueSelectionType === 'single' || customValueSelectionType === 'multi') {
+                      const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
+                      
+                      if (validOptions.length === 0) {
+                        Alert.alert('Error', 'Please add at least one option');
+                        return;
+                      }
+                      
+                      const newConfig: ValueConfig = {
+                        id: editingValueId || (Date.now().toString() + Math.random()),
+                        label: newOptionLabel.trim(),
+                        valueType: 'custom',
+                        customValueConfig: {
+                          selectionType: customValueSelectionType,
+                          options: validOptions,
+                        },
+                      };
 
-                  console.log('Creating custom value config:', JSON.stringify(newConfig, null, 2));
-                  setValueConfigs(prev => {
-                    const updated = [...prev, newConfig];
-                    console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
-                    return updated;
-                  });
-                } else {
-                  // For number/text types, no options needed
-                  const newConfig: ValueConfig = {
-                    id: Date.now().toString() + Math.random(),
-                    label: newOptionLabel.trim(),
-                    valueType: 'custom',
-                    customValueConfig: {
-                      selectionType: customValueSelectionType,
-                    },
-                  };
+                      console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
+                      
+                      if (editingValueId) {
+                        // Edit mode: update existing
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === editingValueId ? newConfig : vc
+                        ));
+                      } else {
+                        // Add mode: create new
+                        setValueConfigs(prev => {
+                          const updated = [...prev, newConfig];
+                          console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
+                          return updated;
+                        });
+                      }
+                    } else {
+                      // For number/text types, no options needed
+                      const newConfig: ValueConfig = {
+                        id: editingValueId || (Date.now().toString() + Math.random()),
+                        label: newOptionLabel.trim(),
+                        valueType: 'custom',
+                        customValueConfig: {
+                          selectionType: customValueSelectionType,
+                        },
+                      };
 
-                  console.log('Creating custom value config:', JSON.stringify(newConfig, null, 2));
-                  setValueConfigs(prev => {
-                    const updated = [...prev, newConfig];
-                    console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
-                    return updated;
-                  });
-                }
-                
-                // Reset state
-                setNewOptionLabel('');
-                setCustomValueSelectionType('single');
-                setCustomValueOptions([]);
-                setFocusedOptionId(null);
-                setNavigationStack([]);
-              }}
-              variant="primary"
-              size="medium"
-              fullWidth
-              disabled={
-                !newOptionLabel.trim() || 
-                ((customValueSelectionType === 'single' || customValueSelectionType === 'multi') && 
-                 customValueOptions.filter(o => o.label.trim() !== '').length === 0)
-              }
-            />
-          </View>
+                      console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
+                      
+                      if (editingValueId) {
+                        // Edit mode: update existing
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === editingValueId ? newConfig : vc
+                        ));
+                      } else {
+                        // Add mode: create new
+                        setValueConfigs(prev => {
+                          const updated = [...prev, newConfig];
+                          console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
+                          return updated;
+                        });
+                      }
+                    }
+                    
+                    // Reset state
+                    setNewOptionLabel('');
+                    setCustomValueSelectionType('single');
+                    setCustomValueOptions([]);
+                    setFocusedOptionId(null);
+                    setNavigationStack([]);
+                    setEditingValueId(null);
+                    setIsAddingValue(false);
+                    setSelectionTypeExpanded(false);
+                  }}
+                  variant="primary"
+                  size="medium"
+                  fullWidth
+                />
+              </View>
+            ) : null;
+          })()
         ) : (
           <View style={styles.footer}>
             <Button
@@ -535,26 +626,31 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
-          contentContainerStyle={{paddingBottom: 400}}>
+          contentContainerStyle={{paddingBottom: theme.spacing.lg}}>
           {navigationStack.length === 0 ? (
             // Main menu
-            <View style={styles.listContainer}>
+            <View style={[styles.listContainer, styles.mainMenuContainer]}>
               {/* Units - with chevron for navigation and checkbox when selected */}
               <TouchableOpacity
                 style={styles.listItem}
                 onPress={() => setNavigationStack(['units'])}>
                 <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>🌡️</Text>
                   <View style={styles.listItemTextContainer}>
                     <Text style={styles.listItemTitle}>Units</Text>
                     <Text style={styles.listItemSubtitle}>Measurable quantities</Text>
                   </View>
                 </View>
                 <View style={styles.listItemRight}>
-                  {selectedValueTypes.has('units') && (
-                    <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
-                      <Text style={styles.listItemCheckmarkSmall}>✓</Text>
-                    </View>
-                  )}
+                  {(() => {
+                    // Show checkmark if there are any non-duration unit types selected
+                    const nonDurationUnits = Array.from(selectedUnitTypes).filter(ut => ut !== 'duration');
+                    return nonDurationUnits.length > 0 && (
+                      <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
+                        <Text style={styles.listItemCheckmarkSmall}>✓</Text>
+                      </View>
+                    );
+                  })()}
                 <Text style={styles.listItemChevron}>›</Text>
                 </View>
               </TouchableOpacity>
@@ -564,13 +660,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 style={styles.listItem}
                 onPress={() => setNavigationStack(['rating'])}>
                 <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>⭐</Text>
                   <View style={styles.listItemTextContainer}>
                     <Text style={styles.listItemTitle}>Rating</Text>
-                    <Text style={styles.listItemSubtitle}>Stars (1 to 5)</Text>
+                    <Text style={styles.listItemSubtitle}>Stars, Size, Traffic Lights</Text>
                   </View>
                 </View>
                 <View style={styles.listItemRight}>
-                  {selectedRatingSubTypes.size > 0 && (
+                  {(selectedRatingSubTypes.size > 0 || (editingValueId && (newValueType === 'size' || newValueType === 'traffic_lights' || newValueType === 'rating'))) && (
                     <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
                       <Text style={styles.listItemCheckmarkSmall}>✓</Text>
                     </View>
@@ -579,58 +676,53 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
               </TouchableOpacity>
 
-              {/* Size - selectable */}
+              {/* Duration - selectable */}
               <TouchableOpacity
                 style={styles.listItem}
                 onPress={() => {
-                  const newSet = new Set(selectedValueTypes);
-                  if (newSet.has('size')) {
-                    newSet.delete('size');
+                  if (editingValueId) {
+                    // In edit mode, update the existing config
+                    const updatedConfig: ValueConfig = {
+                      id: editingValueId,
+                      label: generateValueLabel('units', 'duration', 'minutes'),
+                      valueType: 'units',
+                      unitType: 'duration',
+                      specificUnit: 'minutes',
+                    };
+                    setValueConfigs(prev => prev.map(vc => 
+                      vc.id === editingValueId ? updatedConfig : vc
+                    ));
                   } else {
-                    newSet.add('size');
+                    // Add duration value config immediately
+                    const label = generateValueLabel('units', 'duration', 'minutes');
+                    const newConfig: ValueConfig = {
+                      id: Date.now().toString() + Math.random(),
+                      label,
+                      valueType: 'units',
+                      unitType: 'duration',
+                      specificUnit: 'minutes',
+                    };
+                    setValueConfigs(prev => [...prev, newConfig]);
                   }
-                  setSelectedValueTypes(newSet);
+                  
+                  // Close modal
+                  handleCancelAddValue();
                 }}>
                 <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>⏱️</Text>
                   <View style={styles.listItemTextContainer}>
-                    <Text style={styles.listItemTitle}>Size</Text>
-                    <Text style={styles.listItemSubtitle}>Small, Medium, Large</Text>
+                    <Text style={styles.listItemTitle}>Duration</Text>
+                    <Text style={styles.listItemSubtitle}>Track time</Text>
                   </View>
                 </View>
                 <View style={[
                   styles.listItemCheckbox,
-                  selectedValueTypes.has('size') && styles.listItemCheckboxSelected
+                  editingValueId && selectedUnitTypes.has('duration') && styles.listItemCheckboxSelected
                 ]}>
-                  {selectedValueTypes.has('size') && (
+                  {editingValueId && selectedUnitTypes.has('duration') ? (
                     <Text style={styles.listItemCheckmark}>✓</Text>
-                  )}
-                </View>
-              </TouchableOpacity>
-
-              {/* Traffic lights - selectable */}
-              <TouchableOpacity
-                style={styles.listItem}
-                onPress={() => {
-                  const newSet = new Set(selectedValueTypes);
-                  if (newSet.has('traffic_lights')) {
-                    newSet.delete('traffic_lights');
-                  } else {
-                    newSet.add('traffic_lights');
-                  }
-                  setSelectedValueTypes(newSet);
-                }}>
-                <View style={styles.listItemLeft}>
-                  <View style={styles.listItemTextContainer}>
-                    <Text style={styles.listItemTitle}>Traffic Lights</Text>
-                    <Text style={styles.listItemSubtitle}>Red, Amber, Green</Text>
-                  </View>
-                </View>
-                <View style={[
-                  styles.listItemCheckbox,
-                  selectedValueTypes.has('traffic_lights') && styles.listItemCheckboxSelected
-                ]}>
-                  {selectedValueTypes.has('traffic_lights') && (
-                    <Text style={styles.listItemCheckmark}>✓</Text>
+                  ) : (
+                    <View style={styles.listItemCheckboxCircle} />
                   )}
                 </View>
               </TouchableOpacity>
@@ -638,8 +730,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               {/* Custom Values - with chevron for navigation */}
               <TouchableOpacity
                 style={styles.listItem}
-                onPress={() => setNavigationStack(['custom'])}>
+                onPress={() => {
+                  setNavigationStack(['custom']);
+                  setSelectionTypeExpanded(false);
+                }}>
                 <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>✍️</Text>
                   <View style={styles.listItemTextContainer}>
                     <Text style={styles.listItemTitle}>Custom values</Text>
                     <Text style={styles.listItemSubtitle}>Create your own options</Text>
@@ -664,7 +760,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               </TouchableOpacity>
             </View>
           ) : navigationStack[0] === 'units' && navigationStack.length === 1 ? (
-            // Unit types selection (Volume, Duration, Distance, Weight, Height)
+            // Unit types selection (Volume, Measurements, Distance, Weight, Height)
             <View style={styles.listContainer}>
               {/* Back button */}
               <TouchableOpacity
@@ -674,40 +770,17 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
 
-              {UNIT_TYPES.map(ut => {
-                const isDuration = ut.value === 'duration';
-                const isDurationAdded = isDuration && valueConfigs.some(vc => vc.unitType === 'duration');
-                
-                return (
+              {UNIT_TYPES.map(ut => (
                 <TouchableOpacity
                   key={ut.value}
                   style={styles.listItem}
                   onPress={() => {
-                      if (isDuration) {
-                        // Duration doesn't need another level - toggle value config
-                        if (isDurationAdded) {
-                          // Remove duration value config
-                          setValueConfigs(prev => prev.filter(vc => vc.unitType !== 'duration'));
-                    } else {
-                          // Add duration value config
-                          const label = generateValueLabel('units', 'duration', 'minutes');
-                          const newConfig: ValueConfig = {
-                            id: Date.now().toString() + Math.random(),
-                            label,
-                            valueType: 'units',
-                            unitType: 'duration',
-                            specificUnit: 'minutes', // Default to minutes
-                          };
-                          setValueConfigs(prev => [...prev, newConfig]);
-                        }
-                      } else {
-                        // Navigate to specific unit selection for other unit types
-                        setNavigationStack(['units', ut.value]);
-                        setNewUnitType(ut.value);
-                        // Set default specific unit for this unit type
-                        if (SPECIFIC_UNITS[ut.value] && SPECIFIC_UNITS[ut.value].length > 0) {
-                          setNewSpecificUnit(SPECIFIC_UNITS[ut.value][0].value);
-                        }
+                    // Navigate to specific unit selection for unit types
+                    setNavigationStack(['units', ut.value]);
+                    setNewUnitType(ut.value);
+                    // Set default specific unit for this unit type
+                    if (SPECIFIC_UNITS[ut.value] && SPECIFIC_UNITS[ut.value].length > 0) {
+                      setNewSpecificUnit(SPECIFIC_UNITS[ut.value][0].value);
                     }
                   }}>
                   <View style={styles.listItemLeft}>
@@ -718,27 +791,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       <Text style={styles.listItemTitle}>{ut.label}</Text>
                     </View>
                   </View>
-                    {isDuration ? (
-                      // Show checkbox for duration (toggleable) - same position as level 1
-                  <View style={[
-                    styles.listItemCheckbox,
-                        isDurationAdded && styles.listItemCheckboxSelected
-                  ]}>
-                        {isDurationAdded && (
-                      <Text style={styles.listItemCheckmark}>✓</Text>
-                    )}
+                  <View style={styles.listItemRight}>
+                    <Text style={styles.listItemChevron}>›</Text>
                   </View>
-                    ) : (
-                      <View style={styles.listItemRight}>
-                        <Text style={styles.listItemChevron}>›</Text>
-                      </View>
-                    )}
                 </TouchableOpacity>
-                );
-              })}
+              ))}
             </View>
           ) : navigationStack[0] === 'rating' && navigationStack.length === 1 ? (
-            // Rating subtypes selection (Stars, Numbers, Levels)
+            // Rating options selection (Stars, Numbers, Levels, Size, Traffic Lights)
             <View style={styles.listContainer}>
               {/* Back button */}
               <TouchableOpacity
@@ -749,30 +809,45 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               </TouchableOpacity>
 
               {RATING_SUBTYPES.map(subtype => {
-                const isSelected = selectedRatingSubTypes.has(subtype.value);
-                
+                const isSelected = editingValueId && selectedRatingSubTypes.has(subtype.value);
                 return (
                   <TouchableOpacity
                     key={subtype.value}
                     style={styles.listItem}
                     onPress={() => {
-                      // Toggle selection for this rating subtype
-                      const newSet = new Set(selectedRatingSubTypes);
-                      if (newSet.has(subtype.value)) {
-                        newSet.delete(subtype.value);
-                      } else {
-                        newSet.add(subtype.value);
+                      // Add or update rating value config immediately
+                      let label = 'Rating';
+                      if (subtype.value === 'stars') {
+                        label = 'Rating (Stars 1-5)';
+                      } else if (subtype.value === 'numbers') {
+                        label = 'Rating (Numbers 1-10)';
+                      } else if (subtype.value === 'levels') {
+                        label = 'Rating (Very low - Very high)';
                       }
-                      setSelectedRatingSubTypes(newSet);
                       
-                      // Update selectedValueTypes - add 'rating' if any subtype is selected, remove if none
-                      const newValueTypesSet = new Set(selectedValueTypes);
-                      if (newSet.size > 0) {
-                        newValueTypesSet.add('rating');
+                      if (editingValueId) {
+                        // In edit mode, update the existing config
+                        const updatedConfig: ValueConfig = {
+                          id: editingValueId,
+                          label,
+                          valueType: 'rating',
+                          ratingSubType: subtype.value,
+                        };
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === editingValueId ? updatedConfig : vc
+                        ));
                       } else {
-                        newValueTypesSet.delete('rating');
+                        const newConfig: ValueConfig = {
+                          id: Date.now().toString() + Math.random(),
+                          label,
+                          valueType: 'rating',
+                          ratingSubType: subtype.value,
+                        };
+                        setValueConfigs(prev => [...prev, newConfig]);
                       }
-                      setSelectedValueTypes(newValueTypesSet);
+                      
+                      // Close modal
+                      handleCancelAddValue();
                     }}>
                     <View style={styles.listItemLeft}>
                       <View style={styles.listItemTextContainer}>
@@ -783,13 +858,107 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       styles.listItemCheckbox,
                       isSelected && styles.listItemCheckboxSelected
                     ]}>
-                      {isSelected && (
+                      {isSelected ? (
                         <Text style={styles.listItemCheckmark}>✓</Text>
+                      ) : (
+                        <View style={styles.listItemCheckboxCircle} />
                       )}
                     </View>
                   </TouchableOpacity>
                 );
               })}
+
+              {/* Size - selectable */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => {
+                  if (editingValueId) {
+                    // In edit mode, update the existing config
+                    const updatedConfig: ValueConfig = {
+                      id: editingValueId,
+                      label: generateValueLabel('size'),
+                      valueType: 'size',
+                    };
+                    setValueConfigs(prev => prev.map(vc => 
+                      vc.id === editingValueId ? updatedConfig : vc
+                    ));
+                  } else {
+                    // Add size value config immediately
+                    const label = generateValueLabel('size');
+                    const newConfig: ValueConfig = {
+                      id: Date.now().toString() + Math.random(),
+                      label,
+                      valueType: 'size',
+                    };
+                    setValueConfigs(prev => [...prev, newConfig]);
+                  }
+                  
+                  // Close modal
+                  handleCancelAddValue();
+                }}>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Size</Text>
+                    <Text style={styles.listItemSubtitle}>Small, Medium, Large</Text>
+                  </View>
+                </View>
+                <View style={[
+                  styles.listItemCheckbox,
+                  editingValueId && newValueType === 'size' && styles.listItemCheckboxSelected
+                ]}>
+                  {editingValueId && newValueType === 'size' ? (
+                    <Text style={styles.listItemCheckmark}>✓</Text>
+                  ) : (
+                    <View style={styles.listItemCheckboxCircle} />
+                  )}
+                </View>
+              </TouchableOpacity>
+
+              {/* Traffic lights - selectable */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => {
+                  if (editingValueId) {
+                    // In edit mode, update the existing config
+                    const updatedConfig: ValueConfig = {
+                      id: editingValueId,
+                      label: generateValueLabel('traffic_lights'),
+                      valueType: 'traffic_lights',
+                    };
+                    setValueConfigs(prev => prev.map(vc => 
+                      vc.id === editingValueId ? updatedConfig : vc
+                    ));
+                  } else {
+                    // Add traffic lights value config immediately
+                    const label = generateValueLabel('traffic_lights');
+                    const newConfig: ValueConfig = {
+                      id: Date.now().toString() + Math.random(),
+                      label,
+                      valueType: 'traffic_lights',
+                    };
+                    setValueConfigs(prev => [...prev, newConfig]);
+                  }
+                  
+                  // Close modal
+                  handleCancelAddValue();
+                }}>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Traffic Lights</Text>
+                    <Text style={styles.listItemSubtitle}>Red, Amber, Green</Text>
+                  </View>
+                </View>
+                <View style={[
+                  styles.listItemCheckbox,
+                  editingValueId && newValueType === 'traffic_lights' && styles.listItemCheckboxSelected
+                ]}>
+                  {editingValueId && newValueType === 'traffic_lights' ? (
+                    <Text style={styles.listItemCheckmark}>✓</Text>
+                  ) : (
+                    <View style={styles.listItemCheckboxCircle} />
+                  )}
+                </View>
+              </TouchableOpacity>
             </View>
           ) : navigationStack[0] === 'units' && navigationStack.length === 2 ? (
             // Specific unit selection (e.g., cm, metres, km, inches, feet, miles for Distance)
@@ -805,23 +974,29 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               {navigationStack[1] && SPECIFIC_UNITS[navigationStack[1] as UnitType]?.map(su => {
                 const unitType = navigationStack[1] as UnitType;
                 const unitTypeLabel = UNIT_TYPES.find(ut => ut.value === unitType)?.label || unitType;
-                const isAlreadyAdded = valueConfigs.some(
-                  vc => vc.unitType === unitType && vc.specificUnit === su.value
-                );
+                const isSelected = editingValueId && newSpecificUnit === su.value;
                 
                 return (
                   <TouchableOpacity
                     key={su.value}
                     style={styles.listItem}
                     onPress={() => {
-                      if (isAlreadyAdded) {
-                        // If already added, remove it
-                        setValueConfigs(prev => prev.filter(
-                          vc => !(vc.unitType === unitType && vc.specificUnit === su.value)
+                      // Create or update value config with the specific unit and close
+                      const label = generateValueLabel('units', unitType, su.value);
+                      
+                      if (editingValueId) {
+                        // In edit mode, update the existing config
+                        const updatedConfig: ValueConfig = {
+                          id: editingValueId,
+                          label,
+                          valueType: 'units',
+                          unitType: unitType,
+                          specificUnit: su.value,
+                        };
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === editingValueId ? updatedConfig : vc
                         ));
                       } else {
-                        // Create value config with the specific unit
-                        const label = generateValueLabel('units', unitType, su.value);
                         const newConfig: ValueConfig = {
                           id: Date.now().toString() + Math.random(),
                           label,
@@ -829,9 +1004,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           unitType: unitType,
                           specificUnit: su.value,
                         };
-                        
                         setValueConfigs(prev => [...prev, newConfig]);
                       }
+                      
+                      // Close modal
+                      handleCancelAddValue();
                     }}>
                     <View style={styles.listItemLeft}>
                       <View style={styles.listItemTextContainer}>
@@ -840,10 +1017,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                     </View>
                     <View style={[
                       styles.listItemCheckbox,
-                      isAlreadyAdded && styles.listItemCheckboxSelected
+                      isSelected && styles.listItemCheckboxSelected
                     ]}>
-                      {isAlreadyAdded && (
+                      {isSelected ? (
                         <Text style={styles.listItemCheckmark}>✓</Text>
+                      ) : (
+                        <View style={styles.listItemCheckboxCircle} />
                       )}
                     </View>
                   </TouchableOpacity>
@@ -856,7 +1035,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               {/* Back button */}
               <TouchableOpacity
                 style={styles.backButton}
-                onPress={() => setNavigationStack([])}>
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setNavigationStack([]);
+                  setSelectionTypeExpanded(false);
+                }}>
                 <Text style={styles.backButtonIcon}>‹</Text>
                 <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
@@ -874,35 +1057,83 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   placeholderTextColor={theme.colors.textTertiary}
                   returnKeyType="done"
                   autoFocus
+                  onBlur={() => Keyboard.dismiss()}
+                  onSubmitEditing={() => Keyboard.dismiss()}
+                  blurOnSubmit={true}
                 />
               </View>
 
               {/* Selection Type */}
               <View style={styles.customValueSection}>
-                <Text variant="label" style={styles.inputLabel}>
-                  Selection Type
-                </Text>
-                {CUSTOM_SELECTION_TYPES.map((selectionType) => (
-                  <TouchableOpacity
-                    key={selectionType.value}
-                    style={styles.listItem}
-                    onPress={() => setCustomValueSelectionType(selectionType.value)}>
-                    <View style={styles.listItemLeft}>
-                      <View style={styles.listItemTextContainer}>
-                        <Text style={styles.listItemTitle}>{selectionType.label}</Text>
-                        <Text style={styles.listItemSubtitle}>{selectionType.description}</Text>
+                <View style={styles.selectionTypeCard}>
+                  {!selectionTypeExpanded ? (
+                    // Condensed view - show only selected option
+                    <>
+                      <View style={styles.selectionTypeCardHeader}>
+                        <Text variant="label" style={styles.inputLabel}>
+                          Selection type
+                        </Text>
+                        <TouchableOpacity 
+                          onPress={() => {
+                            Keyboard.dismiss();
+                            setSelectionTypeExpanded(true);
+                          }}
+                          style={styles.doneButton}>
+                          <Text variant="body" bold color="primary">Change</Text>
+                        </TouchableOpacity>
                       </View>
-                    </View>
-                    <View style={[
-                      styles.listItemCheckbox,
-                      customValueSelectionType === selectionType.value && styles.listItemCheckboxSelected
-                    ]}>
-                      {customValueSelectionType === selectionType.value && (
-                        <Text style={styles.listItemCheckmark}>✓</Text>
-                      )}
-                    </View>
-                  </TouchableOpacity>
-                ))}
+                      <TouchableOpacity
+                        style={[styles.selectionTypeOption, styles.selectionTypeOptionSelected]}
+                        onPress={() => {
+                          Keyboard.dismiss();
+                          setSelectionTypeExpanded(true);
+                        }}>
+                        <Text style={[styles.selectionTypeOptionText, styles.selectionTypeOptionTextSelected]}>
+                          {CUSTOM_SELECTION_TYPES.find(t => t.value === customValueSelectionType)?.label}
+                        </Text>
+                        <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    // Expanded view - show all options
+                    <>
+                      <View style={styles.selectionTypeCardHeader}>
+                        <Text variant="label" style={styles.inputLabel}>
+                          Selection type
+                        </Text>
+                      </View>
+                      <View style={styles.selectionTypeList}>
+                        {CUSTOM_SELECTION_TYPES.map((selectionType) => (
+                          <TouchableOpacity
+                            key={selectionType.value}
+                            style={[
+                              styles.selectionTypeOption,
+                              customValueSelectionType === selectionType.value && styles.selectionTypeOptionSelected,
+                            ]}
+                            onPress={() => {
+                              Keyboard.dismiss();
+                              setCustomValueSelectionType(selectionType.value);
+                              setSelectionTypeExpanded(false);
+                              setTimeout(() => {
+                                scrollViewRef.current?.scrollToEnd({ animated: true });
+                              }, 300);
+                            }}>
+                            <Text 
+                              style={[
+                                styles.selectionTypeOptionText,
+                                customValueSelectionType === selectionType.value && styles.selectionTypeOptionTextSelected,
+                              ]}>
+                              {selectionType.label}
+                            </Text>
+                            {customValueSelectionType === selectionType.value && (
+                              <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
+                            )}
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </>
+                  )}
+                </View>
               </View>
 
               {/* Options List - Only show for single/multi select types */}
@@ -934,10 +1165,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           setFocusedOptionId(null);
                         }
                       }}
+                      onBlur={() => Keyboard.dismiss()}
+                      onSubmitEditing={() => Keyboard.dismiss()}
+                      blurOnSubmit={true}
                     />
                     <TouchableOpacity
                       style={styles.deleteOptionButton}
                       onPress={() => {
+                        Keyboard.dismiss();
                         setCustomValueOptions(prev => prev.filter(o => o.id !== option.id));
                       }}>
                       <Ionicons name="close-circle" size={24} color={theme.colors.textTertiary} />
@@ -946,9 +1181,10 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 ))}
                 
                 {/* Add Option Button */}
-                <TouchableOpacity
-                  style={styles.addOptionButton}
+                <Button
+                  title="+ Add option"
                   onPress={() => {
+                    Keyboard.dismiss();
                     const newOption: CustomValueOption = {
                       id: Date.now().toString() + Math.random(),
                       label: '',
@@ -960,9 +1196,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                     setTimeout(() => {
                       scrollViewRef.current?.scrollToEnd({ animated: true });
                     }, 400);
-                  }}>
-                  <Text style={styles.addOptionButtonText}>+ Add Option</Text>
-                </TouchableOpacity>
+                  }}
+                  variant="dashed"
+                  size="medium"
+                  fullWidth
+                  style={{marginTop: theme.spacing.sm}}
+                />
               </View>
               )}
             </View>
@@ -997,7 +1236,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 value={formEmoji}
                 onChangeText={setFormEmoji}
                 placeholder=""
-                maxLength={2}
+                maxLength={10}
                 keyboardType="default"
                 returnKeyType="done"
               />
@@ -1033,18 +1272,21 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   overshootRight={false}
                   friction={1.5}
                   rightThreshold={40}>
-                  <View style={styles.valueConfigCard}>
-                <View style={styles.valueConfigInfo}>
-                  <Text style={styles.valueConfigLabel}>{config.label}</Text>
-                  <Text style={styles.valueConfigType}>
+                  <TouchableOpacity 
+                    style={styles.valueConfigCard}
+                    onPress={() => handleEditValue(config)}
+                    activeOpacity={0.7}>
+                    <View style={styles.valueConfigInfo}>
+                      <Text style={styles.valueConfigLabel}>{config.label}</Text>
+                      <Text style={styles.valueConfigType}>
                         {config.valueType === 'rating' && config.ratingSubType
                           ? RATING_SUBTYPES.find(rt => rt.value === config.ratingSubType)?.label || 'Rating'
                           : config.valueType === 'units' && config.unitType
                           ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
                           : VALUE_TYPES.find(vt => vt.value === config.valueType)?.label || config.label}
-                  </Text>
-                </View>
-                </View>
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
                 </Swipeable>
             ))}
           </View>
@@ -1052,14 +1294,16 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         )}
 
         {/* Add Value Button */}
-        <TouchableOpacity 
-          style={styles.addValueButton}
+        <Button
+          title="+ Add value"
           onPress={() => {
             console.log('Add Value button pressed');
             setIsAddingValue(true);
-          }}>
-          <Text style={styles.addValueButtonText}>+ Add value</Text>
-        </TouchableOpacity>
+          }}
+          variant="dashed"
+          size="medium"
+          fullWidth
+        />
       </View>
 
       <View style={styles.colorSection}>
@@ -1067,17 +1311,51 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           Color
         </Text>
         <View style={styles.colorGrid}>
-          {COLORS.map(color => (
-            <TouchableOpacity
-              key={color}
-              style={[
-                styles.colorOption,
-                {backgroundColor: color},
-                formColor === color && styles.colorOptionSelected,
-              ]}
-              onPress={() => setFormColor(color)}
-            />
-          ))}
+          {COLORS.map((color, index) => {
+            const scale = colorScaleAnims[index];
+            
+            return (
+              <Animated.View
+                key={color}
+                style={{
+                  transform: [{scale}],
+                }}>
+                <TouchableOpacity
+                  style={[
+                    styles.colorOption,
+                    {backgroundColor: color},
+                    formColor === color && styles.colorOptionSelected,
+                  ]}
+                  onPress={() => {
+                    // Haptic feedback
+                    if (Platform.OS === 'ios') {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    } else {
+                      Haptics.selectionAsync();
+                    }
+                    
+                    // Animate
+                    Animated.sequence([
+                      Animated.timing(scale, {
+                        toValue: 0.85,
+                        duration: 100,
+                        useNativeDriver: true,
+                      }),
+                      Animated.spring(scale, {
+                        toValue: 1,
+                        friction: 3,
+                        tension: 40,
+                        useNativeDriver: true,
+                      }),
+                    ]).start();
+                    
+                    setFormColor(color);
+                  }}
+                  activeOpacity={0.8}
+                />
+              </Animated.View>
+            );
+          })}
         </View>
         </View>
 
@@ -1239,7 +1517,7 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.md,
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.text,
-    backgroundColor: theme.colors.background,
+    backgroundColor: '#131628',
     minHeight: 52,
   },
   nameEmojiRow: {
@@ -1269,7 +1547,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 28,
     color: theme.colors.text,
-    backgroundColor: theme.colors.background,
+    backgroundColor: '#131628',
     height: 52,
     width: 60,
     textAlign: 'center',
@@ -1380,14 +1658,14 @@ const styles = StyleSheet.create({
   },
   colorGrid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.md,
+    justifyContent: 'space-between',
     marginTop: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
   },
   colorOption: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: (Dimensions.get('window').width - (theme.spacing.lg * 2) - (theme.spacing.xs * 2)) / 6 - 8,
+    height: (Dimensions.get('window').width - (theme.spacing.lg * 2) - (theme.spacing.xs * 2)) / 6 - 8,
+    borderRadius: ((Dimensions.get('window').width - (theme.spacing.lg * 2) - (theme.spacing.xs * 2)) / 6 - 8) / 2,
     borderWidth: 2,
     borderColor: 'transparent',
   },
@@ -1439,20 +1717,6 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.sm,
     marginRight: theme.spacing.md,
     marginLeft: theme.spacing.sm,
-  },
-  addValueButton: {
-    padding: theme.spacing.md,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.borderRadius.lg,
-    borderWidth: 2,
-    borderColor: theme.colors.border,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-  },
-  addValueButtonText: {
-    fontSize: theme.typography.fontSize.md,
-    color: theme.colors.primary,
-    fontWeight: theme.typography.fontWeight.semibold,
   },
   popoverOverlay: {
     position: 'absolute',
@@ -1569,8 +1833,8 @@ const styles = StyleSheet.create({
     fontSize: 24,
     color: theme.colors.primary,
     lineHeight: 24,
-    paddingVertical: theme.spacing.md,
     paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.xs,
   },
   listItemCheckboxSmall: {
     width: 24,
@@ -1592,6 +1856,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: theme.spacing.lg,
+  },
+  listItemCheckboxCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: theme.colors.border,
+    backgroundColor: 'transparent',
   },
   listItemCheckboxSelected: {
     backgroundColor: theme.colors.primary,
@@ -1617,7 +1889,7 @@ const styles = StyleSheet.create({
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
     paddingLeft: theme.spacing.lg,
     paddingRight: theme.spacing.lg,
     gap: theme.spacing.xs,
@@ -1635,10 +1907,14 @@ const styles = StyleSheet.create({
   listContainer: {
     marginHorizontal: -theme.spacing.lg,
   },
+  mainMenuContainer: {
+    marginTop: -theme.spacing.md,
+  },
   doneButtonContainer: {
     paddingHorizontal: theme.spacing.lg,
   },
   customValueSection: {
+    marginTop: theme.spacing.md,
     marginBottom: theme.spacing.lg,
     paddingHorizontal: theme.spacing.lg,
   },
@@ -1673,19 +1949,47 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: theme.typography.fontSize.md,
   },
-  addOptionButton: {
-    padding: theme.spacing.md,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 2,
-    borderColor: theme.colors.primary,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    marginTop: theme.spacing.sm,
+  selectionTypeList: {
+    flexDirection: 'column',
+    gap: theme.spacing.sm,
   },
-  addOptionButtonText: {
-    color: theme.colors.primary,
+  selectionTypeOption: {
+    width: '100%',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  selectionTypeOptionSelected: {
+    borderColor: theme.colors.primary,
+  },
+  selectionTypeOptionText: {
     fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  selectionTypeOptionTextSelected: {
     fontWeight: theme.typography.fontWeight.semibold,
+  },
+  selectionTypeCard: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
+  },
+  selectionTypeCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.sm,
+  },
+  doneButton: {
+    padding: theme.spacing.xs,
   },
 });
 
