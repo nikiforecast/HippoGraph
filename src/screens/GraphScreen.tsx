@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal, TextInput, FlatList} from 'react-native';
+import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal, TextInput, FlatList, Alert} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, theme} from '../design-system';
 import StorageService from '../services/StorageService';
@@ -107,6 +107,25 @@ const GraphScreen = () => {
     } catch (error) {
       console.error('Error creating graph:', error);
     }
+  };
+
+  const confirmDeleteGraph = (id: string, name: string) => {
+    Alert.alert(
+      'Delete HippoGraph',
+      `Are you sure you want to delete "${name}"?`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => deleteGraph(id),
+        },
+      ],
+      { cancelable: true }
+    );
   };
 
   const deleteGraph = async (id: string) => {
@@ -385,7 +404,7 @@ const GraphScreen = () => {
                   {graph.name}
                 </Text>
                 {isSelected && (
-                  <Ionicons name="pencil-outline" size={16} color={theme.colors.textSecondary} />
+                  <Ionicons name="create-outline" size={18} color={theme.colors.textSecondary} />
                 )}
               </TouchableOpacity>
             )}
@@ -614,6 +633,21 @@ const GraphScreen = () => {
           }, 100);
         }}
       />
+      
+      {/* Pagination Dots */}
+      {graphs.length > 1 && (
+        <View style={styles.paginationContainer}>
+          {graphs.map((graph, index) => (
+            <View
+              key={graph.id}
+              style={[
+                styles.paginationDot,
+                selectedGraphIndex === index && styles.paginationDotActive,
+              ]}
+            />
+          ))}
+        </View>
+      )}
 
       {/* Graph Selector Modal */}
       {showGraphSelector && (
@@ -651,7 +685,7 @@ const GraphScreen = () => {
                     {graphs.length > 1 && (
                       <TouchableOpacity
                         style={styles.deleteGraphButton}
-                        onPress={() => deleteGraph(graph.id)}>
+                        onPress={() => confirmDeleteGraph(graph.id, graph.name)}>
                         <Ionicons name="trash-outline" size={18} color={theme.colors.error} />
                       </TouchableOpacity>
                     )}
@@ -1141,6 +1175,23 @@ const styles = StyleSheet.create({
   deleteGraphButton: {
     padding: theme.spacing.xs,
     marginLeft: theme.spacing.sm,
+  },
+  paginationContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: theme.spacing.md,
+    gap: theme.spacing.xs,
+  },
+  paginationDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: theme.colors.border,
+  },
+  paginationDotActive: {
+    width: 24,
+    backgroundColor: theme.colors.primary,
   },
 });
 

@@ -149,7 +149,10 @@ const SimpleNavigator = () => {
         mode="record"
         onClose={() => setModalVisible(false)}
         onNoteUpdated={handleEventRecorded}
-        onRequestCreateType={() => setCreateTypeModalVisible(true)}
+        onRequestCreateType={() => {
+          setModalVisible(false);
+          setCurrentScreen('settings');
+        }}
       />
 
       <CreateEventTypeModal

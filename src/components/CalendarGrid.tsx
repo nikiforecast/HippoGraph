@@ -206,18 +206,17 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: theme.spacing.sm,
+    justifyContent: 'space-between',
+    paddingTop: theme.spacing.sm,
+    paddingBottom: theme.spacing.lg,
     paddingHorizontal: theme.spacing.md,
-    gap: theme.spacing.sm,
   },
   navButton: {
-    padding: theme.spacing.xs,
+    padding: theme.spacing.md,
   },
   monthText: {
     fontSize: 20,
     fontWeight: '600',
-    flex: 0,
   },
   daysOfWeek: {
     flexDirection: 'row',

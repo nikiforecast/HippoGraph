@@ -882,7 +882,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   }
                 }}
                 style={styles.addButton}>
-                <Text style={styles.addButtonText}>+ Add event type</Text>
+                <Text style={styles.addButtonText}>Event settings</Text>
               </TouchableOpacity>
             </View>
             <ScrollView
