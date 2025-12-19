@@ -582,8 +582,19 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     if (!hasInitialized.current) return;
     
     const scrollX = event.nativeEvent.contentOffset.x;
-    // Account for the initial margin and calculate index
-    const index = Math.round(scrollX / (ITEM_WIDTH + ITEM_SPACING));
+    // Calculate index from scroll position
+    // Use a more precise calculation that accounts for the full scroll range
+    const itemSpacing = ITEM_WIDTH + ITEM_SPACING;
+    let index = Math.round(scrollX / itemSpacing);
+    
+    // Clamp to valid range, with special handling for the last item
+    // If we're very close to the last position, ensure we select the last item
+    const maxScroll = (eventTypes.length - 1) * itemSpacing;
+    if (scrollX >= maxScroll - itemSpacing / 2) {
+      index = eventTypes.length - 1;
+    } else {
+      index = Math.max(0, Math.min(index, eventTypes.length - 1));
+    }
     
     if (index >= 0 && index < eventTypes.length) {
       const newSelectedId = eventTypes[index].id;
@@ -600,17 +611,37 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     if (!hasInitialized.current) return;
     
     const scrollX = event.nativeEvent.contentOffset.x;
-    // Account for the initial margin and calculate index
-    const index = Math.round(scrollX / (ITEM_WIDTH + ITEM_SPACING));
+    const itemSpacing = ITEM_WIDTH + ITEM_SPACING;
     
-    if (typeScrollViewRef.current && index >= 0 && index < eventTypes.length) {
-      // Snap to the centered position
-      const targetX = index * (ITEM_WIDTH + ITEM_SPACING);
-      typeScrollViewRef.current.scrollTo({
-        x: targetX,
-        animated: true,
-      });
-      setSelectedTypeId(eventTypes[index].id);
+    // Calculate index with special handling for the last item
+    const maxScroll = (eventTypes.length - 1) * itemSpacing;
+    let index: number;
+    
+    if (scrollX >= maxScroll - itemSpacing / 2) {
+      // If we're close to or past the last item's position, select the last item
+      index = eventTypes.length - 1;
+    } else {
+      index = Math.round(scrollX / itemSpacing);
+    }
+    
+    // Clamp index to valid range
+    const clampedIndex = Math.max(0, Math.min(index, eventTypes.length - 1));
+    
+    if (typeScrollViewRef.current && clampedIndex >= 0 && clampedIndex < eventTypes.length) {
+      // Calculate the exact snap position
+      const targetX = clampedIndex * itemSpacing;
+      const currentX = scrollX;
+      
+      // Only snap if we're not already at the target (within a small threshold)
+      if (Math.abs(currentX - targetX) > 1) {
+        typeScrollViewRef.current.scrollTo({
+          x: targetX,
+          animated: true,
+        });
+      }
+      
+      // Always update selection to match the closest item
+      setSelectedTypeId(eventTypes[clampedIndex].id);
     }
   };
 
@@ -975,7 +1006,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     ref={typeScrollViewRef}
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    snapToInterval={ITEM_WIDTH + ITEM_SPACING}
+                    snapToOffsets={eventTypes.map((_, index) => index * (ITEM_WIDTH + ITEM_SPACING))}
                     decelerationRate="fast"
                     contentContainerStyle={styles.typeScrollContent}
                     onScroll={handleTypeScroll}
@@ -2058,6 +2089,7 @@ const styles = StyleSheet.create({
   },
   typeScrollContent: {
     paddingVertical: theme.spacing.sm,
+    paddingRight: (SCREEN_WIDTH - ITEM_WIDTH) / 2,
   },
   typeCarouselItem: {
     width: ITEM_WIDTH,
