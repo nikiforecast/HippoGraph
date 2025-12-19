@@ -845,7 +845,7 @@ const styles = StyleSheet.create({
   },
   graphCardWrapper: {
     width: screenWidth,
-    paddingHorizontal: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
   },
   header: {
     flexDirection: 'row',

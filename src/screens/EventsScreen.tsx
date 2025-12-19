@@ -814,7 +814,7 @@ const styles = StyleSheet.create({
   },
   eventsSection: {
     flex: 1,
-    paddingHorizontal: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
   },
   eventsSectionCalendar: {
     flex: 1,
@@ -828,7 +828,7 @@ const styles = StyleSheet.create({
     paddingBottom: 120, // Extra padding for tab bar
   },
   dayHeader: {
-    paddingHorizontal: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
     paddingBottom: theme.spacing.md,
   },
   eventCardWrapper: {
@@ -932,7 +932,7 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.fontSize.md,
   },
   tabsContainer: {
-    paddingHorizontal: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
     paddingTop: theme.spacing.sm,
     paddingBottom: theme.spacing.xs,
   },
@@ -1006,11 +1006,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   dayEventsListContent: {
-    paddingHorizontal: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
     paddingBottom: 140,
   },
   emptyCardContainer: {
-    paddingHorizontal: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.md,
   },
   calendarNavigation: {
     flexDirection: 'row',
