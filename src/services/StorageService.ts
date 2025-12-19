@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Event, EventType, Graph} from '../types';
+import {Event, EventType, Graph, ValueConfig} from '../types';
 
 const EVENTS_KEY = '@hippograph:events';
 const EVENT_TYPES_KEY = '@hippograph:eventTypes';
@@ -12,15 +12,186 @@ class StorageService {
   // Preset event types that come with the app
   private getPresetEventTypes(): EventType[] {
     return [
-      {id: 'preset_1', name: 'Headache', color: '#FF6B9D', icon: '🤕', isPreset: true, valueType: 'rating'},
-      {id: 'preset_2', name: 'Exercise', color: '#4ECDC4', icon: '💪', isPreset: true, valueType: 'units', unitType: 'duration'},
-      {id: 'preset_3', name: 'Sleep', color: '#A78BFA', icon: '😴', isPreset: true, valueType: 'units', unitType: 'duration'},
-      {id: 'preset_4', name: 'Mood', color: '#FFB84D', icon: '😊', isPreset: true, valueType: 'rating'},
-      {id: 'preset_5', name: 'Water', color: '#60A5FA', icon: '💧', isPreset: true, valueType: 'units', unitType: 'volume'},
-      {id: 'preset_6', name: 'Meditation', color: '#9D4EDD', icon: '🧘', isPreset: true, valueType: 'units', unitType: 'duration'},
-      {id: 'preset_7', name: 'Caffeine', color: '#34D399', icon: '☕', isPreset: true, valueType: 'units', unitType: 'volume'},
-      {id: 'preset_8', name: 'Stress', color: '#F472B6', icon: '😰', isPreset: true, valueType: 'rating'},
+      {
+        id: 'preset_1',
+        name: 'Headache',
+        color: '#FF6B9D',
+        icon: '🤕',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_1_rating',
+            label: 'Rating (Stars 1-5)',
+            valueType: 'rating',
+            ratingSubType: 'stars',
+          },
+        ],
+      },
+      {
+        id: 'preset_2',
+        name: 'Exercise',
+        color: '#4ECDC4',
+        icon: '💪',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_2_duration',
+            label: 'Minutes',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+          },
+        ],
+      },
+      {
+        id: 'preset_3',
+        name: 'Sleep',
+        color: '#A78BFA',
+        icon: '😴',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_3_duration',
+            label: 'Hours',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'hours',
+          },
+        ],
+      },
+      {
+        id: 'preset_4',
+        name: 'Mood',
+        color: '#FFB84D',
+        icon: '😊',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_4_rating',
+            label: 'Rating (Stars 1-5)',
+            valueType: 'rating',
+            ratingSubType: 'stars',
+          },
+        ],
+      },
+      {
+        id: 'preset_5',
+        name: 'Water',
+        color: '#60A5FA',
+        icon: '💧',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_5_volume',
+            label: 'Millilitres (ml)',
+            valueType: 'units',
+            unitType: 'volume',
+            specificUnit: 'ml',
+          },
+        ],
+      },
+      {
+        id: 'preset_6',
+        name: 'Meditation',
+        color: '#9D4EDD',
+        icon: '🧘',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_6_duration',
+            label: 'Minutes',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+          },
+        ],
+      },
+      {
+        id: 'preset_7',
+        name: 'Caffeine',
+        color: '#34D399',
+        icon: '☕',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_7_volume',
+            label: 'Millilitres (ml)',
+            valueType: 'units',
+            unitType: 'volume',
+            specificUnit: 'ml',
+          },
+        ],
+      },
+      {
+        id: 'preset_8',
+        name: 'Stress',
+        color: '#F472B6',
+        icon: '😰',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_8_rating',
+            label: 'Rating (Stars 1-5)',
+            valueType: 'rating',
+            ratingSubType: 'stars',
+          },
+        ],
+      },
     ];
+  }
+
+  // Convert legacy preset event type to new valueConfigs format
+  private convertLegacyPresetToValueConfigs(preset: EventType): EventType {
+    // If it already has valueConfigs, return as-is
+    if (preset.valueConfigs && preset.valueConfigs.length > 0) {
+      return preset;
+    }
+    
+    // Convert legacy format to valueConfigs
+    const valueConfigs: ValueConfig[] = [];
+    
+    if (preset.valueType === 'rating') {
+      valueConfigs.push({
+        id: `${preset.id}_rating`,
+        label: 'Rating (Stars 1-5)',
+        valueType: 'rating',
+        ratingSubType: 'stars',
+      });
+    } else if (preset.valueType === 'units' && preset.unitType) {
+      if (preset.unitType === 'duration') {
+        // Default to minutes for duration
+        valueConfigs.push({
+          id: `${preset.id}_duration`,
+          label: preset.specificUnit === 'hours' ? 'Hours' : preset.specificUnit === 'seconds' ? 'Seconds' : 'Minutes',
+          valueType: 'units',
+          unitType: 'duration',
+          specificUnit: (preset.specificUnit as 'seconds' | 'minutes' | 'hours') || 'minutes',
+        });
+      } else if (preset.unitType === 'volume') {
+        valueConfigs.push({
+          id: `${preset.id}_volume`,
+          label: preset.specificUnit === 'litres' ? 'Litres (L)' : 'Millilitres (ml)',
+          valueType: 'units',
+          unitType: 'volume',
+          specificUnit: (preset.specificUnit as 'ml' | 'litres') || 'ml',
+        });
+      } else {
+        // For other unit types, use the unitType as label
+        const unitLabel = preset.unitType.charAt(0).toUpperCase() + preset.unitType.slice(1);
+        valueConfigs.push({
+          id: `${preset.id}_${preset.unitType}`,
+          label: unitLabel,
+          valueType: 'units',
+          unitType: preset.unitType,
+          specificUnit: preset.specificUnit,
+        });
+      }
+    }
+    
+    return {
+      ...preset,
+      valueConfigs: valueConfigs.length > 0 ? valueConfigs : undefined,
+    };
   }
 
   // Event Types
@@ -37,7 +208,9 @@ class StorageService {
       const presetTypes = this.getPresetEventTypes().map(preset => {
         const customization = presetCustomizations[preset.id];
         if (customization) {
-          return {...preset, ...customization};
+          const merged = {...preset, ...customization};
+          // Convert legacy format if needed
+          return this.convertLegacyPresetToValueConfigs(merged);
         }
         return preset;
       });

@@ -19,52 +19,18 @@ import * as Haptics from 'expo-haptics';
 import {Text, Button, theme, Card} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, SpecificUnit, DistanceUnit, WeightUnit, HeightUnit, MeasurementsUnit, CustomValueConfig, CustomValueOption} from '../types';
+import {ValueConfigCard} from '../components/ValueInputs';
+import {getShortUnitLabel} from '../constants/unitConstants';
+import {formatDate, formatTime} from '../utils/eventUtils';
 import DurationPicker from '../components/DurationPicker';
-import {Picker} from '@react-native-picker/picker';
+import VolumePicker from '../components/VolumePicker';
+import DistancePicker from '../components/DistancePicker';
+import WeightPicker from '../components/WeightPicker';
+import HeightPicker from '../components/HeightPicker';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const ITEM_WIDTH = 140; // Fixed width for each card
 const ITEM_SPACING = 12;
-
-// Unit labels mapping
-const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: string}[]> = {
-  volume: [
-    {value: 'ml', label: 'Millilitres (ml)'},
-    {value: 'litres', label: 'Litres (L)'},
-  ],
-  duration: [
-    {value: 'seconds', label: 'Seconds'},
-    {value: 'minutes', label: 'Minutes'},
-    {value: 'hours', label: 'Hours'},
-  ],
-  measurements: [
-    {value: 'cm', label: 'Centimetres (cm)'},
-    {value: 'metres', label: 'Metres (m)'},
-    {value: 'inches', label: 'Inches (in)'},
-    {value: 'feet', label: 'Feet (ft)'},
-  ],
-  distance: [
-    {value: 'km', label: 'Kilometres (km)'},
-    {value: 'miles', label: 'Miles (mi)'},
-  ],
-  weight: [
-    {value: 'kg', label: 'Kilograms (kg)'},
-    {value: 'pounds', label: 'Pounds (lb)'},
-  ],
-  height: [
-    {value: 'metric', label: 'Metric (cm/m)'},
-    {value: 'imperial', label: 'Imperial (ft/in)'},
-  ],
-};
-
-const getShortUnitLabel = (unitType: UnitType, specificUnit: SpecificUnit): string => {
-  const units = SPECIFIC_UNITS[unitType];
-  const unit = units?.find(u => u.value === specificUnit);
-  if (!unit) return specificUnit;
-  // Extract short form from label like "Centimetres (cm)" -> "cm"
-  const match = unit.label.match(/\(([^)]+)\)/);
-  return match ? match[1] : unit.label;
-};
 
 interface EditEventNoteModalProps {
   visible: boolean;
@@ -937,21 +903,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     }
   };
 
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  };
-
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-  };
 
   const selectedEventType = eventTypes.find(t => t.id === selectedTypeId);
 
@@ -1190,429 +1141,135 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                           }
                         };
                         
+                        // Get current value based on config type
+                        let unitValue = '0';
+                        if (config.unitType === 'volume') {
+                          unitValue = valueConfigVolumes[config.id]?.value || '0';
+                        } else if (config.unitType === 'distance') {
+                          unitValue = valueConfigDistances[config.id]?.value || '0';
+                        } else if (config.unitType === 'weight') {
+                          unitValue = valueConfigWeights[config.id]?.value || '0';
+                        } else if (config.unitType === 'height') {
+                          unitValue = valueConfigHeights[config.id]?.value || '0';
+                        } else if (config.unitType === 'measurements') {
+                          unitValue = valueConfigMeasurements[config.id] || '0';
+                        }
+
+                        const handleUnitValueChange = (v: string) => {
+                          if (config.unitType === 'volume') {
+                            setValueConfigVolumes({
+                              ...valueConfigVolumes,
+                              [config.id]: {
+                                value: v,
+                                unit: config.specificUnit as VolumeUnit,
+                              },
+                            });
+                          } else if (config.unitType === 'distance') {
+                            setValueConfigDistances({
+                              ...valueConfigDistances,
+                              [config.id]: {
+                                value: v,
+                                unit: config.specificUnit as DistanceUnit,
+                              },
+                            });
+                          } else if (config.unitType === 'weight') {
+                            setValueConfigWeights({
+                              ...valueConfigWeights,
+                              [config.id]: {
+                                value: v,
+                                unit: config.specificUnit as WeightUnit,
+                              },
+                            });
+                          } else if (config.unitType === 'height') {
+                            setValueConfigHeights({
+                              ...valueConfigHeights,
+                              [config.id]: {
+                                value: v,
+                                unit: config.specificUnit as HeightUnit,
+                              },
+                            });
+                          } else if (config.unitType === 'measurements') {
+                            setValueConfigMeasurements({
+                              ...valueConfigMeasurements,
+                              [config.id]: v,
+                            });
+                          }
+                        };
+
+                        const handleDoneClick = () => {
+                          setDoneClicked({...doneClicked, [config.id]: true});
+                          setTimeout(() => {
+                            if (mainScrollViewRef.current) {
+                              if (isLastValue) {
+                                mainScrollViewRef.current?.scrollTo({
+                                  y: noteInputPosition.current - 20,
+                                  animated: true,
+                                });
+                              } else {
+                                const nextConfig = selectedType.valueConfigs?.[index + 1];
+                                if (nextConfig) {
+                                  const nextPosition = valueConfigPositions.current[nextConfig.id];
+                                  if (nextPosition !== undefined) {
+                                    mainScrollViewRef.current?.scrollTo({
+                                      y: nextPosition - 20,
+                                      animated: true,
+                                    });
+                                  }
+                                }
+                              }
+                            }
+                          }, 100);
+                        };
+
                         return (
                           <View
                             key={config.id}
                             onLayout={(event) => {
                               const {y} = event.nativeEvent.layout;
                               valueConfigPositions.current[config.id] = y;
-                            }}
-                            style={styles.valueConfigCardWrapper}>
-                            <Card padding="md" style={styles.valueConfigCard}>
-                              <View style={styles.valueConfigCardHeader}>
-                                <Text variant="label" style={styles.unitTypeLabel}>
-                                  {config.valueType === 'rating'
-                                    ? 'Rating'
-                                    : config.valueType === 'units' && config.label.includes('(')
-                                    ? config.label.split('(')[0].trim()
-                                    : config.label}
-                                </Text>
-                                {!isRecordMode && hasChanged && (
-                                  <TouchableOpacity
-                                    onPress={() => {
-                                      setDoneClicked({...doneClicked, [config.id]: true});
-                                      setTimeout(() => {
-                                        if (mainScrollViewRef.current) {
-                                          if (isLastValue) {
-                                            // Scroll to note input
-                                            mainScrollViewRef.current?.scrollTo({
-                                              y: noteInputPosition.current - 20,
-                                              animated: true,
-                                            });
-                                          } else {
-                                            // Scroll to next value config
-                                            const nextConfig = selectedType.valueConfigs?.[index + 1];
-                                            if (nextConfig) {
-                                              const nextPosition = valueConfigPositions.current[nextConfig.id];
-                                              if (nextPosition !== undefined) {
-                                                mainScrollViewRef.current?.scrollTo({
-                                                  y: nextPosition - 20,
-                                                  animated: true,
-                                                });
-                                              }
-                                            }
-                                          }
-                                        }
-                                      }, 100);
-                                    }}
-                                    activeOpacity={0.7}
-                                    style={styles.doneButton}>
-                                    <Text 
-                                      variant="body" 
-                                      bold 
-                                      color="primary">
-                                      {doneClicked[config.id] ? '✓' : 'Done'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                )}
-                                {isRecordMode && (
-                                  <TouchableOpacity
-                                    onPress={handleDone}
-                                    disabled={!hasValue}
-                                    style={[
-                                      styles.doneButton,
-                                      !hasValue && styles.doneButtonDisabled
-                                    ]}>
-                                    <Text 
-                                      variant="body" 
-                                      bold 
-                                      color={hasValue ? "primary" : "textTertiary"}>
-                                      {doneClicked[config.id] ? '✓' : 'Done'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                )}
-                              </View>
-                              <View style={styles.valueConfigInput}>
-                          {config.unitType === 'duration' ? (
-                            <DurationPicker
-                              hours={valueConfigDurations[config.id]?.hours || ''}
-                              minutes={valueConfigDurations[config.id]?.minutes || ''}
-                              seconds={valueConfigDurations[config.id]?.seconds || ''}
-                              onHoursChange={(h) => setValueConfigDurations({
-                                ...valueConfigDurations,
-                                [config.id]: {
-                                  ...valueConfigDurations[config.id],
-                                  hours: h,
-                                },
-                              })}
-                              onMinutesChange={(m) => setValueConfigDurations({
-                                ...valueConfigDurations,
-                                [config.id]: {
-                                  ...valueConfigDurations[config.id],
-                                  minutes: m,
-                                },
-                              })}
-                              onSecondsChange={(s) => setValueConfigDurations({
-                                ...valueConfigDurations,
-                                [config.id]: {
-                                  ...valueConfigDurations[config.id],
-                                  seconds: s,
-                                },
-                              })}
+                            }}>
+                            <ValueConfigCard
+                              config={config}
+                              isRecordMode={isRecordMode}
+                              isLastValue={isLastValue}
+                              hasValue={hasValue}
+                              hasChanged={hasChanged}
+                              doneClicked={!!doneClicked[config.id]}
+                              onDoneClick={handleDoneClick}
+                              durationValue={valueConfigDurations[config.id]}
+                              unitValue={unitValue}
+                              ratingValue={valueConfigValues[config.id]}
+                              customValue={valueConfigValues[config.id]}
+                              textValue={valueConfigValues[config.id]}
+                              onDurationChange={(field, value) => {
+                                setValueConfigDurations({
+                                  ...valueConfigDurations,
+                                  [config.id]: {
+                                    ...valueConfigDurations[config.id],
+                                    [field]: value,
+                                  },
+                                });
+                              }}
+                              onUnitValueChange={handleUnitValueChange}
+                              onRatingValueChange={(value) => {
+                                setValueConfigValues({
+                                  ...valueConfigValues,
+                                  [config.id]: value,
+                                });
+                              }}
+                              onCustomValueChange={(value) => {
+                                setValueConfigValues({
+                                  ...valueConfigValues,
+                                  [config.id]: value,
+                                });
+                              }}
+                              onTextValueChange={(value) => {
+                                setValueConfigValues({
+                                  ...valueConfigValues,
+                                  [config.id]: value,
+                                });
+                              }}
                             />
-                          ) : config.unitType && config.specificUnit ? (
-                            (() => {
-                              // Handle all unit types (volume, distance, weight, height, measurements) with a simple picker
-                              const unitLabel = getShortUnitLabel(config.unitType, config.specificUnit);
-                              
-                              // Get current value based on unit type
-                              let currentValue = '0';
-                              if (config.unitType === 'volume') {
-                                currentValue = valueConfigVolumes[config.id]?.value || '0';
-                              } else if (config.unitType === 'distance') {
-                                currentValue = valueConfigDistances[config.id]?.value || '0';
-                              } else if (config.unitType === 'weight') {
-                                currentValue = valueConfigWeights[config.id]?.value || '0';
-                              } else if (config.unitType === 'height') {
-                                currentValue = valueConfigHeights[config.id]?.value || '0';
-                              } else if (config.unitType === 'measurements') {
-                                currentValue = valueConfigMeasurements[config.id] || '0';
-                              }
-                              
-                              // Determine max value based on unit type
-                              let maxValue = 10000;
-                              if (config.unitType === 'volume') {
-                                maxValue = config.specificUnit === 'litres' ? 100 : 1000;
-                              } else if (config.unitType === 'measurements') {
-                                maxValue = 10000;
-                              } else if (config.unitType === 'distance') {
-                                maxValue = config.specificUnit === 'km' || config.specificUnit === 'miles' ? 1000 : 10000;
-                              } else if (config.unitType === 'weight') {
-                                maxValue = 1000;
-                              }
-                              
-                              const valueArray = Array.from({length: maxValue + 1}, (_, i) => i.toString());
-                              
-                              const handleValueChange = (v: string) => {
-                                if (config.unitType === 'volume') {
-                                  setValueConfigVolumes({
-                                    ...valueConfigVolumes,
-                                    [config.id]: {
-                                      value: v,
-                                      unit: config.specificUnit as VolumeUnit,
-                                    },
-                                  });
-                                } else if (config.unitType === 'distance') {
-                                  setValueConfigDistances({
-                                    ...valueConfigDistances,
-                                    [config.id]: {
-                                      value: v,
-                                      unit: config.specificUnit as DistanceUnit,
-                                    },
-                                  });
-                                } else if (config.unitType === 'weight') {
-                                  setValueConfigWeights({
-                                    ...valueConfigWeights,
-                                    [config.id]: {
-                                      value: v,
-                                      unit: config.specificUnit as WeightUnit,
-                                    },
-                                  });
-                                } else if (config.unitType === 'height') {
-                                  setValueConfigHeights({
-                                    ...valueConfigHeights,
-                                    [config.id]: {
-                                      value: v,
-                                      unit: config.specificUnit as HeightUnit,
-                                    },
-                                  });
-                                } else if (config.unitType === 'measurements') {
-                                  setValueConfigMeasurements({
-                                    ...valueConfigMeasurements,
-                                    [config.id]: v,
-                                  });
-                                }
-                              };
-                              
-                              return (
-                                <View style={styles.pickerContainer}>
-                                  <Picker
-                                    selectedValue={currentValue}
-                                    onValueChange={handleValueChange}
-                                    style={styles.picker}
-                                    itemStyle={styles.pickerItem}>
-                                    {valueArray.map(v => (
-                                      <Picker.Item key={v} label={v} value={v} />
-                                    ))}
-                                  </Picker>
-                                </View>
-                              );
-                            })()
-                          ) : config.valueType === 'rating' ? (
-                            (() => {
-                              const ratingSubType = config.ratingSubType || 'stars'; // Default to stars for backward compatibility
-                              const currentValue = valueConfigValues[config.id] || '';
-                              
-                              if (ratingSubType === 'stars') {
-                                const selectedRating = currentValue ? parseInt(currentValue) : 0;
-                                const starScales = getStarScales(`config-${config.id}`);
-                                
-                                const animateStar = (index: number) => {
-                                  Animated.sequence([
-                                    Animated.timing(starScales[index], {
-                                      toValue: 1.3,
-                                      duration: 100,
-                                      useNativeDriver: true,
-                                    }),
-                                    Animated.timing(starScales[index], {
-                                      toValue: 1,
-                                      duration: 100,
-                                      useNativeDriver: true,
-                                    }),
-                                  ]).start();
-                                };
-                                
-                                return (
-                                  <View style={styles.starRatingContainer}>
-                                    {[1, 2, 3, 4, 5].map((star, index) => {
-                                      const isSelected = star <= selectedRating;
-                                      return (
-                                        <TouchableOpacity
-                                          key={star}
-                                          onPress={() => {
-                                            setValueConfigValues({
-                                              ...valueConfigValues,
-                                              [config.id]: star.toString(),
-                                            });
-                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                                            animateStar(index);
-                                          }}
-                                          activeOpacity={0.7}>
-                                          <Animated.Text 
-                                            style={[
-                                              styles.star,
-                                              isSelected ? styles.starFilled : styles.starOutline,
-                                              { transform: [{ scale: starScales[index] }] }
-                                            ]}>
-                                            {isSelected ? '★' : '☆'}
-                                          </Animated.Text>
-                                        </TouchableOpacity>
-                                      );
-                                    })}
-                                  </View>
-                                );
-                              } else if (ratingSubType === 'numbers') {
-                                return (
-                                  <TextInput
-                                    style={styles.valueInput}
-                                    value={currentValue}
-                                    onChangeText={(text) => {
-                                      // Only allow numbers 1-10
-                                      const num = parseInt(text);
-                                      if (text === '' || (num >= 1 && num <= 10)) {
-                                        setValueConfigValues({
-                                          ...valueConfigValues,
-                                          [config.id]: text,
-                                        });
-                                      }
-                                    }}
-                                    placeholder="Enter rating (1-10)..."
-                                    placeholderTextColor={theme.colors.textTertiary}
-                                    keyboardType="numeric"
-                                    maxLength={2}
-                                    returnKeyType="done"
-                                  />
-                                );
-                              } else if (ratingSubType === 'levels') {
-                                const levels = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
-                                return (
-                                  <View style={styles.ratingSelector}>
-                                    {levels.map(level => (
-                                      <TouchableOpacity
-                                        key={level}
-                                        style={[
-                                          styles.ratingOption,
-                                          currentValue === level && styles.ratingOptionSelected,
-                                        ]}
-                                        onPress={() => setValueConfigValues({
-                                          ...valueConfigValues,
-                                          [config.id]: level,
-                                        })}>
-                                        <Text 
-                                          style={[
-                                            styles.ratingOptionText,
-                                            currentValue === level && styles.ratingOptionTextSelected,
-                                          ]}>
-                                          {level}
-                                        </Text>
-                                      </TouchableOpacity>
-                                    ))}
-                                  </View>
-                                );
-                              }
-                              return null;
-                            })()
-                          ) : config.valueType === 'custom' ? (
-                            (() => {
-                              console.log('CUSTOM VALUE CHECK:', {
-                                configId: config.id,
-                                configLabel: config.label,
-                                valueType: config.valueType,
-                                hasCustomValueConfig: !!config.customValueConfig,
-                                customValueConfig: config.customValueConfig
-                              });
-                              
-                              if (!config.customValueConfig) {
-                                console.error('Custom value config is missing for:', config.label);
-                                return (
-                                  <Text style={{color: theme.colors.error}}>
-                                    Error: Custom value configuration missing
-                                  </Text>
-                                );
-                              }
-                              
-                              console.log('RENDERING CUSTOM VALUE:', {
-                                configId: config.id,
-                                configLabel: config.label,
-                                customConfig: config.customValueConfig,
-                                selectionType: config.customValueConfig?.selectionType,
-                                optionsCount: config.customValueConfig?.options?.length,
-                                currentValue: valueConfigValues[config.id]
-                              });
-                              const customConfig = config.customValueConfig;
-                              const currentValue = valueConfigValues[config.id];
-                              const selectionType = customConfig.selectionType;
-                              
-                              // Handle single/multi select with options
-                              if (selectionType === 'single' || selectionType === 'multi') {
-                                const selectedValues = selectionType === 'multi' && currentValue
-                                  ? (typeof currentValue === 'string' ? currentValue.split(',') : currentValue)
-                                  : [];
-                                
-                                return (
-                                  <View style={styles.customValueSelector}>
-                                    {customConfig.options?.map(option => {
-                                      console.log('Rendering option:', option);
-                                      const isSelected = selectionType === 'multi'
-                                        ? selectedValues.includes(option.id)
-                                        : currentValue === option.id;
-                                      
-                                      return (
-                                        <TouchableOpacity
-                                          key={option.id}
-                                          style={[
-                                            styles.customValueOption,
-                                            isSelected && styles.customValueOptionSelected,
-                                          ]}
-                                          onPress={() => {
-                                            if (selectionType === 'multi') {
-                                              // Multi-select: toggle option
-                                              const newSelected = isSelected
-                                                ? selectedValues.filter(id => id !== option.id)
-                                                : [...selectedValues, option.id];
-                                              setValueConfigValues({
-                                                ...valueConfigValues,
-                                                [config.id]: newSelected.join(','),
-                                              });
-                                            } else {
-                                              // Single select: set option
-                                              setValueConfigValues({
-                                                ...valueConfigValues,
-                                                [config.id]: option.id,
-                                              });
-                                            }
-                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                          }}>
-                                          <Text 
-                                            style={[
-                                              styles.customValueOptionText,
-                                              isSelected && styles.customValueOptionTextSelected,
-                                            ]}>
-                                            {option.label}
-                                          </Text>
-                                          {selectionType === 'multi' && isSelected && (
-                                            <Text style={styles.customValueCheckmark}>✓</Text>
-                                          )}
-                                        </TouchableOpacity>
-                                      );
-                                    })}
-                                  </View>
-                                );
-                              }
-                              
-                              // Handle number/text input
-                              return (
-                                <TextInput
-                                  style={styles.valueInput}
-                                  value={valueConfigValues[config.id] || ''}
-                                  onChangeText={(text) => setValueConfigValues({
-                                    ...valueConfigValues,
-                                    [config.id]: text,
-                                  })}
-                                  placeholder={`Enter ${config.label.toLowerCase()}...`}
-                                  placeholderTextColor={theme.colors.textTertiary}
-                                  keyboardType={selectionType === 'number' ? 'numeric' : 'default'}
-                                  returnKeyType="done"
-                                />
-                              );
-                            })()
-                          ) : (
-                            (() => {
-                              console.log('FALLBACK TO TEXT INPUT:', {
-                                configId: config.id,
-                                configLabel: config.label,
-                                valueType: config.valueType,
-                                unitType: config.unitType,
-                                ratingSubType: config.ratingSubType
-                              });
-                              return (
-                                <TextInput
-                                  style={styles.valueInput}
-                                  value={valueConfigValues[config.id] || ''}
-                                  onChangeText={(text) => setValueConfigValues({
-                                    ...valueConfigValues,
-                                    [config.id]: text,
-                                  })}
-                                  placeholder={`Enter ${config.label.toLowerCase()}...`}
-                                  placeholderTextColor={theme.colors.textTertiary}
-                                  keyboardType={config.valueType === 'units' ? 'numeric' : 'default'}
-                                  returnKeyType="done"
-                                />
-                              );
-                            })()
-                          )}
-                              </View>
-                            </Card>
                           </View>
                         );
                       })}
@@ -2694,20 +2351,6 @@ const styles = StyleSheet.create({
     color: theme.colors.primary,
     fontSize: theme.typography.fontSize.md,
     fontWeight: '600',
-  },
-  picker: {
-    width: '100%',
-    height: Platform.OS === 'ios' ? 150 : 50,
-  },
-  pickerItem: {
-    fontSize: theme.typography.fontSize.lg,
-    color: theme.colors.text,
-    height: Platform.OS === 'ios' ? 150 : undefined,
-  },
-  unitLabel: {
-    marginTop: Platform.OS === 'ios' ? -theme.spacing.md : theme.spacing.xs,
-    color: theme.colors.textSecondary,
-    fontWeight: theme.typography.fontWeight.semibold,
   },
 });
 

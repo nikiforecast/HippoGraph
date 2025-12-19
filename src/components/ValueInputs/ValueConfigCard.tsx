@@ -1,0 +1,195 @@
+import React from 'react';
+import {View, StyleSheet, TouchableOpacity, TextInput} from 'react-native';
+import {Card, Text, theme} from '../../design-system';
+import {ValueConfig, VolumeUnit, DistanceUnit, WeightUnit, HeightUnit} from '../../types';
+import {DurationValueInput, UnitValueInput, RatingValueInput, CustomValueInput} from './index';
+
+interface ValueConfigCardProps {
+  config: ValueConfig;
+  isRecordMode: boolean;
+  isLastValue: boolean;
+  hasValue: boolean;
+  hasChanged: boolean;
+  doneClicked: boolean;
+  onDoneClick: () => void;
+  // Value states
+  durationValue?: {hours: string; minutes: string; seconds: string};
+  unitValue?: string;
+  ratingValue?: string;
+  customValue?: string;
+  textValue?: string;
+  // Value change handlers
+  onDurationChange: (field: 'hours' | 'minutes' | 'seconds', value: string) => void;
+  onUnitValueChange: (value: string) => void;
+  onRatingValueChange: (value: string) => void;
+  onCustomValueChange: (value: string) => void;
+  onTextValueChange: (value: string) => void;
+}
+
+export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
+  config,
+  isRecordMode,
+  isLastValue,
+  hasValue,
+  hasChanged,
+  doneClicked,
+  onDoneClick,
+  durationValue,
+  unitValue,
+  ratingValue,
+  customValue,
+  textValue,
+  onDurationChange,
+  onUnitValueChange,
+  onRatingValueChange,
+  onCustomValueChange,
+  onTextValueChange,
+}) => {
+  const getLabel = () => {
+    if (config.valueType === 'rating') {
+      return 'Rating';
+    } else if (config.valueType === 'units' && config.label.includes('(')) {
+      return config.label.split('(')[0].trim();
+    }
+    return config.label;
+  };
+
+  const renderValueInput = () => {
+    if (config.unitType === 'duration') {
+      return (
+        <DurationValueInput
+          config={config}
+          value={durationValue}
+          onHoursChange={(h) => onDurationChange('hours', h)}
+          onMinutesChange={(m) => onDurationChange('minutes', m)}
+          onSecondsChange={(s) => onDurationChange('seconds', s)}
+        />
+      );
+    } else if (config.unitType && config.specificUnit) {
+      return (
+        <UnitValueInput
+          config={config}
+          unitType={config.unitType}
+          specificUnit={config.specificUnit}
+          currentValue={unitValue || '0'}
+          onValueChange={onUnitValueChange}
+        />
+      );
+    } else if (config.valueType === 'rating') {
+      return (
+        <RatingValueInput
+          config={config}
+          ratingSubType={config.ratingSubType || 'stars'}
+          currentValue={ratingValue || ''}
+          onValueChange={onRatingValueChange}
+        />
+      );
+    } else if (config.valueType === 'custom' && config.customValueConfig) {
+      return (
+        <CustomValueInput
+          config={config}
+          customConfig={config.customValueConfig}
+          currentValue={customValue || ''}
+          onValueChange={onCustomValueChange}
+          label={config.label}
+        />
+      );
+    } else {
+      return (
+        <TextInput
+          style={styles.valueInput}
+          value={textValue || ''}
+          onChangeText={onTextValueChange}
+          placeholder={`Enter ${config.label.toLowerCase()}...`}
+          placeholderTextColor={theme.colors.textTertiary}
+          keyboardType={config.valueType === 'units' ? 'numeric' : 'default'}
+          returnKeyType="done"
+        />
+      );
+    }
+  };
+
+  return (
+    <View style={styles.valueConfigCardWrapper}>
+      <Card padding="md" style={styles.valueConfigCard}>
+        <View style={styles.valueConfigCardHeader}>
+          <Text variant="label" style={styles.unitTypeLabel}>
+            {getLabel()}
+          </Text>
+          {!isRecordMode && hasChanged && (
+            <TouchableOpacity
+              onPress={onDoneClick}
+              activeOpacity={0.7}
+              style={styles.doneButton}>
+              <Text variant="body" bold color="primary">
+                {doneClicked ? '✓' : 'Done'}
+              </Text>
+            </TouchableOpacity>
+          )}
+          {isRecordMode && (
+            <TouchableOpacity
+              onPress={onDoneClick}
+              disabled={!hasValue}
+              style={[
+                styles.doneButton,
+                !hasValue && styles.doneButtonDisabled,
+              ]}>
+              <Text 
+                variant="body" 
+                bold 
+                color={hasValue ? "primary" : "textTertiary"}>
+                {doneClicked ? '✓' : 'Done'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        <View style={styles.valueConfigInput}>
+          {renderValueInput()}
+        </View>
+      </Card>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  valueConfigCardWrapper: {
+    marginBottom: theme.spacing.sm,
+  },
+  valueConfigCard: {
+    marginBottom: 0,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  valueConfigCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.sm,
+  },
+  unitTypeLabel: {
+    marginBottom: theme.spacing.sm,
+  },
+  doneButton: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+  },
+  doneButtonDisabled: {
+    opacity: 0.5,
+  },
+  valueConfigInput: {
+    marginTop: theme.spacing.xs,
+  },
+  valueInput: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.surface,
+    minHeight: 52,
+  },
+});
+

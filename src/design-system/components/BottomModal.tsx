@@ -22,6 +22,7 @@ interface BottomModalProps {
   children: ReactNode;
   footer?: ReactNode;
   maxHeight?: string;
+  headerRight?: ReactNode;
 }
 
 /**
@@ -42,6 +43,7 @@ export const BottomModal: React.FC<BottomModalProps> = ({
   children,
   footer,
   maxHeight = '85%',
+  headerRight,
 }) => {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isClosing, setIsClosing] = useState(false);
@@ -145,12 +147,21 @@ export const BottomModal: React.FC<BottomModalProps> = ({
           <View style={styles.handle} />
           
           <View style={styles.header}>
-            <Text variant="heading">{title}</Text>
-            {subtitle && (
-              <Text variant="body" color="textSecondary">
-                {subtitle}
-              </Text>
-            )}
+            <View style={styles.headerContent}>
+              <View style={styles.headerLeft}>
+                <Text variant="heading">{title}</Text>
+                {subtitle && (
+                  <Text variant="body" color="textSecondary">
+                    {subtitle}
+                  </Text>
+                )}
+              </View>
+              {headerRight && (
+                <View style={styles.headerRight}>
+                  {headerRight}
+                </View>
+              )}
+            </View>
           </View>
 
           <ScrollView
@@ -207,6 +218,17 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
+  },
+  headerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerLeft: {
+    flex: 1,
+  },
+  headerRight: {
+    marginLeft: theme.spacing.md,
   },
   scrollView: {
     flex: 1,

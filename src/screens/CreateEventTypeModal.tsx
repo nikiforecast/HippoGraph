@@ -224,6 +224,34 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     return typeLabel;
   };
 
+  // Helper to get a clean display label (removes redundant info for display)
+  const getDisplayLabel = (config: ValueConfig): string => {
+    if (config.valueType === 'rating') {
+      // For rating, show just "Rating" as the main label
+      return 'Rating';
+    } else if (config.valueType === 'units' && config.label.includes('(')) {
+      // For units with parentheses, show just the main part (e.g., "Metres" from "Metres (m)")
+      return config.label.split('(')[0].trim();
+    }
+    // Otherwise, use the full label
+    return config.label;
+  };
+
+  // Helper to get a subtitle that adds context without duplication
+  const getDisplaySubtitle = (config: ValueConfig): string | null => {
+    if (config.valueType === 'rating' && config.ratingSubType) {
+      // For rating, show the subtype as subtitle (e.g., "Stars (1 - 5)")
+      return RATING_SUBTYPES.find(rt => rt.value === config.ratingSubType)?.label || null;
+    } else if (config.valueType === 'units' && config.unitType) {
+      // For units, show the unit type name (Duration, Volume, etc.) as context
+      return config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1);
+    } else if (config.valueType === 'custom') {
+      return 'Custom';
+    }
+    // For size/traffic_lights, don't show subtitle (label is self-explanatory)
+    return null;
+  };
+
   const handleEditValue = (config: ValueConfig) => {
     console.log('handleEditValue called with config:', config);
     
@@ -493,113 +521,133 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     }
   };
 
+  // Handle modal close - if we're in add value mode, cancel that first
+  const handleModalClose = () => {
+    if (isAddingValue) {
+      handleCancelAddValue();
+    } else {
+      onClose();
+    }
+  };
+
   return (
     <BottomModal
         visible={visible}
-        onClose={isAddingValue ? handleCancelAddValue : onClose}
+        onClose={handleModalClose}
         title={isAddingValue ? (editingValueId ? 'Edit value' : 'Add value') : (eventType ? 'Edit event type' : 'Create event type')}
         subtitle={isAddingValue 
           ? undefined 
           : (eventType ? 'Update the event type details' : 'Add a new type of event to track')}
+        headerRight={isAddingValue ? (
+          <TouchableOpacity
+            onPress={handleCancelAddValue}
+            style={styles.doneButtonHeader}>
+            <Text style={styles.doneButtonHeaderText}>Done</Text>
+          </TouchableOpacity>
+        ) : undefined}
       footer={
-        isAddingValue && navigationStack.length === 1 && navigationStack[0] === 'custom' ? (
-          // Show Done/Save button on custom value configuration - only if conditions are met
-          (() => {
-            const hasValidName = newOptionLabel.trim() !== '';
-            const needsOptions = customValueSelectionType === 'single' || customValueSelectionType === 'multi';
-            const hasValidOptions = customValueOptions.filter(o => o.label.trim() !== '').length > 0;
-            const shouldShowButton = hasValidName && (!needsOptions || hasValidOptions);
-            
-            return shouldShowButton ? (
-              <View style={styles.doneButtonContainer}>
-                <Button
-                  title={editingValueId ? "Save" : "Done"}
-                  onPress={() => {
-                    if (!newOptionLabel.trim()) {
-                      Alert.alert('Error', 'Please enter a name for this value');
-                      return;
-                    }
-                    
-                    // For single/multi select types, validate options
-                    if (customValueSelectionType === 'single' || customValueSelectionType === 'multi') {
-                      const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
-                      
-                      if (validOptions.length === 0) {
-                        Alert.alert('Error', 'Please add at least one option');
+        isAddingValue ? (
+          // When adding/editing a value, show custom footer only for custom value configuration
+          navigationStack.length === 1 && navigationStack[0] === 'custom' ? (
+            // Show Done/Save button on custom value configuration - only if conditions are met
+            (() => {
+              const hasValidName = newOptionLabel.trim() !== '';
+              const needsOptions = customValueSelectionType === 'single' || customValueSelectionType === 'multi';
+              const hasValidOptions = customValueOptions.filter(o => o.label.trim() !== '').length > 0;
+              const shouldShowButton = hasValidName && (!needsOptions || hasValidOptions);
+              
+              return shouldShowButton ? (
+                <View style={styles.doneButtonContainer}>
+                  <Button
+                    title={editingValueId ? "Save" : "Done"}
+                    onPress={() => {
+                      if (!newOptionLabel.trim()) {
+                        Alert.alert('Error', 'Please enter a name for this value');
                         return;
                       }
                       
-                      const newConfig: ValueConfig = {
-                        id: editingValueId || (Date.now().toString() + Math.random()),
-                        label: newOptionLabel.trim(),
-                        valueType: 'custom',
-                        customValueConfig: {
-                          selectionType: customValueSelectionType,
-                          options: validOptions,
-                        },
-                      };
+                      // For single/multi select types, validate options
+                      if (customValueSelectionType === 'single' || customValueSelectionType === 'multi') {
+                        const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
+                        
+                        if (validOptions.length === 0) {
+                          Alert.alert('Error', 'Please add at least one option');
+                          return;
+                        }
+                        
+                        const newConfig: ValueConfig = {
+                          id: editingValueId || (Date.now().toString() + Math.random()),
+                          label: newOptionLabel.trim(),
+                          valueType: 'custom',
+                          customValueConfig: {
+                            selectionType: customValueSelectionType,
+                            options: validOptions,
+                          },
+                        };
 
-                      console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
-                      
-                      if (editingValueId) {
-                        // Edit mode: update existing
-                        setValueConfigs(prev => prev.map(vc => 
-                          vc.id === editingValueId ? newConfig : vc
-                        ));
+                        console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
+                        
+                        if (editingValueId) {
+                          // Edit mode: update existing
+                          setValueConfigs(prev => prev.map(vc => 
+                            vc.id === editingValueId ? newConfig : vc
+                          ));
+                        } else {
+                          // Add mode: create new
+                          setValueConfigs(prev => {
+                            const updated = [...prev, newConfig];
+                            console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
+                            return updated;
+                          });
+                        }
                       } else {
-                        // Add mode: create new
-                        setValueConfigs(prev => {
-                          const updated = [...prev, newConfig];
-                          console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
-                          return updated;
-                        });
-                      }
-                    } else {
-                      // For number/text types, no options needed
-                      const newConfig: ValueConfig = {
-                        id: editingValueId || (Date.now().toString() + Math.random()),
-                        label: newOptionLabel.trim(),
-                        valueType: 'custom',
-                        customValueConfig: {
-                          selectionType: customValueSelectionType,
-                        },
-                      };
+                        // For number/text types, no options needed
+                        const newConfig: ValueConfig = {
+                          id: editingValueId || (Date.now().toString() + Math.random()),
+                          label: newOptionLabel.trim(),
+                          valueType: 'custom',
+                          customValueConfig: {
+                            selectionType: customValueSelectionType,
+                          },
+                        };
 
-                      console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
-                      
-                      if (editingValueId) {
-                        // Edit mode: update existing
-                        setValueConfigs(prev => prev.map(vc => 
-                          vc.id === editingValueId ? newConfig : vc
-                        ));
-                      } else {
-                        // Add mode: create new
-                        setValueConfigs(prev => {
-                          const updated = [...prev, newConfig];
-                          console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
-                          return updated;
-                        });
+                        console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
+                        
+                        if (editingValueId) {
+                          // Edit mode: update existing
+                          setValueConfigs(prev => prev.map(vc => 
+                            vc.id === editingValueId ? newConfig : vc
+                          ));
+                        } else {
+                          // Add mode: create new
+                          setValueConfigs(prev => {
+                            const updated = [...prev, newConfig];
+                            console.log('Updated valueConfigs:', JSON.stringify(updated, null, 2));
+                            return updated;
+                          });
+                        }
                       }
-                    }
-                    
-                    // Reset state
-                    setNewOptionLabel('');
-                    setCustomValueSelectionType('single');
-                    setCustomValueOptions([]);
-                    setFocusedOptionId(null);
-                    setNavigationStack([]);
-                    setEditingValueId(null);
-                    setIsAddingValue(false);
-                    setSelectionTypeExpanded(false);
-                  }}
-                  variant="primary"
-                  size="medium"
-                  fullWidth
-                />
-              </View>
-            ) : null;
-          })()
+                      
+                      // Reset state
+                      setNewOptionLabel('');
+                      setCustomValueSelectionType('single');
+                      setCustomValueOptions([]);
+                      setFocusedOptionId(null);
+                      setNavigationStack([]);
+                      setEditingValueId(null);
+                      setIsAddingValue(false);
+                      setSelectionTypeExpanded(false);
+                    }}
+                    variant="primary"
+                    size="medium"
+                    fullWidth
+                  />
+                </View>
+              ) : null;
+            })()
+          ) : null // Hide footer for other add value screens (they have back buttons in the navigation)
         ) : (
+          // Main form footer
           <View style={styles.footer}>
             <Button
               title="Cancel"
@@ -1277,14 +1325,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                     onPress={() => handleEditValue(config)}
                     activeOpacity={0.7}>
                     <View style={styles.valueConfigInfo}>
-                      <Text style={styles.valueConfigLabel}>{config.label}</Text>
-                      <Text style={styles.valueConfigType}>
-                        {config.valueType === 'rating' && config.ratingSubType
-                          ? RATING_SUBTYPES.find(rt => rt.value === config.ratingSubType)?.label || 'Rating'
-                          : config.valueType === 'units' && config.unitType
-                          ? config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1)
-                          : VALUE_TYPES.find(vt => vt.value === config.valueType)?.label || config.label}
-                      </Text>
+                      <Text style={styles.valueConfigLabel}>{getDisplayLabel(config)}</Text>
+                      {(() => {
+                        const subtitle = getDisplaySubtitle(config);
+                        if (subtitle) {
+                          return <Text style={styles.valueConfigType}>{subtitle}</Text>;
+                        }
+                        return null;
+                      })()}
                     </View>
                   </TouchableOpacity>
                 </Swipeable>
@@ -1473,22 +1521,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
             )}
           </ScrollView>
 
-          {/* Popover Actions */}
+          {/* Back Button */}
           <View style={styles.popoverActions}>
-            <Button
-              title="Cancel"
-              onPress={handleCancelAddValue}
-              variant="ghost"
-              size="medium"
-              style={{flex: 1}}
-            />
-            <Button
-              title={editingValueId ? 'Save' : 'Add Value'}
-              onPress={handleAddValue}
-              variant="primary"
-              size="medium"
-              style={{flex: 1}}
-            />
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={handleCancelAddValue}>
+              <Text style={styles.backButtonIcon}>‹</Text>
+              <Text style={styles.backButtonText}>Back</Text>
+            </TouchableOpacity>
           </View>
         </View>
         </View>
@@ -1990,6 +2030,15 @@ const styles = StyleSheet.create({
   },
   doneButton: {
     padding: theme.spacing.xs,
+  },
+  doneButtonHeader: {
+    paddingVertical: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.sm,
+  },
+  doneButtonHeaderText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.primary,
+    fontWeight: theme.typography.fontWeight.semibold,
   },
 });
 
