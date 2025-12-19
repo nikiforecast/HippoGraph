@@ -206,6 +206,54 @@ const GraphScreen = () => {
     return days;
   };
 
+  const getDayLabel = (day: Date, index: number, totalDays: number): string => {
+    // For 7 days: show every other day (3-4 labels)
+    if (totalDays <= 7) {
+      if (index % 2 === 0) {
+        return day.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+      }
+      return '';
+    }
+    
+    // For 8-14 days: show every 3rd day
+    if (totalDays <= 14) {
+      if (index % 3 === 0) {
+        return day.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+      }
+      return '';
+    }
+    
+    // For 15-30 days: show every 7th day (weekly)
+    if (totalDays <= 30) {
+      if (index % 7 === 0) {
+        return day.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+      }
+      return '';
+    }
+    
+    // For 31-60 days: show every 10th day
+    if (totalDays <= 60) {
+      if (index % 10 === 0) {
+        return day.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+      }
+      return '';
+    }
+    
+    // For 61-90 days: show month label on 1st of month or start
+    if (totalDays <= 90) {
+      if (day.getDate() === 1 || index === 0) {
+        return day.toLocaleDateString('en-US', {month: 'short'});
+      }
+      return '';
+    }
+    
+    // For 90+ days: show monthly (every ~30 days)
+    if (index % 30 === 0) {
+      return day.toLocaleDateString('en-US', {month: 'short'});
+    }
+    return '';
+  };
+
   const processEventsData = (events: Event[], days: Date[]): DataPoint[] => {
     if (!selectedGraph) return [];
     
@@ -213,7 +261,7 @@ const GraphScreen = () => {
     const filteredEvents = selectedGraph.visibleEventTypeIds.length > 0 
       ? events.filter(e => selectedGraph.visibleEventTypeIds.includes(e.typeId))
       : events;
-    return days.map(day => {
+    return days.map((day, index) => {
       const dayStart = day.getTime();
       const dayEnd = dayStart + 24 * 60 * 60 * 1000;
 
@@ -230,7 +278,7 @@ const GraphScreen = () => {
 
       return {
         date: day.toISOString().split('T')[0],
-        dayLabel: day.toLocaleDateString('en-US', {weekday: 'short'}),
+        dayLabel: getDayLabel(day, index, days.length),
         count: dayEvents.length,
         eventsByType,
       };
@@ -457,49 +505,94 @@ const GraphScreen = () => {
                 {graphData.map((point, index) => {
                   const height = (point.count / graphMaxCount) * 200;
                   const eventTypeIds = Object.keys(point.eventsByType);
+                  const isDotPlot = graphData.length > 60;
+                  const useSimpleLabels = graphData.length <= 14;
 
                   return (
                     <View key={index} style={styles.barContainer}>
                       {point.count > 0 ? (
-                        <View style={styles.barStack}>
-                          {eventTypeIds.map((typeId, typeIndex) => {
-                            const typeCount = point.eventsByType[typeId];
-                            const typeHeight = (typeCount / graphMaxCount) * 200;
-                            const isTopSegment = typeIndex === eventTypeIds.length - 1;
-                            const isBottomSegment = typeIndex === 0;
-                            return (
-                              <View
-                                key={typeId}
-                                style={[
-                                  styles.barSegment,
-                                  {
-                                    height: Math.max(typeHeight, 4),
-                                    backgroundColor: getEventTypeColor(typeId),
-                                    borderTopLeftRadius: isTopSegment ? theme.borderRadius.sm : 0,
-                                    borderTopRightRadius: isTopSegment ? theme.borderRadius.sm : 0,
-                                    borderBottomLeftRadius: isBottomSegment ? theme.borderRadius.sm : 0,
-                                    borderBottomRightRadius: isBottomSegment ? theme.borderRadius.sm : 0,
-                                  },
-                                ]}
-                              />
-                            );
-                          })}
-                        </View>
+                        isDotPlot ? (
+                          // Dot plot for 90 days
+                          <View style={styles.dotStack}>
+                            {eventTypeIds.map((typeId, typeIndex) => {
+                              const dotSize = point.count === 1 ? 6 : Math.min(10, 4 + point.count);
+                              return (
+                                <View
+                                  key={typeId}
+                                  style={[
+                                    styles.dot,
+                                    {
+                                      width: dotSize,
+                                      height: dotSize,
+                                      borderRadius: dotSize / 2,
+                                      backgroundColor: getEventTypeColor(typeId),
+                                      marginTop: typeIndex > 0 ? 2 : 0,
+                                    },
+                                  ]}
+                                />
+                              );
+                            })}
+                          </View>
+                        ) : (
+                          // Bar chart for other ranges
+                          <View style={styles.barStack}>
+                            {eventTypeIds.map((typeId, typeIndex) => {
+                              const typeCount = point.eventsByType[typeId];
+                              const typeHeight = (typeCount / graphMaxCount) * 200;
+                              return (
+                                <View
+                                  key={typeId}
+                                  style={[
+                                    styles.barSegment,
+                                    {
+                                      height: Math.max(typeHeight, 4),
+                                      backgroundColor: getEventTypeColor(typeId),
+                                      borderRadius: theme.borderRadius.sm,
+                                    },
+                                  ]}
+                                />
+                              );
+                            })}
+                          </View>
+                        )
                       ) : (
-                        <View style={[styles.emptyBar]} />
+                        isDotPlot ? null : <View style={[styles.emptyBar]} />
                       )}
-                      <Text variant="caption" style={styles.barLabel}>
-                        {point.dayLabel}
-                      </Text>
-                      {point.count > 0 && (
-                        <Text variant="caption" style={styles.barValue}>
-                          {point.count}
+                      {useSimpleLabels && (
+                        <Text variant="caption" style={styles.barLabel} numberOfLines={1}>
+                          {point.dayLabel}
                         </Text>
                       )}
                     </View>
                   );
                 })}
               </View>
+
+              {/* X-axis labels for 30+ day ranges */}
+              {graphData.length > 14 && (
+                <View style={[
+                  styles.xAxisLabels,
+                  graphData.length > 60 && styles.xAxisLabelsBorder
+                ]}>
+                  {graphData.map((point, index) => {
+                    if (point.dayLabel !== '') {
+                      const position = (index / (graphData.length - 1)) * 100;
+                      return (
+                        <Text 
+                          key={index} 
+                          variant="caption" 
+                          style={[
+                            styles.xAxisLabel,
+                            { left: `${position}%` }
+                          ]}>
+                          {point.dayLabel}
+                        </Text>
+                      );
+                    }
+                    return null;
+                  })}
+                </View>
+              )}
 
               {/* Legend - Only show visible event types */}
               <View style={styles.legend}>
@@ -974,20 +1067,28 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-around',
     height: 250,
-    paddingBottom: theme.spacing.lg,
+    paddingBottom: theme.spacing.sm,
   },
   barContainer: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    marginHorizontal: 2,
+    marginHorizontal: 1,
   },
   barStack: {
     width: '80%',
     flexDirection: 'column',
     justifyContent: 'flex-end',
-    borderRadius: theme.borderRadius.sm,
-    overflow: 'hidden',
+    gap: 1,
+  },
+  dotStack: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    minHeight: 20,
+  },
+  dot: {
+    // Dynamic styles applied inline
   },
   barSegment: {
     width: '100%',
@@ -1002,20 +1103,35 @@ const styles = StyleSheet.create({
   },
   barLabel: {
     marginTop: theme.spacing.xs,
-    fontSize: theme.typography.fontSize.xs,
+    fontSize: 10,
+    textAlign: 'center',
+  },
+  xAxisLabels: {
+    position: 'relative',
+    height: 20,
+    marginTop: theme.spacing.xs,
+  },
+  xAxisLabelsBorder: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    paddingTop: theme.spacing.xs,
+  },
+  xAxisLabel: {
+    position: 'absolute',
+    fontSize: 10,
+    color: theme.colors.textSecondary,
+    transform: [{ translateX: -20 }],
   },
   barValue: {
     marginTop: 2,
     fontWeight: theme.typography.fontWeight.semibold,
     color: theme.colors.text,
+    textAlign: 'center',
   },
   legend: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: theme.spacing.lg,
-    paddingTop: theme.spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
+    marginTop: theme.spacing.md,
     gap: theme.spacing.md,
   },
   legendItem: {
