@@ -582,19 +582,24 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     if (!hasInitialized.current) return;
     
     const scrollX = event.nativeEvent.contentOffset.x;
-    // Calculate index from scroll position
-    // Use a more precise calculation that accounts for the full scroll range
     const itemSpacing = ITEM_WIDTH + ITEM_SPACING;
+    
+    // Calculate index - use a more aggressive approach for immediate selection
     let index = Math.round(scrollX / itemSpacing);
     
-    // Clamp to valid range, with special handling for the last item
-    // If we're very close to the last position, ensure we select the last item
-    const maxScroll = (eventTypes.length - 1) * itemSpacing;
-    if (scrollX >= maxScroll - itemSpacing / 2) {
-      index = eventTypes.length - 1;
-    } else {
-      index = Math.max(0, Math.min(index, eventTypes.length - 1));
+    // Special handling for the last item - select it immediately when past second-to-last
+    if (eventTypes.length > 1) {
+      const secondToLastPosition = (eventTypes.length - 2) * itemSpacing;
+      
+      // As soon as we pass the second-to-last item's position, select the last item
+      // This makes selection feel instant with no delay
+      if (scrollX >= secondToLastPosition + (itemSpacing * 0.5)) {
+        index = eventTypes.length - 1;
+      }
     }
+    
+    // Clamp to valid range
+    index = Math.max(0, Math.min(index, eventTypes.length - 1));
     
     if (index >= 0 && index < eventTypes.length) {
       const newSelectedId = eventTypes[index].id;
@@ -613,15 +618,15 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     const scrollX = event.nativeEvent.contentOffset.x;
     const itemSpacing = ITEM_WIDTH + ITEM_SPACING;
     
-    // Calculate index with special handling for the last item
-    const maxScroll = (eventTypes.length - 1) * itemSpacing;
-    let index: number;
+    // Use the same calculation as handleTypeScroll for consistency
+    let index = Math.round(scrollX / itemSpacing);
     
-    if (scrollX >= maxScroll - itemSpacing / 2) {
-      // If we're close to or past the last item's position, select the last item
-      index = eventTypes.length - 1;
-    } else {
-      index = Math.round(scrollX / itemSpacing);
+    // Special handling for the last item - same logic as handleTypeScroll
+    if (eventTypes.length > 1) {
+      const secondToLastPosition = (eventTypes.length - 2) * itemSpacing;
+      if (scrollX >= secondToLastPosition + (itemSpacing * 0.5)) {
+        index = eventTypes.length - 1;
+      }
     }
     
     // Clamp index to valid range
@@ -634,14 +639,18 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
       
       // Only snap if we're not already at the target (within a small threshold)
       if (Math.abs(currentX - targetX) > 1) {
+        // Use instant snap for last item to avoid delay, animated for others
+        const isLastItem = clampedIndex === eventTypes.length - 1;
         typeScrollViewRef.current.scrollTo({
           x: targetX,
-          animated: true,
+          animated: !isLastItem,
         });
       }
       
-      // Always update selection to match the closest item
-      setSelectedTypeId(eventTypes[clampedIndex].id);
+      // Ensure selection matches (should already be set by handleTypeScroll, but double-check)
+      if (selectedTypeId !== eventTypes[clampedIndex].id) {
+        setSelectedTypeId(eventTypes[clampedIndex].id);
+      }
     }
   };
 
