@@ -8,7 +8,7 @@ import {theme} from '../design-system';
 import {Text} from '../design-system';
 import EventsScreen from '../screens/EventsScreen';
 import GraphScreen from '../screens/GraphScreen';
-import RecordEventModal from '../screens/RecordEventModal';
+import EditEventNoteModal from '../screens/EditEventNoteModal';
 
 const Tab = createBottomTabNavigator();
 
@@ -39,9 +39,14 @@ const AppNavigator = () => {
             }}
           />
         </Tab.Navigator>
-        <RecordEventModal
+        <EditEventNoteModal
           visible={modalVisible}
+          mode="record"
           onClose={() => setModalVisible(false)}
+          onNoteUpdated={() => {
+            // Reload data in EventsScreen if needed
+            setModalVisible(false);
+          }}
         />
       </NavigationContainer>
     </GestureHandlerRootView>

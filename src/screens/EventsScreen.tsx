@@ -236,6 +236,33 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     return `${valueInCm} cm`;
   };
 
+  const formatMeasurements = (valueInCm: number, specificUnit?: string): string => {
+    if (!specificUnit) return `${valueInCm} cm`;
+    
+    let displayValue = valueInCm;
+    let unitLabel = 'cm';
+    
+    if (specificUnit === 'metres') {
+      displayValue = valueInCm / 100;
+      unitLabel = 'm';
+    } else if (specificUnit === 'inches') {
+      displayValue = valueInCm / 2.54;
+      unitLabel = 'in';
+    } else if (specificUnit === 'feet') {
+      displayValue = valueInCm / 30.48;
+      unitLabel = 'ft';
+    } else if (specificUnit === 'cm') {
+      unitLabel = 'cm';
+    }
+    
+    // Format with appropriate decimal places
+    if (displayValue % 1 === 0) {
+      return `${displayValue}${unitLabel}`;
+    } else {
+      return `${displayValue.toFixed(1)}${unitLabel}`;
+    }
+  };
+
   const renderEventValues = (event: Event): React.ReactNode[] => {
     const eventType = eventTypes.find(et => et.id === event.typeId);
     if (!eventType) return [];
@@ -315,6 +342,8 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
               formattedValue = formatWeight(numValue, config.specificUnit);
             } else if (config.unitType === 'height') {
               formattedValue = formatHeight(numValue, config.specificUnit);
+            } else if (config.unitType === 'measurements') {
+              formattedValue = formatMeasurements(numValue, config.specificUnit);
             } else {
               formattedValue = `${numValue} ${config.unitType}`;
             }

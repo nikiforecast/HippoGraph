@@ -117,6 +117,24 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   // Track which Done buttons have been clicked (shows checkmark instead)
   const [doneClicked, setDoneClicked] = useState<Record<string, boolean>>({});
   const [legacyValueDone, setLegacyValueDone] = useState(false);
+  // Store original values for comparison in edit mode
+  const originalValuesRef = useRef<{
+    values: Record<string, string>;
+    durations: Record<string, {hours: string, minutes: string, seconds: string}>;
+    volumes: Record<string, {value: string, unit: VolumeUnit}>;
+    distances: Record<string, {value: string, unit: DistanceUnit}>;
+    weights: Record<string, {value: string, unit: WeightUnit}>;
+    heights: Record<string, {value: string, unit: HeightUnit}>;
+    measurements: Record<string, string>;
+  }>({
+    values: {},
+    durations: {},
+    volumes: {},
+    distances: {},
+    weights: {},
+    heights: {},
+    measurements: {},
+  });
   const insets = useSafeAreaInsets();
   const typeScrollViewRef = useRef<ScrollView>(null);
   const mainScrollViewRef = useRef<ScrollView>(null);
@@ -392,6 +410,17 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           setValueConfigWeights(loadedWeights);
           setValueConfigHeights(loadedHeights);
           setValueConfigMeasurements(loadedMeasurements);
+          
+          // Store original values for comparison in edit mode
+          originalValuesRef.current = {
+            values: {...loadedValues},
+            durations: {...loadedDurations},
+            volumes: {...loadedVolumes},
+            distances: {...loadedDistances},
+            weights: {...loadedWeights},
+            heights: {...loadedHeights},
+            measurements: {...loadedMeasurements},
+          };
         }
         // Reset legacy single value fields
         setEventValue('');
@@ -1086,6 +1115,54 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                           }
                         })();
                         
+                        // Check if value has changed from original (for edit mode)
+                        const hasChanged = !isRecordMode && (() => {
+                          const original = originalValuesRef.current;
+                          if (config.unitType === 'duration') {
+                            const current = valueConfigDurations[config.id];
+                            const orig = original.durations[config.id];
+                            if (!current && !orig) return false;
+                            if (!current || !orig) return true;
+                            return current.hours !== orig.hours || 
+                                   current.minutes !== orig.minutes || 
+                                   current.seconds !== orig.seconds;
+                          } else if (config.unitType === 'volume') {
+                            const current = valueConfigVolumes[config.id];
+                            const orig = original.volumes[config.id];
+                            if (!current && !orig) return false;
+                            if (!current || !orig) return true;
+                            return current.value !== orig.value || current.unit !== orig.unit;
+                          } else if (config.unitType === 'distance') {
+                            const current = valueConfigDistances[config.id];
+                            const orig = original.distances[config.id];
+                            if (!current && !orig) return false;
+                            if (!current || !orig) return true;
+                            return current.value !== orig.value || current.unit !== orig.unit;
+                          } else if (config.unitType === 'weight') {
+                            const current = valueConfigWeights[config.id];
+                            const orig = original.weights[config.id];
+                            if (!current && !orig) return false;
+                            if (!current || !orig) return true;
+                            return current.value !== orig.value || current.unit !== orig.unit;
+                          } else if (config.unitType === 'height') {
+                            const current = valueConfigHeights[config.id];
+                            const orig = original.heights[config.id];
+                            if (!current && !orig) return false;
+                            if (!current || !orig) return true;
+                            return current.value !== orig.value || current.unit !== orig.unit;
+                          } else if (config.unitType === 'measurements') {
+                            const current = valueConfigMeasurements[config.id];
+                            const orig = original.measurements[config.id];
+                            if (!current && !orig) return false;
+                            return current !== orig;
+                          } else {
+                            const current = valueConfigValues[config.id];
+                            const orig = original.values[config.id];
+                            if (!current && !orig) return false;
+                            return current !== orig;
+                          }
+                        })();
+                        
                         const handleDone = () => {
                           if (isRecordMode && mainScrollViewRef.current && hasValue) {
                             setDoneClicked({...doneClicked, [config.id]: true});
@@ -1124,12 +1201,50 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                             <Card padding="md" style={styles.valueConfigCard}>
                               <View style={styles.valueConfigCardHeader}>
                                 <Text variant="label" style={styles.unitTypeLabel}>
-                                  {config.valueType === 'units' && config.unitType && config.specificUnit
-                                    ? `${config.label} (${getShortUnitLabel(config.unitType, config.specificUnit)})`
-                                    : config.valueType === 'rating'
+                                  {config.valueType === 'rating'
                                     ? 'Rating'
+                                    : config.valueType === 'units' && config.label.includes('(')
+                                    ? config.label.split('(')[0].trim()
                                     : config.label}
                                 </Text>
+                                {!isRecordMode && hasChanged && (
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      setDoneClicked({...doneClicked, [config.id]: true});
+                                      setTimeout(() => {
+                                        if (mainScrollViewRef.current) {
+                                          if (isLastValue) {
+                                            // Scroll to note input
+                                            mainScrollViewRef.current?.scrollTo({
+                                              y: noteInputPosition.current - 20,
+                                              animated: true,
+                                            });
+                                          } else {
+                                            // Scroll to next value config
+                                            const nextConfig = selectedType.valueConfigs?.[index + 1];
+                                            if (nextConfig) {
+                                              const nextPosition = valueConfigPositions.current[nextConfig.id];
+                                              if (nextPosition !== undefined) {
+                                                mainScrollViewRef.current?.scrollTo({
+                                                  y: nextPosition - 20,
+                                                  animated: true,
+                                                });
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }, 100);
+                                    }}
+                                    activeOpacity={0.7}
+                                    style={styles.doneButton}>
+                                    <Text 
+                                      variant="body" 
+                                      bold 
+                                      color="primary">
+                                      {doneClicked[config.id] ? '✓' : 'Done'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                )}
                                 {isRecordMode && (
                                   <TouchableOpacity
                                     onPress={handleDone}
@@ -1260,7 +1375,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                       <Picker.Item key={v} label={v} value={v} />
                                     ))}
                                   </Picker>
-                                  <Text variant="caption" style={styles.unitLabel}>{unitLabel}</Text>
                                 </View>
                               );
                             })()
@@ -2058,16 +2172,21 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   </Card>
                 )}
                 {!isRecordMode && (
-                  <TextInput
-                    style={styles.noteInput}
-                    value={note}
-                    onChangeText={setNote}
-                    placeholder="Optional note..."
-                    placeholderTextColor={theme.colors.textTertiary}
-                    multiline
-                    numberOfLines={4}
-                    returnKeyType="default"
-                  />
+                  <Card padding="md" style={styles.noteCard}>
+                    <Text variant="label" style={styles.unitTypeLabel}>
+                      Note
+                    </Text>
+                    <TextInput
+                      style={styles.noteInput}
+                      value={note}
+                      onChangeText={setNote}
+                      placeholder="Optional note..."
+                      placeholderTextColor={theme.colors.textTertiary}
+                      multiline
+                      numberOfLines={4}
+                      returnKeyType="default"
+                    />
+                  </Card>
                 )}
               </View>
             </ScrollView>
@@ -2360,6 +2479,11 @@ const styles = StyleSheet.create({
   },
   unitTypeLabel: {
     marginBottom: theme.spacing.sm,
+  },
+  valueChangedTick: {
+    fontSize: 18,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
   },
   unitTypePill: {
     paddingHorizontal: theme.spacing.md,
