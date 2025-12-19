@@ -13,21 +13,6 @@ class StorageService {
   private getPresetEventTypes(): EventType[] {
     return [
       {
-        id: 'preset_1',
-        name: 'Headache',
-        color: '#FF6B9D',
-        icon: '🤕',
-        isPreset: true,
-        valueConfigs: [
-          {
-            id: 'preset_1_rating',
-            label: 'Rating (Stars 1-5)',
-            valueType: 'rating',
-            ratingSubType: 'stars',
-          },
-        ],
-      },
-      {
         id: 'preset_2',
         name: 'Exercise',
         color: '#4ECDC4',
@@ -40,6 +25,37 @@ class StorageService {
             valueType: 'units',
             unitType: 'duration',
             specificUnit: 'minutes',
+          },
+        ],
+      },
+      {
+        id: 'preset_5',
+        name: 'Water consumption',
+        color: '#60A5FA',
+        icon: '💧',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_5_volume',
+            label: 'Millilitres (ml)',
+            valueType: 'units',
+            unitType: 'volume',
+            specificUnit: 'ml',
+          },
+        ],
+      },
+      {
+        id: 'preset_1',
+        name: 'Headache',
+        color: '#FF6B9D',
+        icon: '🤕',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_1_rating',
+            label: 'Rating (Stars 1-5)',
+            valueType: 'rating',
+            ratingSubType: 'stars',
           },
         ],
       },
@@ -71,22 +87,6 @@ class StorageService {
             label: 'Rating (Stars 1-5)',
             valueType: 'rating',
             ratingSubType: 'stars',
-          },
-        ],
-      },
-      {
-        id: 'preset_5',
-        name: 'Water',
-        color: '#60A5FA',
-        icon: '💧',
-        isPreset: true,
-        valueConfigs: [
-          {
-            id: 'preset_5_volume',
-            label: 'Millilitres (ml)',
-            valueType: 'units',
-            unitType: 'volume',
-            specificUnit: 'ml',
           },
         ],
       },

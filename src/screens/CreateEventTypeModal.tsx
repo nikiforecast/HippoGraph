@@ -28,6 +28,31 @@ interface CreateEventTypeModalProps {
 
 const COLORS = theme.colors.eventColors.slice(0, 6);
 
+// List of emojis to randomly select from for new event types
+const RANDOM_EMOJIS = [
+  '🎯', '⭐', '🔥', '💡', '🌟', '✨', '🎨', '🎭', '🎪', '🎬',
+  '🏆', '🎖️', '🏅', '🥇', '🎗️', '🎟️', '🎫', '🎮', '🎲', '🎱',
+  '🌍', '🗺️', '🧭', '🏔️', '⛰️', '🌋', '🗻', '🏕️', '🏖️', '🏜️',
+  '🏞️', '🏟️', '🏛️', '🏠', '🏡', '🏢', '🏥', '🏦', '🏨', '🏪',
+  '🏫', '🏬', '🏭', '🏯', '🏰', '💒', '🗼', '🗽', '⛪', '⛲',
+  '🌁', '🌃', '🌆', '🌇', '🌉', '🌊', '🌌', '🌍', '🌎', '🌏',
+  '🌑', '🌒', '🌓', '🌔', '🌕', '🌖', '🌗', '🌘', '🌙', '🌚',
+  '🌝', '🌞', '🌠', '☀️', '⛅', '☁️', '⛈️', '🌤️', '🌥️', '🌦️',
+  '🌧️', '🌨️', '🌩️', '🌪️', '🌫️', '🌬️', '🌀', '🌈', '☂️', '☔',
+  '⚡', '❄️', '☃️', '⛄', '☄️', '💧', '🎄', '🎅', '🎁', '🎀',
+  '🎂', '🎈', '🎉', '🎊', '🎋', '🎌', '🎍', '🎎', '🎏', '🎐',
+  '🎑', '🧧', '⚽', '⚾', '🥎', '🏀', '🏐', '🏈', '🏉', '🎾',
+  '🥏', '🎳', '🏏', '🏑', '🏒', '🥍', '🏓', '🏸', '🥊', '🥋',
+  '⛳', '⛸️', '🎣', '🎽', '🎿', '🛷', '🥌', '🎯', '🎰', '🃏',
+  '🀄', '🎴', '🖼️', '👑', '🎤', '🎧', '🎼', '🎵', '🎶', '🎷',
+  '🎸', '🎹', '🎺', '🎻', '🥁', '🎠', '🎡', '🎢',
+];
+
+// Get a random emoji from the list
+const getRandomEmoji = (): string => {
+  return RANDOM_EMOJIS[Math.floor(Math.random() * RANDOM_EMOJIS.length)];
+};
+
 const VALUE_TYPES: {value: ValueType, label: string, description?: string}[] = [
   {value: 'none', label: 'None', description: 'No value tracking'},
   {value: 'units', label: 'Units', description: 'Measurable quantities'},
@@ -499,11 +524,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         await StorageService.updateEventType(updatedEventType);
       } else {
         // Create mode: add new event type
+        // If no emoji is provided, select a random one
+        const emoji = formEmoji.trim() || getRandomEmoji();
         const newEventType: EventType = {
           id: Date.now().toString(),
           name: formName.trim(),
           color: formColor,
-          icon: formEmoji.trim() || undefined,
+          icon: emoji,
           valueConfigs: valueConfigs.length > 0 ? valueConfigs : undefined,
         };
         console.log('Saving new event type:', JSON.stringify(newEventType, null, 2));

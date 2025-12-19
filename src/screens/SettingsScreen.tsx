@@ -16,7 +16,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [editingEventType, setEditingEventType] = useState<EventType | undefined>(undefined);
-  const [activeTab, setActiveTab] = useState<'preset' | 'custom'>('preset');
+  const [activeTab, setActiveTab] = useState<'preset' | 'custom'>('custom');
   const [enabledEventTypes, setEnabledEventTypes] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -40,10 +40,12 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         const enabledSet = new Set(enabled);
         setEnabledEventTypes(enabledSet);
       } else {
-        // No saved data at all - first time, enable all by default
-        const allIds = types.map(t => t.id);
-        setEnabledEventTypes(new Set(allIds));
-        await StorageService.saveEnabledEventTypes(allIds);
+        // No saved data at all - first time, only enable Exercise and Water consumption by default
+        const exerciseId = types.find(t => t.name === 'Exercise' && t.isPreset)?.id;
+        const waterId = types.find(t => t.name === 'Water consumption' && t.isPreset)?.id;
+        const defaultEnabledIds = [exerciseId, waterId].filter(Boolean) as string[];
+        setEnabledEventTypes(new Set(defaultEnabledIds));
+        await StorageService.saveEnabledEventTypes(defaultEnabledIds);
       }
     } catch (error) {
       console.error('Error loading enabled event types:', error);
@@ -203,8 +205,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
 
           <Tabs
             tabs={[
-              {key: 'preset', label: 'Preset'},
               {key: 'custom', label: 'Custom'},
+              {key: 'preset', label: 'Preset'},
             ]}
             activeTab={activeTab}
             onTabChange={(key) => setActiveTab(key as 'preset' | 'custom')}

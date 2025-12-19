@@ -742,11 +742,16 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
             sections={groupEventsByDay(events)}
             keyExtractor={item => item.id}
             contentContainerStyle={styles.list}
-            renderSectionHeader={({section: {title}}) => (
+            renderSectionHeader={({section: {title, data}}) => (
               <View style={styles.dayHeader}>
-                <Text variant="body" bold color="textSecondary">
-                  {title}
-                </Text>
+                <View style={styles.dayHeaderContent}>
+                  <Text variant="body" bold color="textSecondary">
+                    {title}
+                  </Text>
+                  <Text variant="body" color="textTertiary" style={styles.dayHeaderCount}>
+                    {data.length} {data.length === 1 ? 'event' : 'events'}
+                  </Text>
+                </View>
               </View>
             )}
             renderItem={({item}) => (
@@ -883,8 +888,19 @@ const styles = StyleSheet.create({
     paddingBottom: 120, // Extra padding for tab bar
   },
   dayHeader: {
-    paddingHorizontal: theme.spacing.md,
-    paddingBottom: theme.spacing.md,
+    paddingHorizontal: 0,
+    paddingVertical: theme.spacing.md,
+    backgroundColor: theme.colors.surface,
+    marginBottom: theme.spacing.sm,
+  },
+  dayHeaderContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 0,
+  },
+  dayHeaderCount: {
+    marginLeft: theme.spacing.sm,
   },
   eventCardWrapper: {
     marginBottom: theme.spacing.md,
