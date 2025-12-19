@@ -759,7 +759,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               onChangeText={setFormName}
               placeholder="Enter event name"
               placeholderTextColor={theme.colors.textTertiary}
-              autoFocus
+              autoFocus={!eventType}
             />
           </View>
           <View style={styles.emojiInputContainer}>
@@ -776,7 +776,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 keyboardType="default"
               />
               {!formEmoji && (
-                <Text style={styles.emojiPlaceholder}>🙂</Text>
+                <Text style={styles.emojiPlaceholder} pointerEvents="none">🙂</Text>
               )}
             </View>
           </View>
@@ -1041,14 +1041,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
     borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: theme.spacing.md,
+    paddingHorizontal: 0,
+    paddingVertical: 12,
     fontSize: 28,
     color: theme.colors.text,
     backgroundColor: theme.colors.background,
     height: 52,
     width: 60,
     textAlign: 'center',
+    lineHeight: 28,
   },
   emojiPlaceholder: {
     position: 'absolute',

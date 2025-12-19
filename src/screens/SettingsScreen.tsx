@@ -3,7 +3,7 @@ import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch}
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
-import {Card, Text, theme, Tabs} from '../design-system';
+import {Card, Text, theme, Tabs, Button} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType} from '../types';
 import CreateEventTypeModal from './CreateEventTypeModal';
@@ -196,16 +196,6 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         {/* Event Types Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-          
-            {activeTab === 'custom' && (
-              <TouchableOpacity
-                onPress={() => setCreateModalVisible(true)}
-                style={styles.addButton}>
-                <Text variant="label" color="primary">
-                  + Add event type
-                </Text>
-              </TouchableOpacity>
-            )}
           </View>
 
           <Tabs
@@ -273,9 +263,20 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
               <Text variant="body" color="textSecondary" style={styles.emptyText}>
                 {activeTab === 'preset' 
                   ? 'No preset event types yet.' 
-                  : 'No custom event types yet.\nTap "+ Add event type" to create one!'}
+                  : 'No custom event types yet.\nTap the button below to create one!'}
               </Text>
             </Card>
+          )}
+
+          {activeTab === 'custom' && (
+            <Button
+              title="+ Add event type"
+              onPress={() => setCreateModalVisible(true)}
+              variant="primary"
+              size="medium"
+              fullWidth
+              style={styles.addEventTypeButton}
+            />
           )}
         </View>
 
@@ -340,9 +341,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: theme.spacing.md,
   },
-  addButton: {
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
+  addEventTypeButton: {
+    marginTop: theme.spacing.lg,
   },
   tabs: {
     marginBottom: theme.spacing.md,
