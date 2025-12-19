@@ -103,7 +103,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [customValueSelectionType, setCustomValueSelectionType] = useState<CustomValueSelectionType>('single');
   const [customValueOptions, setCustomValueOptions] = useState<CustomValueOption[]>([]);
   const [newOptionLabel, setNewOptionLabel] = useState<string>('');
-  const [editingOptionId, setEditingOptionId] = useState<string | null>(null);
+  const [focusedOptionId, setFocusedOptionId] = useState<string | null>(null);
   
   // State for navigation stack and value selection
   const [navigationStack, setNavigationStack] = useState<string[]>([]);
@@ -495,7 +495,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 setNewOptionLabel('');
                 setCustomValueSelectionType('single');
                 setCustomValueOptions([]);
-                setEditingOptionId(null);
+                setFocusedOptionId(null);
                 setNavigationStack([]);
               }}
               variant="primary"
@@ -530,7 +530,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       }>
       {isAddingValue ? (
         // Add Value View  
-        <ScrollView ref={scrollViewRef} showsVerticalScrollIndicator={false}>
+        <ScrollView 
+          ref={scrollViewRef} 
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          contentContainerStyle={{paddingBottom: 400}}>
           {navigationStack.length === 0 ? (
             // Main menu
             <View style={styles.listContainer}>
@@ -907,46 +912,37 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   Options
                 </Text>
                 {customValueOptions.map((option, index) => (
-                  <Swipeable
-                    key={option.id}
-                    renderRightActions={() => (
-                      <TouchableOpacity
-                        style={styles.deleteButton}
-                        onPress={() => {
-                          setCustomValueOptions(prev => prev.filter(o => o.id !== option.id));
-                        }}>
-                        <Text style={styles.deleteButtonText}>Delete</Text>
-                      </TouchableOpacity>
-                    )}
-                    overshootRight={false}
-                    friction={1.5}>
-                    <View style={styles.customOptionItem}>
-                      {editingOptionId === option.id ? (
-                        <TextInput
-                          style={styles.input}
-                          value={option.label}
-                          onChangeText={(text) => {
-                            setCustomValueOptions(prev => prev.map(o => 
-                              o.id === option.id ? {...o, label: text} : o
-                            ));
-                          }}
-                          onBlur={() => setEditingOptionId(null)}
-                          placeholder={`Option ${index + 1}`}
-                          placeholderTextColor={theme.colors.textTertiary}
-                          autoFocus
-                          returnKeyType="done"
-                        />
-                      ) : (
-                        <TouchableOpacity
-                          style={{flex: 1}}
-                          onPress={() => setEditingOptionId(option.id)}>
-                          <Text style={styles.customOptionText}>
-                            {option.label || `Option ${index + 1}`}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </Swipeable>
+                  <View key={option.id} style={styles.optionInputRow}>
+                    <TextInput
+                      style={[styles.input, styles.optionInput]}
+                      value={option.label}
+                      onChangeText={(text) => {
+                        setCustomValueOptions(prev => prev.map(o => 
+                          o.id === option.id ? {...o, label: text} : o
+                        ));
+                      }}
+                      placeholder={`Option ${index + 1}`}
+                      placeholderTextColor={theme.colors.textTertiary}
+                      returnKeyType="done"
+                      autoFocus={option.id === focusedOptionId}
+                      onFocus={() => {
+                        // Scroll to bottom when any input is focused
+                        setTimeout(() => {
+                          scrollViewRef.current?.scrollToEnd({ animated: true });
+                        }, 300);
+                        if (option.id === focusedOptionId) {
+                          setFocusedOptionId(null);
+                        }
+                      }}
+                    />
+                    <TouchableOpacity
+                      style={styles.deleteOptionButton}
+                      onPress={() => {
+                        setCustomValueOptions(prev => prev.filter(o => o.id !== option.id));
+                      }}>
+                      <Ionicons name="close-circle" size={24} color={theme.colors.textTertiary} />
+                    </TouchableOpacity>
+                  </View>
                 ))}
                 
                 {/* Add Option Button */}
@@ -958,12 +954,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       label: '',
                     };
                     setCustomValueOptions(prev => [...prev, newOption]);
-                    setEditingOptionId(newOption.id);
+                    setFocusedOptionId(newOption.id);
                     
-                    // Scroll to the bottom after a short delay to ensure the new input is rendered
+                    // Scroll to the bottom after a delay to ensure the new input is rendered and keyboard is showing
                     setTimeout(() => {
                       scrollViewRef.current?.scrollToEnd({ animated: true });
-                    }, 100);
+                    }, 400);
                   }}>
                   <Text style={styles.addOptionButtonText}>+ Add Option</Text>
                 </TouchableOpacity>
@@ -1444,20 +1440,6 @@ const styles = StyleSheet.create({
     marginRight: theme.spacing.md,
     marginLeft: theme.spacing.sm,
   },
-  deleteButton: {
-    backgroundColor: theme.colors.error || '#FF3B30',
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: 100,
-    height: '100%',
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
-  },
-  deleteButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-    fontSize: theme.typography.fontSize.md,
-  },
   addValueButton: {
     padding: theme.spacing.md,
     backgroundColor: theme.colors.surface,
@@ -1660,15 +1642,36 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.lg,
     paddingHorizontal: theme.spacing.lg,
   },
-  customOptionItem: {
-    backgroundColor: theme.colors.surface,
-    padding: theme.spacing.md,
-    borderRadius: theme.borderRadius.md,
+  optionInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
     marginBottom: theme.spacing.sm,
   },
-  customOptionText: {
+  optionInput: {
+    flex: 1,
+    height: 48,
+    paddingVertical: 0,
+    paddingTop: 14,
+    paddingBottom: 14,
+    lineHeight: 20,
+  },
+  deleteOptionButton: {
+    padding: theme.spacing.xs,
+  },
+  deleteButton: {
+    backgroundColor: theme.colors.error || '#FF3B30',
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: 100,
+    height: '100%',
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+  },
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
     fontSize: theme.typography.fontSize.md,
-    color: theme.colors.text,
   },
   addOptionButton: {
     padding: theme.spacing.md,
