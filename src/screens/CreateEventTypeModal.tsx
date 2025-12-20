@@ -1219,6 +1219,49 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </Text>
                 {customValueOptions.map((option, index) => (
                   <View key={option.id} style={styles.optionInputRow}>
+                    {/* Reorder buttons */}
+                    <View style={styles.reorderButtons}>
+                      <TouchableOpacity
+                        style={[styles.reorderButton, index === 0 && styles.reorderButtonDisabled]}
+                        onPress={() => {
+                          if (index > 0) {
+                            Keyboard.dismiss();
+                            setCustomValueOptions(prev => {
+                              const newOptions = [...prev];
+                              [newOptions[index - 1], newOptions[index]] = [newOptions[index], newOptions[index - 1]];
+                              return newOptions;
+                            });
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          }
+                        }}
+                        disabled={index === 0}>
+                        <Ionicons 
+                          name="chevron-up" 
+                          size={20} 
+                          color={index === 0 ? theme.colors.textTertiary : theme.colors.textSecondary} 
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.reorderButton, index === customValueOptions.length - 1 && styles.reorderButtonDisabled]}
+                        onPress={() => {
+                          if (index < customValueOptions.length - 1) {
+                            Keyboard.dismiss();
+                            setCustomValueOptions(prev => {
+                              const newOptions = [...prev];
+                              [newOptions[index], newOptions[index + 1]] = [newOptions[index + 1], newOptions[index]];
+                              return newOptions;
+                            });
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          }
+                        }}
+                        disabled={index === customValueOptions.length - 1}>
+                        <Ionicons 
+                          name="chevron-down" 
+                          size={20} 
+                          color={index === customValueOptions.length - 1 ? theme.colors.textTertiary : theme.colors.textSecondary} 
+                        />
+                      </TouchableOpacity>
+                    </View>
                     <TextInput
                       style={[styles.input, styles.optionInput]}
                       value={option.label}
@@ -2001,6 +2044,21 @@ const styles = StyleSheet.create({
   },
   deleteOptionButton: {
     padding: theme.spacing.xs,
+  },
+  reorderButtons: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  reorderButton: {
+    padding: theme.spacing.xs,
+    minWidth: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reorderButtonDisabled: {
+    opacity: 0.3,
   },
   deleteButton: {
     backgroundColor: theme.colors.error || '#FF3B30',
