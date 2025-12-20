@@ -1936,7 +1936,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   style={styles.cancelButton}
                 />
                 <Button
-                  title={isRecordMode ? 'Record' : 'Save'}
+                  title={isRecordMode ? 'Record' : (event ? 'Update' : 'Save')}
                   onPress={handleSave}
                   variant="primary"
                   size="medium"

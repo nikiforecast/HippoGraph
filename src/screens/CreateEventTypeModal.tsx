@@ -154,6 +154,44 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     console.log('CreateEventTypeModal visible prop changed to:', visible);
   }, [visible]);
 
+  // Load event types and set next color when modal opens for new event type
+  useEffect(() => {
+    if (visible && !eventType) {
+      // Load event types to find the last created one
+      StorageService.getEventTypes().then((allEventTypes) => {
+        // Filter out preset types (they have isPreset: true or are in preset list)
+        const customTypes = allEventTypes.filter(type => !type.isPreset);
+        
+        if (customTypes.length > 0) {
+          // Find the last created event type (by ID timestamp, most recent)
+          const sortedByTime = customTypes.sort((a, b) => {
+            const aTime = parseInt(a.id) || 0;
+            const bTime = parseInt(b.id) || 0;
+            return bTime - aTime; // Most recent first
+          });
+          
+          const lastType = sortedByTime[0];
+          const lastColor = lastType.color;
+          
+          // Find the index of the last color in COLORS array
+          const lastColorIndex = COLORS.findIndex(c => c === lastColor);
+          
+          if (lastColorIndex !== -1) {
+            // Select the next color in the array (cycle if at end)
+            const nextIndex = (lastColorIndex + 1) % COLORS.length;
+            setFormColor(COLORS[nextIndex]);
+          } else {
+            // If color not found in COLORS, use first color
+            setFormColor(COLORS[0]);
+          }
+        } else {
+          // No custom types yet, use first color
+          setFormColor(COLORS[0]);
+        }
+      });
+    }
+  }, [visible, eventType]);
+
   // Update form when eventType changes (for edit mode)
   useEffect(() => {
     if (eventType) {
@@ -203,9 +241,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       }
     } else {
       setFormName('');
-      setFormColor(COLORS[0]);
       setFormEmoji('');
       setValueConfigs([]);
+      // Don't reset formColor here - let the previous useEffect handle it
     }
     setIsAddingValue(false);
     setEditingValueId(null);
@@ -539,7 +577,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         await StorageService.addEventType(newEventType);
       }
       setFormName('');
-      setFormColor(COLORS[0]);
+      // Don't reset formColor - let the useEffect handle selecting next color when modal reopens
       setFormEmoji('');
       setValueConfigs([]);
       onEventTypeCreated();
