@@ -29,6 +29,10 @@ export const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: strin
     {value: 'metric', label: 'Metric (cm/m)'},
     {value: 'imperial', label: 'Imperial (ft/in)'},
   ],
+  speed: [
+    {value: 'min_per_km', label: 'Minutes per km'},
+    {value: 'min_per_mile', label: 'Minutes per mile'},
+  ],
 };
 
 export const getShortUnitLabel = (unitType: UnitType, specificUnit: SpecificUnit): string => {

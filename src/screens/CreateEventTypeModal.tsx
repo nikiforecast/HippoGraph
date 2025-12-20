@@ -68,6 +68,7 @@ const UNIT_TYPES: {value: UnitType, label: string, icon?: string}[] = [
   {value: 'distance', label: 'Distance', icon: '🗺️'},
   {value: 'weight', label: 'Weight', icon: '⚖️'},
   {value: 'height', label: 'Height', icon: '📐'},
+  {value: 'speed', label: 'Pace', icon: '🐢'},
 ];
 
 const RATING_SUBTYPES: {value: RatingSubType, label: string}[] = [
@@ -111,6 +112,10 @@ const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: string}[]> =
   height: [
     {value: 'metric', label: 'Metric (cm/m)'},
     {value: 'imperial', label: 'Imperial (ft/in)'},
+  ],
+  speed: [
+    {value: 'min_per_km', label: 'Minutes per km'},
+    {value: 'min_per_mile', label: 'Minutes per mile'},
   ],
 };
 
@@ -273,6 +278,10 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         }
       }
       // Otherwise, capitalize first letter of unit type name
+      // Special case: show "Pace" instead of "Speed"
+      if (unitType === 'speed') {
+        return 'Pace';
+      }
       const unitLabel = unitType.charAt(0).toUpperCase() + unitType.slice(1);
       return unitLabel;
     }
@@ -309,6 +318,10 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       return RATING_SUBTYPES.find(rt => rt.value === config.ratingSubType)?.label || null;
     } else if (config.valueType === 'units' && config.unitType) {
       // For units, show the unit type name (Duration, Volume, etc.) as context
+      // Special case: show "Pace" instead of "Speed"
+      if (config.unitType === 'speed') {
+        return 'Pace';
+      }
       return config.unitType.charAt(0).toUpperCase() + config.unitType.slice(1);
     } else if (config.valueType === 'custom') {
       return 'Custom';
@@ -1617,6 +1630,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         </Text>
                       </TouchableOpacity>
                     ))}
+                    {newUnitType === 'speed' && (
+                      <View style={styles.speedNote}>
+                        <Text variant="caption" color="textSecondary" style={styles.speedNoteText}>
+                          Note: Pace will be auto-calculated from distance and duration. Make sure to add Distance and Duration as separate value inputs.
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               </>
@@ -2183,6 +2203,17 @@ const styles = StyleSheet.create({
     fontSize: theme.typography.fontSize.md,
     color: theme.colors.primary,
     fontWeight: theme.typography.fontWeight.semibold,
+  },
+  speedNote: {
+    marginTop: theme.spacing.md,
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  speedNoteText: {
+    lineHeight: 20,
   },
 });
 

@@ -282,6 +282,13 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           setValueConfigWeights(newWeights);
           setValueConfigHeights(newHeights);
           setValueConfigMeasurements(newMeasurements);
+          
+          // Initialize speed values as empty (will be calculated)
+          selectedType.valueConfigs.forEach(config => {
+            if (config.unitType === 'speed') {
+              newValues[config.id] = '';
+            }
+          });
         } else if (event && event.typeId === selectedTypeId && event.values) {
           // Load existing values from event
           const loadedValues: Record<string, string> = {};
@@ -553,6 +560,96 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
     }
   }, [selectedTypeId, eventTypes]);
 
+  // Calculate pace when distance and duration change
+  useEffect(() => {
+    if (!selectedTypeId || !eventTypes.length) return;
+    
+    const selectedType = eventTypes.find(t => t.id === selectedTypeId);
+    if (!selectedType?.valueConfigs) return;
+    
+    // Find pace configs
+    const paceConfigs = selectedType.valueConfigs.filter(c => c.unitType === 'speed');
+    if (paceConfigs.length === 0) return;
+    
+    // Find distance and duration configs
+    const distanceConfig = selectedType.valueConfigs.find(c => c.unitType === 'distance');
+    const durationConfig = selectedType.valueConfigs.find(c => c.unitType === 'duration');
+    
+    if (!distanceConfig || !durationConfig) return;
+    
+    // Get distance and duration values
+    const distanceData = valueConfigDistances[distanceConfig.id];
+    const durationData = valueConfigDurations[durationConfig.id];
+    
+    if (!distanceData || !durationData) {
+      // Clear pace values if distance or duration is missing
+      paceConfigs.forEach(paceConfig => {
+        setValueConfigValues(prev => ({
+          ...prev,
+          [paceConfig.id]: '',
+        }));
+      });
+      return;
+    }
+    
+    const distanceValue = parseFloat(distanceData.value);
+    const h = parseInt(durationData.hours) || 0;
+    const m = parseInt(durationData.minutes) || 0;
+    const s = parseInt(durationData.seconds) || 0;
+    const durationMinutes = h * 60 + m + s / 60;
+    
+    if (distanceValue > 0 && durationMinutes > 0) {
+      // Convert distance to target unit (km or miles) based on pace unit
+      paceConfigs.forEach(paceConfig => {
+        const paceUnit = paceConfig.specificUnit || 'min_per_km';
+        let distanceInTargetUnit: number;
+        
+        // Convert distance from display unit to km or miles
+        const distanceUnit = distanceData.unit;
+        let distanceInKm: number;
+        
+        if (distanceUnit === 'km') {
+          distanceInKm = distanceValue;
+        } else if (distanceUnit === 'miles') {
+          distanceInKm = distanceValue * 1.60934;
+        } else {
+          // metres - convert to km
+          distanceInKm = distanceValue / 1000;
+        }
+        
+        if (paceUnit === 'min_per_km') {
+          distanceInTargetUnit = distanceInKm;
+        } else {
+          // min_per_mile
+          distanceInTargetUnit = distanceInKm / 1.60934;
+        }
+        
+        // Calculate pace: duration (minutes) / distance (km or miles)
+        const pace = durationMinutes / distanceInTargetUnit;
+        
+        if (pace > 0 && isFinite(pace)) {
+          setValueConfigValues(prev => ({
+            ...prev,
+            [paceConfig.id]: pace.toFixed(2),
+          }));
+        } else {
+          setValueConfigValues(prev => ({
+            ...prev,
+            [paceConfig.id]: '',
+          }));
+        }
+      });
+    } else {
+      // Clear pace values if distance or duration is missing/invalid
+      paceConfigs.forEach(paceConfig => {
+        setValueConfigValues(prev => ({
+          ...prev,
+          [paceConfig.id]: '',
+        }));
+      });
+    }
+  }, [selectedTypeId, eventTypes, valueConfigDistances, valueConfigDurations]);
+
   // Scroll to selected item when modal opens and event types are loaded
   useEffect(() => {
     if (visible && eventTypes.length > 0 && !hasInitialized.current && selectedTypeId) {
@@ -777,6 +874,39 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 else if (unit === 'inches') valueInCm = numValue * 2.54;
                 else if (unit === 'feet') valueInCm = numValue * 30.48;
                 values![config.id] = valueInCm;
+              }
+            }
+          } else if (config.unitType === 'speed') {
+            // Speed is auto-calculated from distance and duration
+            // Find distance and duration configs
+            const distanceConfig = selectedType.valueConfigs.find(c => c.unitType === 'distance');
+            const durationConfig = selectedType.valueConfigs.find(c => c.unitType === 'duration');
+            
+            if (distanceConfig && durationConfig) {
+              // Get distance value (stored in cm)
+              const distanceValue = values![distanceConfig.id];
+              // Get duration value (stored in minutes)
+              const durationValue = values![durationConfig.id];
+              
+              if (distanceValue && durationValue && distanceValue > 0 && durationValue > 0) {
+                // Convert distance from cm to km or miles based on speed unit
+                const speedUnit = config.specificUnit || 'min_per_km';
+                let distanceInTargetUnit: number;
+                
+                if (speedUnit === 'min_per_km') {
+                  // Convert cm to km
+                  distanceInTargetUnit = distanceValue / 100000;
+                } else {
+                  // min_per_mile: convert cm to miles
+                  distanceInTargetUnit = distanceValue / 160934.4;
+                }
+                
+                // Calculate speed: duration (minutes) / distance (km or miles)
+                const speed = durationValue / distanceInTargetUnit;
+                
+                if (speed > 0 && isFinite(speed)) {
+                  values![config.id] = speed;
+                }
               }
             }
           } else {
@@ -1194,6 +1324,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                           unitValue = valueConfigHeights[config.id]?.value || '0';
                         } else if (config.unitType === 'measurements') {
                           unitValue = valueConfigMeasurements[config.id] || '0';
+                        } else if (config.unitType === 'speed') {
+                          // Pace is stored in valueConfigValues
+                          unitValue = valueConfigValues[config.id] || '';
                         }
 
                         const handleUnitValueChange = (v: string) => {

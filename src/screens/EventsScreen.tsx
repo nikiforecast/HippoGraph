@@ -285,6 +285,20 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     }
   };
 
+  const formatSpeed = (minutes: number, specificUnit?: string): string => {
+    // Convert minutes to mm:ss format
+    const wholeMinutes = Math.floor(minutes);
+    const seconds = Math.round((minutes % 1) * 60);
+    const formattedTime = `${wholeMinutes}:${seconds.toString().padStart(2, '0')}`;
+    
+    // Add unit suffix
+    if (specificUnit === 'min_per_mile') {
+      return `${formattedTime} /mile`;
+    }
+    // Default to min_per_km
+    return `${formattedTime} /km`;
+  };
+
   const renderEventValues = (event: Event): React.ReactNode[] => {
     const eventType = eventTypes.find(et => et.id === event.typeId);
     if (!eventType) return [];
@@ -366,6 +380,8 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
               formattedValue = formatHeight(numValue, config.specificUnit);
             } else if (config.unitType === 'measurements') {
               formattedValue = formatMeasurements(numValue, config.specificUnit);
+            } else if (config.unitType === 'speed') {
+              formattedValue = formatSpeed(numValue, config.specificUnit);
             } else {
               formattedValue = `${numValue} ${config.unitType}`;
             }

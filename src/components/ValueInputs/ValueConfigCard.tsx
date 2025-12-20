@@ -93,6 +93,41 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
         />
       );
     } else if (config.unitType && config.specificUnit) {
+      // Pace is auto-calculated and read-only
+      if (config.unitType === 'speed') {
+        const formatSpeedValue = (value: string): string => {
+          if (!value || value === '') return '';
+          const minutes = parseFloat(value);
+          if (isNaN(minutes) || minutes <= 0) return '';
+          
+          // Convert minutes to mm:ss format
+          const wholeMinutes = Math.floor(minutes);
+          const seconds = Math.round((minutes % 1) * 60);
+          const formattedTime = `${wholeMinutes}:${seconds.toString().padStart(2, '0')}`;
+          
+          // Add unit suffix
+          if (config.specificUnit === 'min_per_mile') {
+            return `${formattedTime} /mile`;
+          }
+          // Default to min_per_km
+          return `${formattedTime} /km`;
+        };
+        
+        return (
+          <View style={styles.speedContainer}>
+            <TextInput
+              style={[styles.valueInput, styles.speedInput]}
+              value={formatSpeedValue(unitValue || '')}
+              editable={false}
+              placeholder="Auto-calculated from distance and duration"
+              placeholderTextColor={theme.colors.textTertiary}
+            />
+            <Text variant="caption" color="textSecondary" style={styles.speedNote}>
+              Calculated automatically
+            </Text>
+          </View>
+        );
+      }
       return (
         <UnitValueInput
           config={config}
@@ -137,6 +172,9 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
     }
   };
 
+  // Check if this is a speed/pace field (read-only, auto-calculated)
+  const isSpeedField = config.unitType === 'speed';
+
   return (
     <View style={styles.valueConfigCardWrapper}>
       <Card padding="md" style={styles.valueConfigCard}>
@@ -144,7 +182,7 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
           <Text variant="label" style={styles.unitTypeLabel}>
             {getLabel()}
           </Text>
-          {!isRecordMode && hasChanged && (
+          {!isSpeedField && !isRecordMode && hasChanged && (
             <TouchableOpacity
               onPress={onDoneClick}
               activeOpacity={0.7}
@@ -154,7 +192,7 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
               </Text>
             </TouchableOpacity>
           )}
-          {isRecordMode && !isSingleSelect && (
+          {!isSpeedField && isRecordMode && !isSingleSelect && (
             <TouchableOpacity
               onPress={onDoneClick}
               disabled={!hasValue}
@@ -218,6 +256,16 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     backgroundColor: theme.colors.surface,
     minHeight: 52,
+  },
+  speedContainer: {
+    width: '100%',
+  },
+  speedInput: {
+    opacity: 0.7,
+    backgroundColor: theme.colors.surfaceElevated,
+  },
+  speedNote: {
+    marginTop: theme.spacing.xs,
   },
 });
 
