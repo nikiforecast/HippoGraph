@@ -1,9 +1,11 @@
-import React, {useRef} from 'react';
+import React, {useRef, useState, useCallback} from 'react';
 import {View, StyleSheet, TextInput, TouchableOpacity, Animated} from 'react-native';
+import {GestureDetector, Gesture, GestureHandlerRootView} from 'react-native-gesture-handler';
 import {Text} from '../../design-system';
 import {ValueConfig, RatingSubType} from '../../types';
 import {theme} from '../../design-system';
 import * as Haptics from 'expo-haptics';
+import {runOnJS} from 'react-native-reanimated';
 
 interface RatingValueInputProps {
   config: ValueConfig;
@@ -73,23 +75,116 @@ export const RatingValueInput: React.FC<RatingValueInputProps> = ({
       </View>
     );
   } else if (ratingSubType === 'numbers') {
+    const sliderRef = useRef<View>(null);
+    const [sliderLayout, setSliderLayout] = useState({x: 0, width: 0});
+    const lastHapticValue = useRef<number | null>(null);
+    
+    const currentRating = currentValue ? parseInt(currentValue) : 1;
+    const minValue = 1;
+    const maxValue = 10;
+    
+    const updateValue = useCallback((x: number) => {
+      if (sliderLayout.width === 0) return;
+      const ratio = Math.max(0, Math.min(1, x / sliderLayout.width));
+      const value = Math.round(minValue + ratio * (maxValue - minValue));
+      const clampedValue = Math.max(minValue, Math.min(maxValue, value));
+      
+      // Provide haptic feedback when crossing number intervals
+      if (lastHapticValue.current !== null && lastHapticValue.current !== clampedValue) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      lastHapticValue.current = clampedValue;
+      onValueChange(clampedValue.toString());
+    }, [sliderLayout.width, minValue, maxValue, onValueChange]);
+    
+    const handleSliderLayout = (event: any) => {
+      const {x, width} = event.nativeEvent.layout;
+      setSliderLayout({x, width});
+    };
+    
+    const triggerHaptic = useCallback(() => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }, []);
+    
+    const triggerHapticMedium = useCallback(() => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }, []);
+    
+    const resetHaptic = useCallback(() => {
+      lastHapticValue.current = null;
+    }, []);
+    
+    const panGesture = Gesture.Pan()
+      .minDistance(0) // Allow immediate response without movement threshold
+      .onStart((event) => {
+        runOnJS(updateValue)(event.x);
+        runOnJS(triggerHaptic)();
+      })
+      .onUpdate((event) => {
+        runOnJS(updateValue)(event.x);
+      })
+      .onEnd((event) => {
+        // If it was a tap (minimal movement), use medium haptic
+        if (Math.abs(event.translationX) < 5 && Math.abs(event.translationY) < 5) {
+          runOnJS(triggerHapticMedium)();
+        }
+        runOnJS(resetHaptic)();
+      });
+    
+    const sliderPosition = sliderLayout.width > 0 
+      ? ((currentRating - minValue) / (maxValue - minValue)) * sliderLayout.width 
+      : 0;
+    
+    // Calculate positions for increment markers (1-9, excluding 10)
+    const incrementMarkers = [];
+    if (sliderLayout.width > 0) {
+      for (let i = minValue; i < maxValue; i++) {
+        const position = ((i - minValue) / (maxValue - minValue)) * sliderLayout.width;
+        incrementMarkers.push(
+          <View
+            key={i}
+            style={[
+              styles.sliderIncrementMarker,
+              {left: position - 1}
+            ]}
+          />
+        );
+      }
+    }
+    
     return (
-      <TextInput
-        style={styles.valueInput}
-        value={currentValue}
-        onChangeText={(text) => {
-          // Only allow numbers 1-10
-          const num = parseInt(text);
-          if (text === '' || (num >= 1 && num <= 10)) {
-            onValueChange(text);
-          }
-        }}
-        placeholder="Enter rating (1-10)..."
-        placeholderTextColor={theme.colors.textTertiary}
-        keyboardType="numeric"
-        maxLength={2}
-        returnKeyType="done"
-      />
+      <GestureHandlerRootView style={styles.sliderContainer}>
+        <View style={styles.sliderLabels}>
+          <Text variant="caption" color="textSecondary">1</Text>
+          <Text variant="caption" color="textSecondary">10</Text>
+        </View>
+        <GestureDetector gesture={panGesture}>
+          <View
+            ref={sliderRef}
+            style={styles.sliderTrack}
+            onLayout={handleSliderLayout}>
+            <View style={styles.sliderTrackBackground} />
+            {incrementMarkers}
+            <View 
+              style={[
+                styles.sliderTrackFill,
+                {width: sliderPosition}
+              ]} 
+            />
+            <View 
+              style={[
+                styles.sliderThumb,
+                {left: Math.max(0, Math.min(sliderLayout.width - 32, sliderPosition - 16))}
+              ]}
+            />
+          </View>
+        </GestureDetector>
+        <View style={styles.sliderValueContainer}>
+          <Text variant="body" bold style={styles.sliderValue}>
+            {currentRating}
+          </Text>
+        </View>
+      </GestureHandlerRootView>
     );
   } else if (ratingSubType === 'levels') {
     const levels = ['Very low', 'Low', 'Medium', 'High', 'Very high'];
@@ -176,6 +271,76 @@ const styles = StyleSheet.create({
   ratingOptionTextSelected: {
     color: '#FFFFFF',
     fontWeight: theme.typography.fontWeight.semibold,
+  },
+  sliderContainer: {
+    width: '100%',
+    paddingVertical: theme.spacing.md,
+  },
+  sliderLabels: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: theme.spacing.sm,
+  },
+  sliderTrack: {
+    width: '100%',
+    height: 40,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  sliderTrackTouchable: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  sliderTrackBackground: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 8,
+    backgroundColor: theme.colors.border,
+    borderRadius: 4,
+    top: 16,
+  },
+  sliderTrackFill: {
+    position: 'absolute',
+    left: 0,
+    height: 8,
+    backgroundColor: theme.colors.primary,
+    borderRadius: 4,
+    top: 16,
+  },
+  sliderIncrementMarker: {
+    position: 'absolute',
+    width: 2,
+    height: 12,
+    backgroundColor: theme.colors.surface,
+    top: 14,
+    borderRadius: 1,
+  },
+  sliderThumb: {
+    position: 'absolute',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: theme.colors.primary,
+    top: 4,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  sliderValueContainer: {
+    alignItems: 'center',
+    marginTop: theme.spacing.sm,
+    minHeight: 40,
+    justifyContent: 'center',
+  },
+  sliderValue: {
+    fontSize: 32,
+    color: theme.colors.text,
+    lineHeight: 40,
   },
 });
 

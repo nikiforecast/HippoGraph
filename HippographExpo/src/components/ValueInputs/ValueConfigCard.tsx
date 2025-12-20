@@ -10,6 +10,7 @@ import {RatingValueInput} from './RatingValueInput';
 import {CustomValueInput} from './CustomValueInput';
 import {TrafficLightsInput} from './TrafficLightsInput';
 import {DistanceInput} from './DistanceInput';
+import {NoteInput} from './NoteInput';
 import {getShortUnitLabel} from '../../constants/unitConstants';
 
 interface ValueConfigCardProps {
@@ -227,7 +228,20 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
         );
       }
       
-      // Use CustomValueInput for text, single, and multi select
+      // Use NoteInput for text type (same component as Note card)
+      if (selectionType === 'text') {
+        return (
+          <NoteInput
+            value={customValue || ''}
+            onChange={onCustomValueChange}
+            placeholder={`Enter ${config.label.toLowerCase()}...`}
+            label={config.label}
+            embedded={true}
+          />
+        );
+      }
+      
+      // Use CustomValueInput for single and multi select
       return (
         <CustomValueInput
           config={config}
@@ -341,7 +355,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   valueConfigInput: {
-    marginTop: theme.spacing.xs,
+    // No marginTop - spacing comes from valueConfigCardHeader marginBottom
   },
   valueInput: {
     borderWidth: 1,
