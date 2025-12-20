@@ -13,6 +13,7 @@ interface DataPoint {
   dayLabel: string;
   count: number;
   eventsByType: {[typeId: string]: number};
+  events: Event[]; // Store actual events for 7-day view
 }
 
 const GraphScreen = () => {
@@ -289,6 +290,7 @@ const GraphScreen = () => {
         dayLabel: getDayLabel(day, index, days.length),
         count: dayEvents.length,
         eventsByType,
+        events: dayEvents, // Store actual events for rendering
       };
     });
   };
@@ -454,28 +456,55 @@ const GraphScreen = () => {
                 {graphData.map((point, index) => {
                   const height = (point.count / graphMaxCount) * 200;
                   const eventTypeIds = Object.keys(point.eventsByType);
-                  const isDotPlot = graphData.length > 60;
+                  const is7DayView = graph.dateRangePreset === '7days';
+                  const is30DayView = graph.dateRangePreset === '30days';
+                  const is90DayView = graph.dateRangePreset === '90days';
                   const useSimpleLabels = graphData.length <= 14;
 
                   return (
                     <View key={index} style={styles.barContainer}>
                       {point.count > 0 ? (
-                        isDotPlot ? (
-                          // Dot plot for 90 days
-                          <View style={styles.dotStack}>
-                            {eventTypeIds.map((typeId, typeIndex) => {
-                              const dotSize = point.count === 1 ? 6 : Math.min(10, 4 + point.count);
+                        is7DayView ? (
+                          // Colored circles with emojis for 7-day view
+                          <View style={styles.eventCirclesContainer}>
+                            {point.events.map((event, eventIndex) => {
+                              const eventType = eventTypes.find(t => t.id === event.typeId);
+                              const circleColor = eventType?.color || theme.colors.primary;
+                              const emoji = eventType?.icon || '●';
                               return (
                                 <View
-                                  key={typeId}
+                                  key={event.id}
                                   style={[
-                                    styles.dot,
+                                    styles.eventCircle,
+                                    {
+                                      backgroundColor: circleColor,
+                                      marginTop: eventIndex > 0 ? 4 : 0,
+                                    },
+                                  ]}>
+                                  <Text style={styles.eventCircleEmoji}>{emoji}</Text>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        ) : is30DayView || is90DayView ? (
+                          // Small colored circle dots (no emojis) for 30-day and 90-day views
+                          <View style={styles.eventDotsContainer}>
+                            {point.events.map((event, eventIndex) => {
+                              const eventType = eventTypes.find(t => t.id === event.typeId);
+                              const circleColor = eventType?.color || theme.colors.primary;
+                              const dotSize = is90DayView ? 8 : 10; // Smaller for 90 days
+                              const spacing = is90DayView ? 2 : 3;
+                              return (
+                                <View
+                                  key={event.id}
+                                  style={[
+                                    styles.eventDot,
                                     {
                                       width: dotSize,
                                       height: dotSize,
                                       borderRadius: dotSize / 2,
-                                      backgroundColor: getEventTypeColor(typeId),
-                                      marginTop: typeIndex > 0 ? 2 : 0,
+                                      backgroundColor: circleColor,
+                                      marginBottom: eventIndex < point.events.length - 1 ? spacing : 0,
                                     },
                                   ]}
                                 />
@@ -483,7 +512,7 @@ const GraphScreen = () => {
                             })}
                           </View>
                         ) : (
-                          // Bar chart for other ranges
+                          // Bar chart for other ranges (all time)
                           <View style={styles.barStack}>
                             {eventTypeIds.map((typeId, typeIndex) => {
                               const typeCount = point.eventsByType[typeId];
@@ -505,7 +534,7 @@ const GraphScreen = () => {
                           </View>
                         )
                       ) : (
-                        isDotPlot ? null : <View style={[styles.emptyBar]} />
+                        is7DayView || is30DayView || is90DayView ? null : <View style={[styles.emptyBar]} />
                       )}
                       {useSimpleLabels && (
                         <Text variant="caption" style={styles.barLabel} numberOfLines={1}>
@@ -516,6 +545,11 @@ const GraphScreen = () => {
                   );
                 })}
               </View>
+
+              {/* X-axis labels border for 7-day and 30-day views */}
+              {(graph.dateRangePreset === '7days' || graph.dateRangePreset === '30days') && (
+                <View style={styles.xAxisLabelsBorder} />
+              )}
 
               {/* X-axis labels for 30+ day ranges */}
               {graphData.length > 14 && (
@@ -991,6 +1025,34 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     justifyContent: 'flex-end',
     gap: 1,
+  },
+  eventCirclesContainer: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    minHeight: 20,
+  },
+  eventCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...theme.shadows.sm,
+  },
+  eventCircleEmoji: {
+    fontSize: 20,
+    lineHeight: 24,
+  },
+  eventDotsContainer: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    minHeight: 12,
+    width: '100%',
+  },
+  eventDot: {
+    // Dynamic styles applied inline (size, color, spacing)
   },
   dotStack: {
     flexDirection: 'column',
