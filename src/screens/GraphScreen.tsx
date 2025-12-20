@@ -1,5 +1,6 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal, TextInput, FlatList, Alert} from 'react-native';
+import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
@@ -26,6 +27,7 @@ const GraphScreen = () => {
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showGraphSelector, setShowGraphSelector] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
+  const [dateOffsets, setDateOffsets] = useState<{[graphId: string]: number}>({}); // Track date offset per graph
   const nameInputRef = useRef<TextInput>(null);
   const flatListRef = useRef<FlatList>(null);
 
@@ -41,7 +43,7 @@ const GraphScreen = () => {
     if (selectedGraph) {
       loadData();
     }
-  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.visibleEventTypeIds]);
+  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.visibleEventTypeIds, dateOffsets]);
 
   useEffect(() => {
     // Scroll to selected graph when graphs change
@@ -203,9 +205,17 @@ const GraphScreen = () => {
         numDays = 7;
     }
     
-    const startDate = new Date(today);
-    startDate.setDate(today.getDate() - (numDays - 1));
+    // Get the offset for this graph (default to 0 if not set)
+    // Negative offset means future dates, positive means past dates
+    const offset = dateOffsets[selectedGraph.id] || 0;
+    
+    // Calculate the end date based on offset
+    // Negative offset goes into the future
     const endDate = new Date(today);
+    endDate.setDate(today.getDate() - (offset * numDays));
+    
+    const startDate = new Date(endDate);
+    startDate.setDate(endDate.getDate() - (numDays - 1));
 
     const currentDate = new Date(startDate);
     while (currentDate <= endDate) {
@@ -302,6 +312,14 @@ const GraphScreen = () => {
     return type?.color || theme.colors.primary;
   };
 
+  const isToday = (dateString: string): boolean => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const date = new Date(dateString);
+    date.setHours(0, 0, 0, 0);
+    return date.getTime() === today.getTime();
+  };
+
   const toggleEventTypeVisibility = (typeId: string) => {
     if (!selectedGraph) return;
     
@@ -327,7 +345,30 @@ const GraphScreen = () => {
     if (!selectedGraph) return;
     
     updateGraph({dateRangePreset: preset});
+    // Reset offset when changing preset
+    setDateOffsets(prev => ({...prev, [selectedGraph.id]: 0}));
     setShowPresetMenu(false);
+  };
+
+  const handleSwipeLeft = (graphId: string) => {
+    // Swipe left - go to previous period
+    setDateOffsets(prev => ({
+      ...prev,
+      [graphId]: (prev[graphId] || 0) + 1,
+    }));
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const handleSwipeRight = (graphId: string) => {
+    // Swipe right - go to next period (can go into future)
+    setDateOffsets(prev => {
+      const currentOffset = prev[graphId] || 0;
+      return {
+        ...prev,
+        [graphId]: currentOffset - 1,
+      };
+    });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
   const getPresetLabel = (): string => {
@@ -335,14 +376,14 @@ const GraphScreen = () => {
     
     switch (selectedGraph.dateRangePreset) {
       case '7days':
-        return 'Last 7 days';
+        return '7 days';
       case '30days':
-        return 'Last 30 days';
+        return '30 days';
       case '90days':
-        return 'Last 90 days';
+        return '90 days';
       case 'all':
       default:
-        return 'All time';
+        return '7 days';
     }
   };
 
@@ -358,14 +399,14 @@ const GraphScreen = () => {
   const getPresetLabelForGraph = (g: Graph): string => {
     switch (g.dateRangePreset) {
       case '7days':
-        return 'Last 7 days';
+        return '7 days';
       case '30days':
-        return 'Last 30 days';
+        return '30 days';
       case '90days':
-        return 'Last 90 days';
+        return '90 days';
       case 'all':
       default:
-        return 'All time';
+        return '7 days';
     }
   };
 
@@ -374,6 +415,8 @@ const GraphScreen = () => {
     const graphData = isSelected ? data : [];
     const graphMaxCount = graphData.length > 0 ? Math.max(...graphData.map(d => d.count), 1) : 1;
     const visibleEventTypesArray = eventTypes.filter(t => graph.visibleEventTypeIds.includes(t.id));
+    const canNavigate = graph.dateRangePreset !== 'all';
+    const currentOffset = dateOffsets[graph.id] || 0;
 
     return (
       <View style={styles.graphCardWrapper}>
@@ -416,18 +459,43 @@ const GraphScreen = () => {
 
           {/* Date Range Selector and Filter - Inside Card */}
           <View style={styles.filterContainer}>
-            <TouchableOpacity
-              style={styles.filterButton}
-              onPress={() => {
-                if (isSelected) {
-                  setShowPresetMenu(!showPresetMenu);
-                }
-              }}>
-              <Text variant="body" style={styles.filterButtonText}>
-                {getPresetLabelForGraph(graph)}
-              </Text>
-              {isSelected && <Text style={styles.filterButtonIcon}>▼</Text>}
-            </TouchableOpacity>
+            <View style={styles.dateRangeContainer}>
+              {canNavigate && isSelected && (
+                <TouchableOpacity
+                  style={styles.dateNavButton}
+                  onPress={() => handleSwipeLeft(graph.id)}
+                  disabled={false}>
+                  <Ionicons 
+                    name="chevron-back" 
+                    size={20} 
+                    color={theme.colors.text} 
+                  />
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={styles.filterButton}
+                onPress={() => {
+                  if (isSelected) {
+                    setShowPresetMenu(!showPresetMenu);
+                  }
+                }}>
+                <Text variant="body" style={styles.filterButtonText}>
+                  {getPresetLabelForGraph(graph)}
+                </Text>
+                {isSelected && <Text style={styles.filterButtonIcon}>▼</Text>}
+              </TouchableOpacity>
+              {canNavigate && isSelected && (
+                <TouchableOpacity
+                  style={styles.dateNavButton}
+                  onPress={() => handleSwipeRight(graph.id)}>
+                  <Ionicons 
+                    name="chevron-forward" 
+                    size={20} 
+                    color={theme.colors.text} 
+                  />
+                </TouchableOpacity>
+              )}
+            </View>
 
             <TouchableOpacity
               style={styles.typeFilterButton}
@@ -450,7 +518,7 @@ const GraphScreen = () => {
           </View>
 
           {/* Chart */}
-          {isSelected && graphData.length > 0 && graphData.some(d => d.count > 0) ? (
+          {isSelected && graphData.length > 0 ? (
             <View style={styles.chartContainer}>
               <View style={styles.chart}>
                 {graphData.map((point, index) => {
@@ -537,7 +605,13 @@ const GraphScreen = () => {
                         is7DayView || is30DayView || is90DayView ? null : <View style={[styles.emptyBar]} />
                       )}
                       {useSimpleLabels && (
-                        <Text variant="caption" style={styles.barLabel} numberOfLines={1}>
+                        <Text 
+                          variant="caption" 
+                          style={[
+                            styles.barLabel,
+                            isToday(point.date) && styles.todayLabel
+                          ]} 
+                          numberOfLines={1}>
                           {point.dayLabel}
                         </Text>
                       )}
@@ -566,7 +640,8 @@ const GraphScreen = () => {
                           variant="caption" 
                           style={[
                             styles.xAxisLabel,
-                            { left: `${position}%` }
+                            { left: `${position}%` },
+                            isToday(point.date) && styles.todayLabel
                           ]}>
                           {point.dayLabel}
                         </Text>
@@ -753,7 +828,7 @@ const GraphScreen = () => {
             />
             <View style={styles.presetMenuModal}>
               <View style={styles.filterModalHeader}>
-                <Text variant="subheading">Select Date Range</Text>
+                <Text variant="subheading">Select date range</Text>
                 <TouchableOpacity onPress={() => setShowPresetMenu(false)}>
                   <Text style={styles.filterModalClose}>✕</Text>
                 </TouchableOpacity>
@@ -762,32 +837,25 @@ const GraphScreen = () => {
                 style={[styles.presetOption, selectedGraph.dateRangePreset === '7days' && styles.presetOptionActive]}
                 onPress={() => handlePresetChange('7days')}>
                 <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '7days' && styles.presetOptionTextActive]}>
-                  Last 7 days
+                  7 days
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.presetOption, selectedGraph.dateRangePreset === '30days' && styles.presetOptionActive]}
                 onPress={() => handlePresetChange('30days')}>
                 <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '30days' && styles.presetOptionTextActive]}>
-                  Last 30 days
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.presetOption, selectedGraph.dateRangePreset === '90days' && styles.presetOptionActive]}
-                onPress={() => handlePresetChange('90days')}>
-                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '90days' && styles.presetOptionTextActive]}>
-                  Last 90 days
+                  30 days
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[
                   styles.presetOption,
                   {borderBottomWidth: 0},
-                  selectedGraph.dateRangePreset === 'all' && styles.presetOptionActive
+                  selectedGraph.dateRangePreset === '90days' && styles.presetOptionActive
                 ]}
-                onPress={() => handlePresetChange('all')}>
-                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'all' && styles.presetOptionTextActive]}>
-                  All time
+                onPress={() => handlePresetChange('90days')}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '90days' && styles.presetOptionTextActive]}>
+                  90 days
                 </Text>
               </TouchableOpacity>
             </View>
@@ -926,6 +994,23 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.md,
     gap: theme.spacing.sm,
   },
+  dateRangeContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  dateNavButton: {
+    width: 40,
+    minHeight: 44, // Match filterButton height (paddingVertical: sm * 2 + text height)
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm,
+  },
   filterButton: {
     flex: 1,
     flexDirection: 'row',
@@ -937,6 +1022,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.md,
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
+    minHeight: 44,
   },
   filterButtonText: {
     flex: 1,
@@ -1078,6 +1164,10 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
     fontSize: 10,
     textAlign: 'center',
+  },
+  todayLabel: {
+    color: theme.colors.primary, // Turquoise
+    fontWeight: theme.typography.fontWeight.semibold,
   },
   xAxisLabels: {
     position: 'relative',
