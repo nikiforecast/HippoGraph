@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
-import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import {GestureHandlerRootView, LongPressGestureHandler, PanGestureHandler} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {BottomModal, Text, Button, Card, theme} from '../design-system';
 import StorageService from '../services/StorageService';
@@ -136,6 +136,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [newOptionLabel, setNewOptionLabel] = useState<string>('');
   const [focusedOptionId, setFocusedOptionId] = useState<string | null>(null);
   const [selectionTypeExpanded, setSelectionTypeExpanded] = useState(false);
+  const [draggedOptionId, setDraggedOptionId] = useState<string | null>(null);
+  const [dragStartY, setDragStartY] = useState(0);
   
   // State for navigation stack and value selection
   const [navigationStack, setNavigationStack] = useState<string[]>([]);
@@ -1140,75 +1142,64 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
               {/* Selection Type */}
               <View style={styles.customValueSection}>
-                <View style={styles.selectionTypeCard}>
-                  {!selectionTypeExpanded ? (
-                    // Condensed view - show only selected option
-                    <>
-                      <View style={styles.selectionTypeCardHeader}>
-                        <Text variant="label" style={styles.inputLabel}>
-                          Selection type
-                        </Text>
-                        <TouchableOpacity 
+                <Text variant="label" style={styles.inputLabel}>
+                  Selection type
+                </Text>
+                {!selectionTypeExpanded ? (
+                  // Collapsed view - show input-like button
+                  <TouchableOpacity
+                    style={styles.selectionTypeButton}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setSelectionTypeExpanded(true);
+                    }}>
+                    <Text style={styles.selectionTypeButtonText}>
+                      {CUSTOM_SELECTION_TYPES.find(t => t.value === customValueSelectionType)?.label || 'Select...'}
+                    </Text>
+                    <Ionicons 
+                      name="chevron-down" 
+                      size={20} 
+                      color={theme.colors.textSecondary} 
+                    />
+                  </TouchableOpacity>
+                ) : (
+                  // Expanded view - show all options
+                  <View style={styles.selectionTypeOptions}>
+                    {CUSTOM_SELECTION_TYPES.map((selectionType) => {
+                      const isSelected = customValueSelectionType === selectionType.value;
+                      return (
+                        <TouchableOpacity
+                          key={selectionType.value}
+                          style={[
+                            styles.selectionTypeOption,
+                            isSelected && styles.selectionTypeOptionSelected
+                          ]}
                           onPress={() => {
-                            Keyboard.dismiss();
-                            setSelectionTypeExpanded(true);
-                          }}
-                          style={styles.doneButton}>
-                          <Text variant="body" bold color="primary">Change</Text>
-                        </TouchableOpacity>
-                      </View>
-                      <TouchableOpacity
-                        style={[styles.selectionTypeOption, styles.selectionTypeOptionSelected]}
-                        onPress={() => {
-                          Keyboard.dismiss();
-                          setSelectionTypeExpanded(true);
-                        }}>
-                        <Text style={[styles.selectionTypeOptionText, styles.selectionTypeOptionTextSelected]}>
-                          {CUSTOM_SELECTION_TYPES.find(t => t.value === customValueSelectionType)?.label}
-                        </Text>
-                        <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
-                      </TouchableOpacity>
-                    </>
-                  ) : (
-                    // Expanded view - show all options
-                    <>
-                      <View style={styles.selectionTypeCardHeader}>
-                        <Text variant="label" style={styles.inputLabel}>
-                          Selection type
-                        </Text>
-                      </View>
-                      <View style={styles.selectionTypeList}>
-                        {CUSTOM_SELECTION_TYPES.map((selectionType) => (
-                          <TouchableOpacity
-                            key={selectionType.value}
-                            style={[
-                              styles.selectionTypeOption,
-                              customValueSelectionType === selectionType.value && styles.selectionTypeOptionSelected,
-                            ]}
-                            onPress={() => {
-                              Keyboard.dismiss();
-                              setCustomValueSelectionType(selectionType.value);
-                              setSelectionTypeExpanded(false);
-                              setTimeout(() => {
-                                scrollViewRef.current?.scrollToEnd({ animated: true });
-                              }, 300);
-                            }}>
-                            <Text 
-                              style={[
-                                styles.selectionTypeOptionText,
-                                customValueSelectionType === selectionType.value && styles.selectionTypeOptionTextSelected,
-                              ]}>
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            setCustomValueSelectionType(selectionType.value);
+                            setSelectionTypeExpanded(false);
+                          }}>
+                          <View style={styles.selectionTypeOptionContent}>
+                            <Text style={[
+                              styles.selectionTypeOptionText,
+                              isSelected && styles.selectionTypeOptionTextSelected
+                            ]}>
                               {selectionType.label}
                             </Text>
-                            {customValueSelectionType === selectionType.value && (
-                              <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
+                            {selectionType.description && (
+                              <Text style={styles.selectionTypeOptionDescription}>
+                                {selectionType.description}
+                              </Text>
                             )}
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    </>
-                  )}
-                </View>
+                          </View>
+                          {isSelected && (
+                            <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
               </View>
 
               {/* Options List - Only show for single/multi select types */}
@@ -1217,51 +1208,53 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 <Text variant="label" style={styles.inputLabel}>
                   Options
                 </Text>
-                {customValueOptions.map((option, index) => (
-                  <View key={option.id} style={styles.optionInputRow}>
-                    {/* Reorder buttons */}
-                    <View style={styles.reorderButtons}>
-                      <TouchableOpacity
-                        style={[styles.reorderButton, index === 0 && styles.reorderButtonDisabled]}
-                        onPress={() => {
-                          if (index > 0) {
-                            Keyboard.dismiss();
-                            setCustomValueOptions(prev => {
-                              const newOptions = [...prev];
-                              [newOptions[index - 1], newOptions[index]] = [newOptions[index], newOptions[index - 1]];
-                              return newOptions;
-                            });
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                {customValueOptions.map((option, index) => {
+                  const isDragging = draggedOptionId === option.id;
+                  
+                  return (
+                  <View key={option.id} style={[styles.optionInputRow, isDragging && styles.optionInputRowDragging]}>
+                    {/* Drag handle */}
+                    <LongPressGestureHandler
+                      minDurationMs={300}
+                      onActivated={() => {
+                        setDraggedOptionId(option.id);
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      }}>
+                      <PanGestureHandler
+                        onGestureEvent={(event) => {
+                          if (isDragging && draggedOptionId === option.id) {
+                            const currentY = event.nativeEvent.translationY + dragStartY;
+                            const itemHeight = 60;
+                            const newIndex = Math.round(currentY / itemHeight);
+                            const clampedIndex = Math.max(0, Math.min(customValueOptions.length - 1, index + newIndex));
+                            
+                            if (clampedIndex !== index && clampedIndex >= 0 && clampedIndex < customValueOptions.length) {
+                              setCustomValueOptions(prev => {
+                                const newOptions = [...prev];
+                                const [movedItem] = newOptions.splice(index, 1);
+                                newOptions.splice(clampedIndex, 0, movedItem);
+                                return newOptions;
+                              });
+                            }
                           }
                         }}
-                        disabled={index === 0}>
-                        <Ionicons 
-                          name="chevron-up" 
-                          size={20} 
-                          color={index === 0 ? theme.colors.textTertiary : theme.colors.textSecondary} 
-                        />
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.reorderButton, index === customValueOptions.length - 1 && styles.reorderButtonDisabled]}
-                        onPress={() => {
-                          if (index < customValueOptions.length - 1) {
-                            Keyboard.dismiss();
-                            setCustomValueOptions(prev => {
-                              const newOptions = [...prev];
-                              [newOptions[index], newOptions[index + 1]] = [newOptions[index + 1], newOptions[index]];
-                              return newOptions;
-                            });
-                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        onHandlerStateChange={(event) => {
+                          if (event.nativeEvent.state === 5) { // END
+                            setDraggedOptionId(null);
+                            setDragStartY(0);
+                          } else if (event.nativeEvent.state === 2 && draggedOptionId === option.id) { // ACTIVE
+                            setDragStartY(event.nativeEvent.translationY);
                           }
-                        }}
-                        disabled={index === customValueOptions.length - 1}>
-                        <Ionicons 
-                          name="chevron-down" 
-                          size={20} 
-                          color={index === customValueOptions.length - 1 ? theme.colors.textTertiary : theme.colors.textSecondary} 
-                        />
-                      </TouchableOpacity>
-                    </View>
+                        }}>
+                        <View style={styles.dragHandle}>
+                          <Ionicons 
+                            name="reorder-three-outline" 
+                            size={24} 
+                            color={theme.colors.textSecondary} 
+                          />
+                        </View>
+                      </PanGestureHandler>
+                    </LongPressGestureHandler>
                     <TextInput
                       style={[styles.input, styles.optionInput]}
                       value={option.label}
@@ -1296,7 +1289,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       <Ionicons name="close-circle" size={24} color={theme.colors.textTertiary} />
                     </TouchableOpacity>
                   </View>
-                ))}
+                  );
+                })}
                 
                 {/* Add Option Button */}
                 <Button
@@ -2024,8 +2018,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.lg,
   },
   customValueSection: {
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.lg,
+    marginTop: theme.spacing.sm,
+    marginBottom: theme.spacing.sm,
     paddingHorizontal: theme.spacing.lg,
   },
   optionInputRow: {
@@ -2045,20 +2039,14 @@ const styles = StyleSheet.create({
   deleteOptionButton: {
     padding: theme.spacing.xs,
   },
-  reorderButtons: {
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  reorderButton: {
+  dragHandle: {
     padding: theme.spacing.xs,
-    minWidth: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  reorderButtonDisabled: {
-    opacity: 0.3,
+  optionInputRowDragging: {
+    opacity: 0.5,
+    transform: [{ scale: 1.02 }],
   },
   deleteButton: {
     backgroundColor: theme.colors.error || '#FF3B30',
@@ -2079,19 +2067,46 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
   },
   selectionTypeOption: {
-    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.md,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
   },
   selectionTypeOptionSelected: {
     borderColor: theme.colors.primary,
+  },
+  selectionTypeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    fontSize: theme.typography.fontSize.md,
+    backgroundColor: '#131628',
+    minHeight: 52,
+  },
+  selectionTypeButtonText: {
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    flex: 1,
+  },
+  selectionTypeOptions: {
+    marginTop: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surfaceElevated,
+    overflow: 'hidden',
+  },
+  selectionTypeOptionContent: {
+    flex: 1,
   },
   selectionTypeOptionText: {
     fontSize: theme.typography.fontSize.md,
@@ -2099,6 +2114,12 @@ const styles = StyleSheet.create({
   },
   selectionTypeOptionTextSelected: {
     fontWeight: theme.typography.fontWeight.semibold,
+    color: theme.colors.primary,
+  },
+  selectionTypeOptionDescription: {
+    fontSize: theme.typography.fontSize.sm,
+    color: theme.colors.textSecondary,
+    marginTop: theme.spacing.xs,
   },
   selectionTypeCard: {
     borderWidth: 1,
