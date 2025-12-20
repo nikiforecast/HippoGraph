@@ -555,13 +555,16 @@ const GraphScreen = () => {
                               const eventType = eventTypes.find(t => t.id === event.typeId);
                               const circleColor = eventType?.color || theme.colors.primary;
                               const emoji = eventType?.icon || '●';
+                              const isFuture = event.timestamp > Date.now();
                               return (
                                 <View
                                   key={event.id}
                                   style={[
                                     styles.eventCircle,
                                     {
-                                      backgroundColor: circleColor,
+                                      backgroundColor: isFuture ? 'transparent' : circleColor,
+                                      borderWidth: isFuture ? 2 : 0,
+                                      borderColor: isFuture ? circleColor : 'transparent',
                                       marginTop: eventIndex > 0 ? 4 : 0,
                                     },
                                   ]}>

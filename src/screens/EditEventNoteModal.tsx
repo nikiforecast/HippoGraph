@@ -83,6 +83,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [valueConfigMeasurements, setValueConfigMeasurements] = useState<Record<string, string>>({});
   // Track which Done buttons have been clicked (shows checkmark instead)
   const [doneClicked, setDoneClicked] = useState<Record<string, boolean>>({});
+  // Track input mode (picker vs keyboard) for each value config
+  const [inputModes, setInputModes] = useState<Record<string, 'picker' | 'keyboard'>>({});
   const [legacyValueDone, setLegacyValueDone] = useState(false);
   // Store original values for comparison in edit mode
   const originalValuesRef = useRef<{
@@ -1317,13 +1319,19 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         if (config.unitType === 'volume') {
                           unitValue = valueConfigVolumes[config.id]?.value || '0';
                         } else if (config.unitType === 'distance') {
-                          unitValue = valueConfigDistances[config.id]?.value || '0';
+                          const distanceValue = valueConfigDistances[config.id]?.value;
+                          // For distance, use empty string if no value (allows decimal input)
+                          unitValue = distanceValue || '';
                         } else if (config.unitType === 'weight') {
-                          unitValue = valueConfigWeights[config.id]?.value || '0';
+                          const weightValue = valueConfigWeights[config.id]?.value;
+                          // For weight, use empty string if no value (allows decimal input)
+                          unitValue = weightValue || '';
                         } else if (config.unitType === 'height') {
                           unitValue = valueConfigHeights[config.id]?.value || '0';
                         } else if (config.unitType === 'measurements') {
-                          unitValue = valueConfigMeasurements[config.id] || '0';
+                          const measurementValue = valueConfigMeasurements[config.id];
+                          // For measurements, use empty string if no value (allows decimal input)
+                          unitValue = measurementValue || '';
                         } else if (config.unitType === 'speed') {
                           // Pace is stored in valueConfigValues
                           unitValue = valueConfigValues[config.id] || '';
@@ -1423,6 +1431,13 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               ratingValue={valueConfigValues[config.id]}
                               customValue={valueConfigValues[config.id]}
                               textValue={valueConfigValues[config.id]}
+                              inputMode={inputModes[config.id] || 'picker'}
+                              onInputModeToggle={() => {
+                                setInputModes(prev => ({
+                                  ...prev,
+                                  [config.id]: prev[config.id] === 'keyboard' ? 'picker' : 'keyboard',
+                                }));
+                              }}
                               onDurationChange={(field, value) => {
                                 // Configure instant layout animation for Done button appearance
                                 LayoutAnimation.configureNext({

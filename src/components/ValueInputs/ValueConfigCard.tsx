@@ -1,5 +1,6 @@
 import React from 'react';
 import {View, StyleSheet, TouchableOpacity, TextInput} from 'react-native';
+import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, theme} from '../../design-system';
 import {ValueConfig, VolumeUnit, DistanceUnit, WeightUnit, HeightUnit} from '../../types';
 import {DurationValueInput} from './DurationValueInput';
@@ -22,6 +23,9 @@ interface ValueConfigCardProps {
   ratingValue?: string;
   customValue?: string;
   textValue?: string;
+  // Input mode (picker vs keyboard)
+  inputMode?: 'picker' | 'keyboard';
+  onInputModeToggle?: () => void;
   // Value change handlers
   onDurationChange: (field: 'hours' | 'minutes' | 'seconds', value: string) => void;
   onUnitValueChange: (value: string) => void;
@@ -43,6 +47,8 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
   ratingValue,
   customValue,
   textValue,
+  inputMode = 'picker',
+  onInputModeToggle,
   onDurationChange,
   onUnitValueChange,
   onRatingValueChange,
@@ -83,6 +89,48 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
 
   const renderValueInput = () => {
     if (config.unitType === 'duration') {
+      if (inputMode === 'keyboard') {
+        // Number input mode for duration
+        return (
+          <View style={styles.durationKeyboardContainer}>
+            <View style={styles.durationKeyboardRow}>
+              <View style={styles.durationKeyboardField}>
+                <Text variant="caption" color="textSecondary" style={styles.durationLabel}>Hours</Text>
+                <TextInput
+                  style={styles.durationInput}
+                  value={durationValue?.hours || ''}
+                  onChangeText={(h) => onDurationChange('hours', h)}
+                  keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.textTertiary}
+                />
+              </View>
+              <View style={styles.durationKeyboardField}>
+                <Text variant="caption" color="textSecondary" style={styles.durationLabel}>Minutes</Text>
+                <TextInput
+                  style={styles.durationInput}
+                  value={durationValue?.minutes || ''}
+                  onChangeText={(m) => onDurationChange('minutes', m)}
+                  keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.textTertiary}
+                />
+              </View>
+              <View style={styles.durationKeyboardField}>
+                <Text variant="caption" color="textSecondary" style={styles.durationLabel}>Seconds</Text>
+                <TextInput
+                  style={styles.durationInput}
+                  value={durationValue?.seconds || ''}
+                  onChangeText={(s) => onDurationChange('seconds', s)}
+                  keyboardType="numeric"
+                  placeholder="0"
+                  placeholderTextColor={theme.colors.textTertiary}
+                />
+              </View>
+            </View>
+          </View>
+        );
+      }
       return (
         <DurationValueInput
           config={config}
@@ -128,6 +176,34 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
           </View>
         );
       }
+      
+      // Unit value input - support both picker and keyboard modes
+      if (inputMode === 'keyboard') {
+        const unitLabel = getShortUnitLabel(config.unitType, config.specificUnit);
+        // Use decimal-pad for distance, weight, and measurements (commonly use decimals)
+        // Use numeric for volume and other integer-only units
+        const useDecimalKeyboard = config.unitType === 'distance' || 
+                                  config.unitType === 'weight' || 
+                                  config.unitType === 'measurements';
+        return (
+          <View style={styles.unitKeyboardContainer}>
+            <TextInput
+              style={styles.valueInput}
+              value={unitValue === '0' ? '' : (unitValue || '')}
+              onChangeText={onUnitValueChange}
+              keyboardType={useDecimalKeyboard ? 'decimal-pad' : 'numeric'}
+              placeholder="0"
+              placeholderTextColor={theme.colors.textTertiary}
+            />
+            {unitLabel && (
+              <Text variant="caption" color="textSecondary" style={styles.unitLabel}>
+                {unitLabel}
+              </Text>
+            )}
+          </View>
+        );
+      }
+      
       return (
         <UnitValueInput
           config={config}
@@ -174,6 +250,8 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
 
   // Check if this is a speed/pace field (read-only, auto-calculated)
   const isSpeedField = config.unitType === 'speed';
+  // Check if this input supports keyboard toggle (picker-based inputs)
+  const supportsKeyboardToggle = (config.unitType === 'duration' || (config.unitType && config.specificUnit && config.unitType !== 'speed')) && onInputModeToggle;
 
   return (
     <View style={styles.valueConfigCardWrapper}>
@@ -182,32 +260,46 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
           <Text variant="label" style={styles.unitTypeLabel}>
             {getLabel()}
           </Text>
-          {!isSpeedField && !isRecordMode && hasChanged && (
-            <TouchableOpacity
-              onPress={onDoneClick}
-              activeOpacity={0.7}
-              style={styles.doneButton}>
-              <Text variant="body" bold color="primary">
-                {doneClicked ? '✓' : 'Done'}
-              </Text>
-            </TouchableOpacity>
-          )}
-          {!isSpeedField && isRecordMode && !isSingleSelect && (
-            <TouchableOpacity
-              onPress={onDoneClick}
-              disabled={!hasValue}
-              style={[
-                styles.doneButton,
-                !hasValue && styles.doneButtonDisabled,
-              ]}>
-              <Text 
-                variant="body" 
-                bold 
-                color={hasValue ? "primary" : "textTertiary"}>
-                {doneClicked ? '✓' : 'Done'}
-              </Text>
-            </TouchableOpacity>
-          )}
+          <View style={styles.headerRight}>
+            {supportsKeyboardToggle && (
+              <TouchableOpacity
+                onPress={onInputModeToggle}
+                activeOpacity={0.7}
+                style={styles.keyboardToggleButton}>
+                <Ionicons 
+                  name={inputMode === 'keyboard' ? 'create-outline' : 'apps-outline'} 
+                  size={20} 
+                  color={theme.colors.textSecondary} 
+                />
+              </TouchableOpacity>
+            )}
+            {!isSpeedField && !isRecordMode && hasChanged && (
+              <TouchableOpacity
+                onPress={onDoneClick}
+                activeOpacity={0.7}
+                style={styles.doneButton}>
+                <Text variant="body" bold color="primary">
+                  {doneClicked ? '✓' : 'Done'}
+                </Text>
+              </TouchableOpacity>
+            )}
+            {!isSpeedField && isRecordMode && !isSingleSelect && (
+              <TouchableOpacity
+                onPress={onDoneClick}
+                disabled={!hasValue}
+                style={[
+                  styles.doneButton,
+                  !hasValue && styles.doneButtonDisabled,
+                ]}>
+                <Text 
+                  variant="body" 
+                  bold 
+                  color={hasValue ? "primary" : "textTertiary"}>
+                  {doneClicked ? '✓' : 'Done'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
         <View style={styles.valueConfigInput}>
           {renderValueInput()}
@@ -266,6 +358,49 @@ const styles = StyleSheet.create({
   },
   speedNote: {
     marginTop: theme.spacing.xs,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  keyboardToggleButton: {
+    padding: theme.spacing.xs,
+  },
+  durationKeyboardContainer: {
+    width: '100%',
+  },
+  durationKeyboardRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  durationKeyboardField: {
+    flex: 1,
+  },
+  durationLabel: {
+    marginBottom: theme.spacing.xs,
+  },
+  durationInput: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.surface,
+    minHeight: 52,
+    textAlign: 'center',
+  },
+  unitKeyboardContainer: {
+    width: '100%',
+    position: 'relative',
+  },
+  unitLabel: {
+    position: 'absolute',
+    right: theme.spacing.md,
+    top: '50%',
+    transform: [{translateY: -10}],
   },
 });
 
