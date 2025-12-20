@@ -75,6 +75,25 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     });
   };
 
+  const getColorWithOpacity = (color: string, opacity: number = 1): string => {
+    // Convert hex to rgba if needed
+    if (color.startsWith('#')) {
+      const hex = color.slice(1);
+      const r = parseInt(hex.substring(0, 2), 16);
+      const g = parseInt(hex.substring(2, 4), 16);
+      const b = parseInt(hex.substring(4, 6), 16);
+      return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+    }
+    // If already rgba or rgb, try to convert
+    if (color.startsWith('rgba')) {
+      return color.replace(/[\d\.]+\)$/g, `${opacity})`);
+    }
+    if (color.startsWith('rgb')) {
+      return color.replace('rgb', 'rgba').replace(')', `, ${opacity})`);
+    }
+    return color; // fallback
+  };
+
   const getDayLabel = (timestamp: number) => {
     const date = new Date(timestamp);
     const now = new Date();
@@ -576,7 +595,11 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
           <ScrollView 
             style={styles.dayEventsList}
             contentContainerStyle={styles.dayEventsListContent}>
-            {dayEvents.map(item => (
+            {dayEvents.map(item => {
+              const isFuture = item.timestamp > Date.now();
+              const eventTypeColor = getEventTypeColor(item.typeId);
+              
+              return (
               <Swipeable
                 key={item.id}
                 renderRightActions={(progress, dragX) =>
@@ -588,19 +611,33 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                 <View
                   style={[
                     styles.eventCardWrapper,
-                    {borderLeftColor: getEventTypeColor(item.typeId)},
+                    {
+                      borderLeftColor: isFuture 
+                        ? getColorWithOpacity(eventTypeColor, 0.5) // 50% opacity for future events
+                        : eventTypeColor,
+                    },
                   ]}>
                   <Card
                     padding="md"
-                    style={styles.eventCard}
+                    style={[
+                      styles.eventCard,
+                      isFuture && styles.futureEventCard,
+                    ]}
                     onPress={() => handleEditNote(item)}>
                     <View style={styles.eventRow}>
                       <Text style={styles.emoji}>{getEventTypeEmoji(item.typeId)}</Text>
                       <View style={styles.eventContent}>
                         <View style={styles.eventHeader}>
-                          <Text variant="body" bold>
-                            {getEventTypeName(item.typeId)}
-                          </Text>
+                          <View style={styles.eventHeaderRow}>
+                            <Text variant="body" bold>
+                              {getEventTypeName(item.typeId)}
+                            </Text>
+                            {isFuture && (
+                              <View style={styles.futureIndicator}>
+                                <Ionicons name="time-outline" size={14} color={eventTypeColor} />
+                              </View>
+                            )}
+                          </View>
                         </View>
                         <Text variant="caption" color="textSecondary" style={styles.dateTime}>
                           {formatTime(item.timestamp)}
@@ -630,7 +667,8 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                   </Card>
                 </View>
               </Swipeable>
-            ))}
+              );
+            })}
           </ScrollView>
         ) : (
           <View style={styles.emptyCardContainer}>
@@ -762,7 +800,11 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                 </View>
               </View>
             )}
-            renderItem={({item}) => (
+            renderItem={({item}) => {
+              const isFuture = item.timestamp > Date.now();
+              const eventTypeColor = getEventTypeColor(item.typeId);
+              
+              return (
               <Swipeable
                 renderRightActions={(progress, dragX) =>
                   renderRightActions(progress, dragX, item)
@@ -773,19 +815,33 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                 <View
                   style={[
                     styles.eventCardWrapper,
-                    {borderLeftColor: getEventTypeColor(item.typeId)},
+                    {
+                      borderLeftColor: isFuture 
+                        ? getColorWithOpacity(eventTypeColor, 0.5) // 50% opacity for future events
+                        : eventTypeColor,
+                    },
                   ]}>
                   <Card
                     padding="md"
-                    style={styles.eventCard}
+                    style={[
+                      styles.eventCard,
+                      isFuture && styles.futureEventCard,
+                    ]}
                     onPress={() => handleEditNote(item)}>
                     <View style={styles.eventRow}>
                       <Text style={styles.emoji}>{getEventTypeEmoji(item.typeId)}</Text>
                       <View style={styles.eventContent}>
                         <View style={styles.eventHeader}>
-                          <Text variant="body" bold>
-                            {getEventTypeName(item.typeId)}
-                          </Text>
+                          <View style={styles.eventHeaderRow}>
+                            <Text variant="body" bold>
+                              {getEventTypeName(item.typeId)}
+                            </Text>
+                            {isFuture && (
+                              <View style={styles.futureIndicator}>
+                                <Ionicons name="time-outline" size={14} color={eventTypeColor} />
+                              </View>
+                            )}
+                          </View>
                         </View>
                         <Text variant="caption" color="textSecondary" style={styles.dateTime}>
                           {formatTime(item.timestamp)}
@@ -815,7 +871,8 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                   </Card>
                 </View>
               </Swipeable>
-            )}
+              );
+            }}
             ListEmptyComponent={
               <Card padding="lg" style={styles.emptyCard}>
                 <Text variant="body" color="textSecondary" style={styles.emptyText}>
@@ -919,6 +976,19 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
     borderRadius: theme.borderRadius.lg,
     overflow: 'hidden',
+  },
+  eventCard: {
+  },
+  futureEventCard: {
+    opacity: 0.85,
+  },
+  eventHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  futureIndicator: {
+    marginLeft: theme.spacing.xs,
   },
   eventCard: {
   },

@@ -64,12 +64,20 @@ const GraphScreen = () => {
     try {
       const savedGraphs = await StorageService.getGraphs();
       if (savedGraphs.length === 0) {
+        // Get enabled event types (currently toggled on)
+        const enabledTypeIds = await StorageService.getEnabledEventTypes();
+        
+        // Use enabled types if available, otherwise use empty array (user can add filters later)
+        const defaultVisibleIds = enabledTypeIds && enabledTypeIds.length > 0 
+          ? enabledTypeIds 
+          : [];
+        
         // Create default graph
         const defaultGraph: Graph = {
           id: Date.now().toString(),
           name: 'My first Hippograph',
           dateRangePreset: '7days',
-          visibleEventTypeIds: [],
+          visibleEventTypeIds: defaultVisibleIds,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
@@ -96,11 +104,19 @@ const GraphScreen = () => {
 
   const createNewGraph = async () => {
     try {
+      // Get enabled event types (currently toggled on)
+      const enabledTypeIds = await StorageService.getEnabledEventTypes();
+      
+      // Use enabled types if available, otherwise use all event types
+      const defaultVisibleIds = enabledTypeIds && enabledTypeIds.length > 0 
+        ? enabledTypeIds 
+        : eventTypes.map(t => t.id);
+      
       const newGraph: Graph = {
         id: Date.now().toString(),
         name: `Hippograph ${graphs.length + 1}`,
         dateRangePreset: '7days',
-        visibleEventTypeIds: eventTypes.map(t => t.id),
+        visibleEventTypeIds: defaultVisibleIds,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
