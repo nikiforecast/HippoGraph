@@ -39,3 +39,12 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Local development folders (not in repo structure)
+Logo/
+
+# Config files (if not needed in repo)
+.eslintrc.js
+.prettierrc.js
+.watchmanconfig
+SETUP.md
