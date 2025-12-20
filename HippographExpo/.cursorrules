@@ -1,0 +1,50 @@
+# Cursor Rules for Hippograph
+
+## Text Conventions
+
+### Sentence Case
+- **Always use sentence case** for all user-facing text (buttons, labels, headings, placeholders, etc.)
+- Sentence case means: First letter capitalized, rest lowercase
+- Examples:
+  - ✅ "Record event" (not "Record Event")
+  - ✅ "Select an event type" (not "Select An Event Type")
+  - ✅ "Your recorded events" (not "Your Recorded Events")
+  - ✅ "Event frequency over time" (not "Event Frequency Over Time")
+  - ✅ "No events yet" (not "No Events Yet")
+
+### Exceptions
+- Proper nouns (names, brands) keep their capitalization
+- Screen titles that are single words can be capitalized (e.g., "Events", "Graph")
+- Button actions that are single words are fine (e.g., "Record", "Cancel", "Save")
+
+## Code Style
+
+- Use TypeScript for all new files
+- Use the design system components from `src/design-system` instead of raw React Native components
+- Follow the existing file structure:
+  - `src/screens/` - Screen components
+  - `src/components/` - Reusable components
+  - `src/design-system/` - Design system components and theme
+  - `src/navigation/` - Navigation setup
+  - `src/services/` - Business logic and data services
+  - `src/types/` - TypeScript type definitions
+
+## Design System
+
+- Always use theme tokens from `src/design-system/theme.ts` for colors, spacing, typography
+- Use design system components (Button, Card, Text, Input) instead of raw components
+- Maintain consistency with existing design patterns
+
+## Navigation
+
+- Use the SimpleNavigator for navigation (no React Navigation tabs to avoid reanimated issues)
+- Keep navigation simple and state-based
+
+## When Adding New Features
+
+1. Check if a design system component exists first
+2. Use sentence case for all text
+3. Follow existing patterns and file structure
+4. Add TypeScript types for new data structures
+5. Test in Expo Go before committing
+
