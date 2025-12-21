@@ -32,6 +32,7 @@ const GraphScreen = () => {
   const [dateOffsets, setDateOffsets] = useState<{[graphId: string]: number}>({}); // Track date offset per graph
   const nameInputRef = useRef<TextInput>(null);
   const flatListRef = useRef<FlatList>(null);
+  const dataCacheRef = useRef<{[graphId: string]: DataPoint[]}>({}); // Cache data per graph
 
   const selectedGraph = graphs.find(g => g.id === selectedGraphId);
   const selectedGraphIndex = graphs.findIndex(g => g.id === selectedGraphId);
@@ -44,6 +45,9 @@ const GraphScreen = () => {
   useEffect(() => {
     if (selectedGraph) {
       loadData();
+    } else {
+      // Don't clear data when no graph is selected - keep it for when user returns
+      // This prevents the line graph from disappearing when switching views
     }
   }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.visibleEventTypeIds, selectedGraph?.selectedUnitValue, dateOffsets]);
 
@@ -193,6 +197,11 @@ const GraphScreen = () => {
       // Get date range based on selection
       const days = getDaysForDateRange();
       const processedData = processEventsData(events, days);
+      
+      // Cache data for this graph
+      dataCacheRef.current[selectedGraph.id] = processedData;
+      
+      // Always set data, even if empty, to ensure component knows data was loaded
       setData(processedData);
       setTotalEvents(events.length);
     } catch (error) {
@@ -378,9 +387,6 @@ const GraphScreen = () => {
   };
 
   const maxCount = Math.max(...data.map(d => d.count), 1);
-  const maxUnitValue = selectedGraph?.selectedUnitValue 
-    ? Math.max(...data.map(d => d.unitValue || 0).filter(v => v > 0), 1)
-    : 0;
 
   const getEventTypeColor = (typeId: string): string => {
     const type = eventTypes.find(t => t.id === typeId);
@@ -489,8 +495,14 @@ const GraphScreen = () => {
 
   const renderGraphCard = (graph: Graph) => {
     const isSelected = graph.id === selectedGraphId;
-    const graphData = isSelected ? data : [];
+    // Use cached data if available, otherwise use current data if selected, or empty array
+    const cachedData = dataCacheRef.current[graph.id];
+    const graphData = isSelected ? data : (cachedData || []);
     const graphMaxCount = graphData.length > 0 ? Math.max(...graphData.map(d => d.count), 1) : 1;
+    // Calculate maxUnitValue per graph using graphData (not global data)
+    const maxUnitValue = graph.selectedUnitValue && graphData.length > 0
+      ? Math.max(...graphData.map(d => d.unitValue || 0).filter(v => v > 0), 1)
+      : 0;
     const visibleEventTypesArray = eventTypes.filter(t => graph.visibleEventTypeIds.includes(t.id));
     const canNavigate = graph.dateRangePreset !== 'all';
     const currentOffset = dateOffsets[graph.id] || 0;
@@ -606,19 +618,32 @@ const GraphScreen = () => {
             return (
             <View style={styles.chartContainer}>
               {/* Line Graph Overlay for Unit Values */}
-              {graph.selectedUnitValue && maxUnitValue > 0 && (() => {
+              {graph.selectedUnitValue && graphData && graphData.length > 0 && (() => {
+                // Recalculate maxUnitValue here to ensure it's always fresh
+                const unitValues = graphData
+                  .map(d => d.unitValue)
+                  .filter((v): v is number => v !== undefined && v !== null && v > 0);
+                
+                // Early return if no unit values found
+                if (unitValues.length === 0) return null;
+                
+                const currentMaxUnitValue = Math.max(...unitValues, 1);
+                
+                if (currentMaxUnitValue <= 0) return null;
+                
                 const chartWidth = availableWidth;
                 const chartHeight = 250;
                 const barWidth = itemWidth;
                 const selectedEventType = eventTypes.find(t => t.id === graph.selectedUnitValue!.eventTypeId);
                 const lineColor = selectedEventType?.color || theme.colors.primary;
+                const is90DayView = graph.dateRangePreset === '90days';
                 
                 // Calculate points
                 const points = graphData
                   .map((point, index) => {
                     if (point.unitValue === undefined || point.unitValue === null) return null;
                     const x = (index + 0.5) * barWidth;
-                    const y = chartHeight - ((point.unitValue / maxUnitValue) * chartHeight);
+                    const y = chartHeight - ((point.unitValue / currentMaxUnitValue) * chartHeight);
                     return {x, y, value: point.unitValue};
                   })
                   .filter((p): p is {x: number; y: number; value: number} => p !== null);
@@ -652,20 +677,29 @@ const GraphScreen = () => {
                         />
                       );
                     })}
-                    {/* Draw points */}
-                    {points.map((point, index) => (
-                      <View
-                        key={`point-${index}`}
-                        style={[
-                          styles.lineGraphPoint,
-                          {
-                            left: point.x - 4,
-                            top: point.y - 4,
-                            backgroundColor: lineColor,
-                          },
-                        ]}
-                      />
-                    ))}
+                    {/* Draw points - only for 7-day and 30-day views, not 90-day */}
+                    {!is90DayView && points.map((point, index) => {
+                      const pointSize = 8;
+                      const pointRadius = pointSize / 2;
+                      
+                      return (
+                        <View
+                          key={`point-${index}`}
+                          style={[
+                            styles.lineGraphPoint,
+                            {
+                              left: point.x - pointRadius,
+                              top: point.y - pointRadius,
+                              width: pointSize,
+                              height: pointSize,
+                              borderRadius: pointRadius,
+                              backgroundColor: lineColor,
+                              borderWidth: 0, // Remove borders
+                            },
+                          ]}
+                        />
+                      );
+                    })}
                   </View>
                 );
               })()}
@@ -1353,12 +1387,7 @@ const styles = StyleSheet.create({
   },
   lineGraphPoint: {
     position: 'absolute',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: theme.colors.primary,
-    borderWidth: 2,
-    borderColor: theme.colors.surface,
+    // Size and color are set dynamically based on date range preset
   },
   lineGraphLine: {
     position: 'absolute',

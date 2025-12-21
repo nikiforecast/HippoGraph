@@ -34,9 +34,6 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   const [currentCalendarDate, setCurrentCalendarDate] = useState(new Date());
   const cogAnimationRef = useRef<LottieView>(null);
 
-  useEffect(() => {
-    console.log('createTypeModalVisible changed to:', createTypeModalVisible);
-  }, [createTypeModalVisible]);
 
   useEffect(() => {
     loadData();
@@ -161,7 +158,6 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const handleRequestCreateType = () => {
-    console.log('handleRequestCreateType called, setting createTypeModalVisible to true');
     setCreateTypeModalVisible(true);
   };
 
@@ -920,7 +916,6 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       <CreateEventTypeModal
         visible={createTypeModalVisible}
         onClose={() => {
-          console.log('CreateEventTypeModal closing');
           setCreateTypeModalVisible(false);
         }}
         onEventTypeCreated={handleEventTypeCreated}
