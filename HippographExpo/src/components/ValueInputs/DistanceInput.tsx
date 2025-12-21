@@ -10,6 +10,8 @@ interface DistanceInputProps {
   allowDecimals?: boolean; // Allow decimal input (default: true)
   decimalPlaces?: number; // Number of decimal places (default: 2)
   unitSuffix?: string; // Unit suffix to display after the value (e.g., "kg", "km")
+  disabled?: boolean; // Disable the input (default: false)
+  displayValue?: string; // Formatted display value (for pace mm:ss format)
 }
 
 export const DistanceInput: React.FC<DistanceInputProps> = ({
@@ -20,6 +22,8 @@ export const DistanceInput: React.FC<DistanceInputProps> = ({
   allowDecimals = true,
   decimalPlaces = 2,
   unitSuffix = '',
+  disabled = false,
+  displayValue,
 }) => {
   const [numericValue, setNumericValue] = useState(value || '');
 
@@ -86,24 +90,26 @@ export const DistanceInput: React.FC<DistanceInputProps> = ({
   };
 
   const displayPlaceholder = unitSuffix ? `${placeholder} ${unitSuffix}` : placeholder;
+  const displayText = displayValue !== undefined ? displayValue : numericValue;
 
   return (
     <View style={[styles.container, style]}>
       <View style={styles.inputWrapper}>
         <TextInput
-          style={styles.input}
-          value={numericValue}
+          style={[styles.input, disabled && styles.inputDisabled]}
+          value={displayText}
           onChangeText={handleChange}
           onBlur={handleBlur}
           keyboardType={allowDecimals ? 'decimal-pad' : 'numeric'}
           placeholder={placeholder}
           placeholderTextColor={theme.colors.textTertiary}
           selectTextOnFocus={true}
+          editable={!disabled}
         />
-        {unitSuffix && numericValue && (
+        {unitSuffix && displayText && (
           <Text style={styles.unitSuffix}>{unitSuffix}</Text>
         )}
-        {unitSuffix && !numericValue && (
+        {unitSuffix && !displayText && (
           <Text style={styles.unitSuffixPlaceholder}>{unitSuffix}</Text>
         )}
       </View>
@@ -144,6 +150,10 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: theme.colors.textTertiary,
     marginLeft: theme.spacing.xs,
+  },
+  inputDisabled: {
+    opacity: 0.7,
+    backgroundColor: theme.colors.surfaceElevated,
   },
 });
 
