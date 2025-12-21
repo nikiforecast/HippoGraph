@@ -1,90 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {Linking} from 'react-native';
 import {Event, EventType} from '../types';
 import StorageService from './StorageService';
-
-// Lazy load native modules to avoid breaking app if not available
-let AuthSession: any = null;
-let WebBrowser: any = null;
-
-const loadNativeModules = async (): Promise<{AuthSession: any; WebBrowser: any} | null> => {
-  if (!AuthSession || !WebBrowser) {
-    try {
-      // Try using require() first for CommonJS modules, then fall back to dynamic import
-      let authSessionModule: any = null;
-      let webBrowserModule: any = null;
-      
-      try {
-        // Try require() for CommonJS compatibility
-        const requireModule = eval('require');
-        authSessionModule = requireModule('expo-auth-session');
-        webBrowserModule = requireModule('expo-web-browser');
-      } catch (requireError) {
-        // Fall back to dynamic import if require fails
-        const [authSessionResult, webBrowserResult] = await Promise.all([
-          import('expo-auth-session').catch(() => null),
-          import('expo-web-browser').catch(() => null),
-        ]);
-        authSessionModule = authSessionResult;
-        webBrowserModule = webBrowserResult;
-      }
-      
-      if (!authSessionModule || !webBrowserModule) {
-        console.warn('Strava native modules not available. Please rebuild the app with native modules. See FIX_NATIVE_MODULE.md');
-        return null;
-      }
-      
-      // expo-auth-session exports: try different access patterns
-      // Pattern 1: Direct named exports on module
-      if (authSessionModule && typeof authSessionModule.makeRedirectUri === 'function') {
-        AuthSession = authSessionModule;
-      }
-      // Pattern 2: Named exports on default
-      else if (authSessionModule?.default && typeof authSessionModule.default.makeRedirectUri === 'function') {
-        AuthSession = authSessionModule.default;
-      }
-      // Pattern 3: Try accessing through * import (all exports as object)
-      else if (authSessionModule && typeof authSessionModule === 'object') {
-        // The module itself might be the namespace
-        AuthSession = authSessionModule;
-      }
-      
-      WebBrowser = webBrowserModule?.default || webBrowserModule;
-      
-      // Verify we have the required functions
-      if (!AuthSession || typeof AuthSession.makeRedirectUri !== 'function') {
-        // If native modules aren't available, the import might succeed but exports are broken
-        // Check if this is a native module error
-        const hasNativeModuleError = !webBrowserModule || 
-          (typeof webBrowserModule === 'object' && !webBrowserModule.maybeCompleteAuthSession);
-        
-        if (hasNativeModuleError) {
-          console.warn('Native modules not available - expo-web-browser requires native code');
-          return null;
-        }
-        
-        const moduleInfo = {
-          moduleType: typeof authSessionModule,
-          moduleKeys: authSessionModule ? Object.keys(authSessionModule) : [],
-          hasDefault: !!authSessionModule?.default,
-          defaultType: typeof authSessionModule?.default,
-          defaultKeys: authSessionModule?.default ? Object.keys(authSessionModule.default) : [],
-        };
-        console.error('expo-auth-session structure:', moduleInfo);
-        // Don't throw - return null so the app can continue
-        return null;
-      }
-      
-      // Complete the auth session properly
-      if (WebBrowser && WebBrowser.maybeCompleteAuthSession) {
-        WebBrowser.maybeCompleteAuthSession();
-      }
-    } catch (error: any) {
-      console.warn('Strava native modules not available:', error?.message || error);
-      return null;
-    }
-  }
-  return {AuthSession, WebBrowser};
-};
 
 const STRAVA_TOKEN_KEY = '@hippograph:strava_token';
 const STRAVA_REFRESH_TOKEN_KEY = '@hippograph:strava_refresh_token';
@@ -154,27 +71,14 @@ interface StravaTokenResponse {
 class StravaService {
 
   // Get redirect URI for OAuth
-  private async getRedirectUri(): Promise<string> {
-    // For Expo, use the default redirect scheme
-    const modules = await loadNativeModules();
-    if (!modules) {
-      throw new Error('Native modules not available');
-    }
-    const {AuthSession: AuthSessionModule} = modules;
-    
-    // makeRedirectUri is a named export from expo-auth-session
-    // The module structure shows it's on the default export
-    const makeRedirectUri = AuthSessionModule.makeRedirectUri;
-    
-    if (!makeRedirectUri || typeof makeRedirectUri !== 'function') {
-      console.error('AuthSessionModule structure:', Object.keys(AuthSessionModule));
-      throw new Error('makeRedirectUri not available from expo-auth-session. Available keys: ' + Object.keys(AuthSessionModule).join(', '));
-    }
-    
-    return makeRedirectUri({
-      scheme: 'hippograph',
-      path: 'auth',
-    });
+  // IMPORTANT: For mobile apps, Strava requires the redirect_uri to be registered
+  // The "Authorization Callback Domain" field in Strava is for web apps only
+  // For mobile apps, you may need to contact Strava support to register custom URI schemes
+  // OR use http://localhost and manually handle the redirect
+  private getRedirectUri(): string {
+    // Try http://localhost first (matches Authorization Callback Domain)
+    // If this doesn't work, you may need to register hippograph://auth with Strava
+    return 'http://localhost';
   }
 
   // Check if Strava is connected
@@ -217,7 +121,18 @@ class StravaService {
   async getLastSync(): Promise<number | null> {
     try {
       const lastSync = await AsyncStorage.getItem(STRAVA_LAST_SYNC_KEY);
-      return lastSync ? parseInt(lastSync, 10) : null;
+      if (!lastSync) return null;
+      
+      const timestamp = parseInt(lastSync, 10);
+      
+      // Check if timestamp is invalid (NaN, 0, or in the future)
+      if (isNaN(timestamp) || timestamp === 0 || timestamp > Date.now()) {
+        console.warn(`Invalid last sync timestamp detected: ${lastSync}, clearing it`);
+        await this.clearLastSync();
+        return null;
+      }
+      
+      return timestamp;
     } catch (error) {
       console.error('Error getting last sync:', error);
       return null;
@@ -227,25 +142,30 @@ class StravaService {
   // Set last sync timestamp
   private async setLastSync(timestamp: number): Promise<void> {
     try {
+      // Validate timestamp is not in the future
+      if (timestamp > Date.now()) {
+        console.warn(`Attempted to set last sync to future timestamp: ${new Date(timestamp).toISOString()}, ignoring`);
+        return;
+      }
       await AsyncStorage.setItem(STRAVA_LAST_SYNC_KEY, timestamp.toString());
     } catch (error) {
       console.error('Error setting last sync:', error);
     }
   }
-
-  // Authenticate with Strava
-  async authenticate(): Promise<{success: boolean; error?: string}> {
+  
+  // Clear last sync timestamp (for forcing full re-sync)
+  async clearLastSync(): Promise<void> {
     try {
-      const modules = await loadNativeModules();
-      if (!modules) {
-        return {
-          success: false,
-          error: 'Strava integration requires native modules. Please rebuild the app. See FIX_NATIVE_MODULE.md for instructions.',
-        };
-      }
-      
-      const {AuthSession: AuthSessionModule} = modules;
-      
+      await AsyncStorage.removeItem(STRAVA_LAST_SYNC_KEY);
+    } catch (error) {
+      console.error('Error clearing last sync:', error);
+    }
+  }
+
+  // Authenticate with Strava using React Native Linking (no native modules required)
+  // Returns {success: true} if automatic redirect works, or {success: false, needsManualCode: true} if manual entry needed
+  async authenticate(): Promise<{success: boolean; error?: string; needsManualCode?: boolean; authUrl?: string}> {
+    try {
       if (!STRAVA_CLIENT_ID) {
         return {
           success: false,
@@ -253,52 +173,127 @@ class StravaService {
         };
       }
 
-      const redirectUri = await this.getRedirectUri();
+      const redirectUri = this.getRedirectUri();
       
-      // AuthRequest and ResponseType are named exports on the default export
-      const AuthRequest = AuthSessionModule.AuthRequest;
-      const ResponseType = AuthSessionModule.ResponseType;
+      // Build OAuth URL
+      const authUrl = new URL(STRAVA_AUTH_URL);
+      authUrl.searchParams.append('client_id', STRAVA_CLIENT_ID);
+      authUrl.searchParams.append('redirect_uri', redirectUri);
+      authUrl.searchParams.append('response_type', 'code');
+      authUrl.searchParams.append('scope', 'activity:read');
+      authUrl.searchParams.append('approval_prompt', 'force');
       
-      if (!AuthRequest || !ResponseType) {
-        console.error('AuthSessionModule available keys:', Object.keys(AuthSessionModule));
-        return {
-          success: false,
-          error: 'expo-auth-session exports not available. Available keys: ' + Object.keys(AuthSessionModule).join(', '),
+      console.log('Opening Strava OAuth URL:', authUrl.toString());
+      console.log('Redirect URI:', redirectUri);
+
+      // Set up listener for the redirect
+      return new Promise((resolve) => {
+        let resolved = false;
+        let subscription: {remove: () => void} | null = null;
+        
+        const cleanup = () => {
+          if (subscription) {
+            subscription.remove();
+            subscription = null;
+          }
         };
-      }
-      
-      const request = new AuthRequest({
-        clientId: STRAVA_CLIENT_ID,
-        scopes: ['activity:read'],
-        responseType: ResponseType.Code,
-        redirectUri,
-        extraParams: {
-          approval_prompt: 'force',
-        },
+        
+        const handleUrl = async (event: {url: string}) => {
+          if (resolved) return;
+          
+          try {
+            // Handle both http://localhost and hippograph://auth redirects
+            const url = event.url;
+            if (url.startsWith('http://localhost') || url.startsWith('hippograph://auth')) {
+              // Extract query parameters
+              const urlObj = new URL(url.replace('hippograph://auth', 'http://localhost'));
+              const code = urlObj.searchParams.get('code');
+              const error = urlObj.searchParams.get('error');
+              
+              resolved = true;
+              cleanup();
+              
+              if (error) {
+                resolve({
+                  success: false,
+                  error: error || 'Authentication failed',
+                });
+                return;
+              }
+              
+              if (code) {
+                // Exchange code for token
+                const tokenResult = await this.exchangeCodeForToken(code);
+                resolve(tokenResult);
+                return;
+              }
+              
+              resolve({
+                success: false,
+                error: 'No authorization code received',
+              });
+            }
+          } catch (err: any) {
+            if (!resolved) {
+              resolved = true;
+              cleanup();
+              resolve({
+                success: false,
+                error: err.message || 'Failed to process authentication response',
+              });
+            }
+          }
+        };
+
+        // Listen for the redirect
+        subscription = Linking.addEventListener('url', handleUrl);
+        
+        // Check if app was opened with a URL
+        Linking.getInitialURL().then((url) => {
+          if (url && (url.startsWith('http://localhost') || url.startsWith('hippograph://auth'))) {
+            handleUrl({url});
+          }
+        });
+
+        // Open the OAuth URL
+        Linking.openURL(authUrl.toString()).then(() => {
+          // After opening, wait a bit to see if redirect happens automatically
+          // If not, return needsManualCode
+          setTimeout(() => {
+            if (!resolved) {
+              // Redirect didn't happen automatically - user needs to manually enter code
+              resolved = true;
+              cleanup();
+              resolve({
+                success: false,
+                needsManualCode: true,
+                authUrl: authUrl.toString(),
+              });
+            }
+          }, 2000); // Wait 2 seconds to see if redirect happens
+        }).catch((err) => {
+          if (!resolved) {
+            resolved = true;
+            cleanup();
+            resolve({
+              success: false,
+              error: `Failed to open browser: ${err.message}`,
+            });
+          }
+        });
+
+        // Timeout after 5 minutes
+        setTimeout(() => {
+          if (!resolved) {
+            resolved = true;
+            cleanup();
+            resolve({
+              success: false,
+              error: 'Authentication timed out',
+            });
+          }
+        }, 5 * 60 * 1000);
       });
-
-      const discovery = {
-        authorizationEndpoint: STRAVA_AUTH_URL,
-        tokenEndpoint: STRAVA_TOKEN_URL,
-      };
-      
-      const result = await request.promptAsync(discovery);
-
-      if (result.type === 'success' && result.params.code) {
-        // Exchange code for token
-        const tokenResult = await this.exchangeCodeForToken(result.params.code);
-        return tokenResult;
-      } else if (result.type === 'error') {
-        return {
-          success: false,
-          error: result.error?.message || 'Authentication failed',
-        };
-      } else {
-        return {
-          success: false,
-          error: 'Authentication cancelled',
-        };
-      }
     } catch (error: any) {
       console.error('Strava authentication error:', error);
       return {
@@ -308,10 +303,21 @@ class StravaService {
     }
   }
 
+  // Manually exchange authorization code for token (for manual code entry)
+  async authenticateWithCode(code: string): Promise<{success: boolean; error?: string}> {
+    if (!code || code.trim() === '') {
+      return {
+        success: false,
+        error: 'Authorization code is required',
+      };
+    }
+    return await this.exchangeCodeForToken(code.trim());
+  }
+
   // Exchange authorization code for access token
   private async exchangeCodeForToken(code: string): Promise<{success: boolean; error?: string}> {
     try {
-      const redirectUri = await this.getRedirectUri();
+      const redirectUri = this.getRedirectUri();
       
       // Strava API requires form-encoded data, not JSON
       const params = new URLSearchParams();
@@ -433,9 +439,16 @@ class StravaService {
         throw new Error('Not authenticated');
       }
 
-      let url = `${STRAVA_API_BASE}/athlete/activities?per_page=${perPage}`;
-      if (after) {
-        url += `&after=${after}`;
+      // Strava API expects per_page between 1 and 200, default is 30
+      const validPerPage = Math.min(Math.max(1, perPage), 200);
+      
+      // Strava API expects Unix timestamp in seconds, not milliseconds
+      // Convert milliseconds to seconds if after is provided
+      const afterSeconds = after ? Math.floor(after / 1000) : undefined;
+      
+      let url = `${STRAVA_API_BASE}/athlete/activities?per_page=${validPerPage}`;
+      if (afterSeconds) {
+        url += `&after=${afterSeconds}`;
       }
 
       const response = await fetch(url, {
@@ -445,6 +458,16 @@ class StravaService {
       });
 
       if (!response.ok) {
+        // Get error details for better debugging
+        let errorMessage = `API error: ${response.status}`;
+        try {
+          const errorData = await response.text();
+          console.error('Strava API error response:', errorData);
+          errorMessage = `API error: ${response.status} - ${errorData}`;
+        } catch (e) {
+          // Ignore error parsing error response
+        }
+        
         if (response.status === 401) {
           // Token expired, try to refresh
           const refreshed = await this.refreshToken();
@@ -452,7 +475,12 @@ class StravaService {
             // Retry with new token
             const newToken = await this.getAccessToken();
             if (newToken) {
-              const retryResponse = await fetch(url, {
+              // Rebuild URL with correct after parameter
+              let retryUrl = `${STRAVA_API_BASE}/athlete/activities?per_page=${validPerPage}`;
+              if (afterSeconds) {
+                retryUrl += `&after=${afterSeconds}`;
+              }
+              const retryResponse = await fetch(retryUrl, {
                 headers: {
                   Authorization: `Bearer ${newToken}`,
                 },
@@ -464,7 +492,7 @@ class StravaService {
           }
           throw new Error('Authentication failed');
         }
-        throw new Error(`API error: ${response.status}`);
+        throw new Error(errorMessage);
       }
 
       return await response.json();
@@ -491,49 +519,95 @@ class StravaService {
   }
 
   // Sync activities and convert to Hippograph events
-  async syncActivities(): Promise<{synced: number; errors: number}> {
+  async syncActivities(forceFullSync: boolean = false): Promise<{synced: number; errors: number}> {
     try {
-      const lastSync = await this.getLastSync();
+      let lastSync = forceFullSync ? null : await this.getLastSync();
+      const now = Date.now();
+      
+      console.log(`Sync check: lastSync=${lastSync ? new Date(lastSync).toISOString() : 'null'}, now=${new Date(now).toISOString()}`);
+      
+      // Check if lastSync is in the future (invalid timestamp)
+      if (lastSync && lastSync > now) {
+        console.warn(`⚠️ Last sync timestamp is in the future (${new Date(lastSync).toISOString()}), clearing it`);
+        await this.clearLastSync(); // Clear the invalid timestamp from storage
+        lastSync = null;
+        console.log('✓ Cleared invalid future timestamp');
+      }
+      
       const after = lastSync ? lastSync : undefined;
+      
+      if (forceFullSync) {
+        console.log('Force full sync: fetching all activities');
+      } else if (lastSync) {
+        console.log(`Incremental sync: fetching activities after ${new Date(lastSync).toISOString()}`);
+      } else {
+        console.log('First sync: fetching all activities');
+      }
 
       // Fetch activities from Strava
       const activities = await this.fetchActivities(after, 100);
+      
+      console.log(`Fetched ${activities.length} activities from Strava`);
 
       if (activities.length === 0) {
         return {synced: 0, errors: 0};
       }
 
-      // Get or create event types for running and cycling
+      // Get event types for running and cycling (they should be in the preset list)
       const eventTypes = await StorageService.getEventTypes();
-      let runningType = eventTypes.find(et => et.name === 'Running' && et.isPreset);
-      let cyclingType = eventTypes.find(et => et.name === 'Cycling' && et.isPreset);
+      let runningType = eventTypes.find(et => et.id === 'preset_running' && et.isPreset);
+      let cyclingType = eventTypes.find(et => et.id === 'preset_cycling' && et.isPreset);
 
-      // Create event types if they don't exist
+      // Create event types if they don't exist (fallback for backward compatibility)
       if (!runningType) {
+        console.warn('Running event type not found in presets, creating dynamically');
         runningType = await this.createRunningEventType();
       }
       if (!cyclingType) {
+        console.warn('Cycling event type not found in presets, creating dynamically');
         cyclingType = await this.createCyclingEventType();
+      }
+
+      if (!runningType || !cyclingType) {
+        throw new Error('Failed to get or create Running/Cycling event types');
       }
 
       let synced = 0;
       let errors = 0;
+      let skipped = 0;
       let latestTimestamp = lastSync || 0;
+
+      // Get existing events once to avoid repeated calls
+      const existingEvents = await StorageService.getEvents();
+      console.log(`Checking against ${existingEvents.length} existing events`);
 
       // Convert activities to events
       for (const activity of activities) {
         try {
+          console.log(`Processing activity ${activity.id}: ${activity.type} - ${activity.name}`);
           const event = await this.convertActivityToEvent(activity, runningType!, cyclingType!);
           if (event) {
+            console.log(`Converted to event: typeId=${event.typeId}, timestamp=${new Date(event.timestamp).toISOString()}, values=${Object.keys(event.values || {}).length} fields`);
+            
             // Check if event already exists (by checking if we have an event with same timestamp and type)
-            const existingEvents = await StorageService.getEvents();
+            // Also check by Strava activity ID in the event ID
             const exists = existingEvents.some(
-              e => e.typeId === event.typeId && Math.abs(e.timestamp - event.timestamp) < 60000
+              e => {
+                // Check by timestamp and type (within 60 seconds)
+                const timestampMatch = e.typeId === event.typeId && Math.abs(e.timestamp - event.timestamp) < 60000;
+                // Check by Strava ID (event ID starts with 'strava_')
+                const stravaIdMatch = e.id === event.id;
+                return timestampMatch || stravaIdMatch;
+              }
             );
 
             if (!exists) {
               await StorageService.addEvent(event);
               synced++;
+              console.log(`✓ Synced activity ${activity.id}`);
+            } else {
+              skipped++;
+              console.log(`⊘ Skipped activity ${activity.id} (duplicate)`);
             }
 
             // Track latest timestamp
@@ -541,12 +615,17 @@ class StravaService {
             if (activityTimestamp > latestTimestamp) {
               latestTimestamp = activityTimestamp;
             }
+          } else {
+            console.log(`⊘ Skipping activity ${activity.id} (type: ${activity.type}) - not mapped to event type`);
+            skipped++;
           }
         } catch (error) {
-          console.error(`Error syncing activity ${activity.id}:`, error);
+          console.error(`✗ Error syncing activity ${activity.id}:`, error);
           errors++;
         }
       }
+
+      console.log(`Sync complete: ${synced} synced, ${skipped} skipped (duplicates), ${errors} errors`);
 
       // Update last sync timestamp
       if (latestTimestamp > 0) {
@@ -566,28 +645,30 @@ class StravaService {
     runningType: EventType,
     cyclingType: EventType
   ): Promise<Event | null> {
-    // Determine event type based on activity type
-    let eventType: EventType;
-    if (activity.type === 'Run' || activity.type === 'Walk' || activity.type === 'Hike') {
-      eventType = runningType;
-    } else if (activity.type === 'Ride' || activity.type === 'VirtualRide' || activity.type === 'EBikeRide') {
-      eventType = cyclingType;
-    } else {
-      // Skip other activity types for now
-      return null;
-    }
+    try {
+      // Determine event type based on activity type
+      let eventType: EventType;
+      if (activity.type === 'Run' || activity.type === 'Walk' || activity.type === 'Hike') {
+        eventType = runningType;
+        console.log(`  → Mapping ${activity.type} to Running event type`);
+      } else if (activity.type === 'Ride' || activity.type === 'VirtualRide' || activity.type === 'EBikeRide') {
+        eventType = cyclingType;
+        console.log(`  → Mapping ${activity.type} to Cycling event type`);
+      } else {
+        // Skip other activity types for now
+        console.log(`  → Activity type ${activity.type} not supported`);
+        return null;
+      }
 
     // Convert distance from meters to km
     const distanceKm = activity.distance / 1000;
     
-    // Convert time from seconds to hours, minutes, seconds
-    const totalSeconds = activity.moving_time;
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
+    // Convert time from seconds
+    const movingTimeSeconds = activity.moving_time;
+    const elapsedTimeSeconds = activity.elapsed_time;
 
     // Calculate pace (minutes per km)
-    const paceMinutesPerKm = distanceKm > 0 ? (totalSeconds / 60) / distanceKm : 0;
+    const paceMinutesPerKm = distanceKm > 0 ? (movingTimeSeconds / 60) / distanceKm : 0;
 
     // Create event with values
     const event: Event = {
@@ -601,61 +682,198 @@ class StravaService {
     // Add values based on event type's value configs
     if (eventType.valueConfigs) {
       for (const valueConfig of eventType.valueConfigs) {
-        if (valueConfig.unitType === 'distance') {
-          // Convert to appropriate unit
+        if (valueConfig.id === 'preset_running_distance' || valueConfig.id === 'preset_cycling_distance') {
+          // Distance - store in cm (base unit)
           if (valueConfig.specificUnit === 'km') {
-            event.values![valueConfig.id] = distanceKm.toFixed(2);
+            const distanceCm = distanceKm * 100000; // Convert km to cm
+            event.values![valueConfig.id] = distanceCm;
           } else if (valueConfig.specificUnit === 'miles') {
-            event.values![valueConfig.id] = (distanceKm / 1.60934).toFixed(2);
+            const distanceMiles = distanceKm / 1.60934;
+            const distanceCm = distanceMiles * 160934.4; // Convert miles to cm
+            event.values![valueConfig.id] = distanceCm;
+          }
+        } else if (valueConfig.id === 'preset_running_moving_time' || valueConfig.id === 'preset_cycling_duration') {
+          // Moving time / Duration (for cycling, use moving_time as duration)
+          // Store in the unit specified (minutes, hours, or seconds)
+          if (valueConfig.specificUnit === 'hours') {
+            event.values![valueConfig.id] = movingTimeSeconds / 3600;
+          } else if (valueConfig.specificUnit === 'minutes') {
+            event.values![valueConfig.id] = movingTimeSeconds / 60;
+          } else if (valueConfig.specificUnit === 'seconds') {
+            event.values![valueConfig.id] = movingTimeSeconds;
+          }
+        } else if (valueConfig.id === 'preset_running_elapsed_time') {
+          // Elapsed time - store in the unit specified
+          if (valueConfig.specificUnit === 'hours') {
+            event.values![valueConfig.id] = elapsedTimeSeconds / 3600;
+          } else if (valueConfig.specificUnit === 'minutes') {
+            event.values![valueConfig.id] = elapsedTimeSeconds / 60;
+          } else if (valueConfig.specificUnit === 'seconds') {
+            event.values![valueConfig.id] = elapsedTimeSeconds;
+          }
+        } else if (valueConfig.id === 'preset_running_elevation') {
+          // Elevation gain (convert meters to cm for storage)
+          const elevationMeters = activity.total_elevation_gain || 0;
+          const elevationCm = elevationMeters * 100; // Convert to cm for storage
+          event.values![valueConfig.id] = elevationCm;
+        } else if (valueConfig.id === 'preset_running_pace' || valueConfig.id === 'preset_cycling_pace') {
+          // Pace (minutes per km) - store as number
+          event.values![valueConfig.id] = paceMinutesPerKm;
+        } else if (valueConfig.id === 'preset_running_avg_speed') {
+          // Average speed (m/s) - store as number
+          if (activity.average_speed !== undefined) {
+            event.values![valueConfig.id] = activity.average_speed;
+          }
+        } else if (valueConfig.id === 'preset_running_max_speed') {
+          // Max speed (m/s) - store as number
+          if (activity.max_speed !== undefined) {
+            event.values![valueConfig.id] = activity.max_speed;
+          }
+        } else if (valueConfig.id === 'preset_running_cadence') {
+          // Average cadence - store as number
+          if (activity.average_cadence !== undefined) {
+            event.values![valueConfig.id] = Math.round(activity.average_cadence);
+          }
+        } else if (valueConfig.id === 'preset_running_avg_hr') {
+          // Average heart rate - store as number
+          if (activity.average_heartrate !== undefined) {
+            event.values![valueConfig.id] = Math.round(activity.average_heartrate);
+          }
+        } else if (valueConfig.id === 'preset_running_max_hr') {
+          // Max heart rate - store as number
+          if (activity.max_heartrate !== undefined) {
+            event.values![valueConfig.id] = Math.round(activity.max_heartrate);
+          }
+        } else if (valueConfig.id === 'preset_running_calories') {
+          // Calories - store as number
+          if (activity.calories !== undefined) {
+            event.values![valueConfig.id] = Math.round(activity.calories);
+          }
+        } else if (valueConfig.unitType === 'distance') {
+          // Fallback for other distance fields - store in cm
+          if (valueConfig.specificUnit === 'km') {
+            const distanceCm = distanceKm * 100000;
+            event.values![valueConfig.id] = distanceCm;
+          } else if (valueConfig.specificUnit === 'miles') {
+            const distanceMiles = distanceKm / 1.60934;
+            const distanceCm = distanceMiles * 160934.4;
+            event.values![valueConfig.id] = distanceCm;
           }
         } else if (valueConfig.unitType === 'duration') {
-          // Convert to appropriate unit
+          // Fallback for other duration fields
           if (valueConfig.specificUnit === 'hours') {
-            event.values![valueConfig.id] = (totalSeconds / 3600).toFixed(2);
+            event.values![valueConfig.id] = movingTimeSeconds / 3600;
           } else if (valueConfig.specificUnit === 'minutes') {
-            event.values![valueConfig.id] = (totalSeconds / 60).toString();
+            event.values![valueConfig.id] = movingTimeSeconds / 60;
           } else if (valueConfig.specificUnit === 'seconds') {
-            event.values![valueConfig.id] = totalSeconds.toString();
+            event.values![valueConfig.id] = movingTimeSeconds;
           }
         } else if (valueConfig.unitType === 'speed') {
-          // Pace (minutes per km)
-          event.values![valueConfig.id] = paceMinutesPerKm.toFixed(2);
+          // Fallback for other speed fields
+          event.values![valueConfig.id] = paceMinutesPerKm;
         }
       }
     }
 
-    return event;
+      console.log(`  → Created event with ${Object.keys(event.values || {}).length} value fields`);
+      return event;
+    } catch (error) {
+      console.error(`  ✗ Error converting activity ${activity.id} to event:`, error);
+      return null;
+    }
   }
 
   // Create running event type
   private async createRunningEventType(): Promise<EventType> {
     const runningType: EventType = {
       id: 'preset_running',
-      name: 'Running',
+      name: 'Run',
       color: '#FF6B6B',
       icon: '🏃',
       isPreset: true,
       valueConfigs: [
         {
           id: 'preset_running_distance',
-          label: 'Distance (km)',
+          label: 'Distance',
           valueType: 'units',
           unitType: 'distance',
           specificUnit: 'km',
         },
         {
-          id: 'preset_running_duration',
-          label: 'Duration',
+          id: 'preset_running_moving_time',
+          label: 'Moving time',
           valueType: 'units',
           unitType: 'duration',
           specificUnit: 'minutes',
         },
         {
+          id: 'preset_running_elapsed_time',
+          label: 'Elapsed time',
+          valueType: 'units',
+          unitType: 'duration',
+          specificUnit: 'minutes',
+        },
+        {
+          id: 'preset_running_elevation',
+          label: 'Elevation gain',
+          valueType: 'units',
+          unitType: 'measurements',
+          specificUnit: 'metres',
+        },
+        {
           id: 'preset_running_pace',
-          label: 'Pace',
+          label: 'Average pace',
           valueType: 'units',
           unitType: 'speed',
           specificUnit: 'min_per_km',
+        },
+        {
+          id: 'preset_running_avg_speed',
+          label: 'Average speed',
+          valueType: 'custom',
+          customValueConfig: {
+            selectionType: 'number',
+          },
+        },
+        {
+          id: 'preset_running_max_speed',
+          label: 'Max speed',
+          valueType: 'custom',
+          customValueConfig: {
+            selectionType: 'number',
+          },
+        },
+        {
+          id: 'preset_running_cadence',
+          label: 'Average cadence',
+          valueType: 'custom',
+          customValueConfig: {
+            selectionType: 'number',
+          },
+        },
+        {
+          id: 'preset_running_avg_hr',
+          label: 'Average heart rate',
+          valueType: 'custom',
+          customValueConfig: {
+            selectionType: 'number',
+          },
+        },
+        {
+          id: 'preset_running_max_hr',
+          label: 'Max heart rate',
+          valueType: 'custom',
+          customValueConfig: {
+            selectionType: 'number',
+          },
+        },
+        {
+          id: 'preset_running_calories',
+          label: 'Calories',
+          valueType: 'custom',
+          customValueConfig: {
+            selectionType: 'number',
+          },
         },
       ],
     };
@@ -703,4 +921,3 @@ class StravaService {
 }
 
 export default new StravaService();
-

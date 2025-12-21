@@ -137,6 +137,128 @@ class StorageService {
           },
         ],
       },
+      {
+        id: 'preset_running',
+        name: 'Run',
+        color: '#FF6B6B',
+        icon: '🏃',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_running_distance',
+            label: 'Distance',
+            valueType: 'units',
+            unitType: 'distance',
+            specificUnit: 'km',
+          },
+          {
+            id: 'preset_running_moving_time',
+            label: 'Moving time',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+          },
+          {
+            id: 'preset_running_elapsed_time',
+            label: 'Elapsed time',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+          },
+          {
+            id: 'preset_running_elevation',
+            label: 'Elevation gain',
+            valueType: 'units',
+            unitType: 'measurements',
+            specificUnit: 'metres',
+          },
+          {
+            id: 'preset_running_pace',
+            label: 'Average pace',
+            valueType: 'units',
+            unitType: 'speed',
+            specificUnit: 'min_per_km',
+          },
+          {
+            id: 'preset_running_avg_speed',
+            label: 'Average speed',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+          },
+          {
+            id: 'preset_running_max_speed',
+            label: 'Max speed',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+          },
+          {
+            id: 'preset_running_cadence',
+            label: 'Average cadence',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+          },
+          {
+            id: 'preset_running_avg_hr',
+            label: 'Average heart rate',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+          },
+          {
+            id: 'preset_running_max_hr',
+            label: 'Max heart rate',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+          },
+          {
+            id: 'preset_running_calories',
+            label: 'Calories',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+          },
+        ],
+      },
+      {
+        id: 'preset_cycling',
+        name: 'Cycling',
+        color: '#4ECDC4',
+        icon: '🚴',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_cycling_distance',
+            label: 'Distance (km)',
+            valueType: 'units',
+            unitType: 'distance',
+            specificUnit: 'km',
+          },
+          {
+            id: 'preset_cycling_duration',
+            label: 'Duration',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+          },
+          {
+            id: 'preset_cycling_pace',
+            label: 'Pace',
+            valueType: 'units',
+            unitType: 'speed',
+            specificUnit: 'min_per_km',
+          },
+        ],
+      },
     ];
   }
 

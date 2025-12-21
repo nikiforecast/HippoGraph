@@ -1,5 +1,5 @@
 import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch, ActivityIndicator} from 'react-native';
+import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch, ActivityIndicator, TextInput} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
@@ -21,7 +21,7 @@ const loadStravaService = async () => {
       getLastSync: async () => null,
       authenticate: async () => ({
         success: false,
-        error: 'Strava integration requires native modules. Please rebuild the app. See FIX_NATIVE_MODULE.md for instructions.',
+        error: 'Strava integration requires native modules. The app needs to be rebuilt with native code. Run: npx expo run:ios',
       }),
       disconnect: async () => {},
       syncActivities: async () => ({synced: 0, errors: 0}),
@@ -41,7 +41,11 @@ const loadStravaService = async () => {
         getLastSync: async () => null,
         authenticate: async () => ({
           success: false,
-          error: 'Strava integration requires native modules. Please rebuild the app. See FIX_NATIVE_MODULE.md for instructions.',
+          error: 'Strava integration requires native modules. The app needs to be rebuilt with native code. Run: npx expo run:ios',
+        }),
+        authenticateWithCode: async () => ({
+          success: false,
+          error: 'Strava integration requires native modules.',
         }),
         disconnect: async () => {},
         syncActivities: async () => ({synced: 0, errors: 0}),
@@ -66,12 +70,31 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const [stravaLoading, setStravaLoading] = useState(false);
   const [stravaSyncing, setStravaSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<number | null>(null);
+  const [showCodeInput, setShowCodeInput] = useState(false);
+  const [authCode, setAuthCode] = useState('');
 
   useEffect(() => {
     loadEventTypes();
     loadEnabledEventTypes();
     checkStravaConnection();
   }, []);
+
+  // Validate lastSync timestamp whenever it changes or component mounts
+  useEffect(() => {
+    if (lastSync) {
+      const now = Date.now();
+      if (lastSync > now) {
+        console.warn(`Invalid future timestamp detected: ${new Date(lastSync).toISOString()} (now: ${new Date(now).toISOString()}), clearing it`);
+        setLastSync(null);
+        // Also clear it from storage
+        loadStravaService().then(service => {
+          if (service && service.clearLastSync) {
+            service.clearLastSync().catch((err: any) => console.error('Error clearing last sync:', err));
+          }
+        }).catch((err: any) => console.error('Error loading Strava service:', err));
+      }
+    }
+  }, [lastSync]);
 
   const checkStravaConnection = async () => {
     try {
@@ -87,7 +110,18 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         const athlete = await service.getAthlete();
         setStravaAthlete(athlete);
         const syncTime = await service.getLastSync();
-        setLastSync(syncTime);
+        // getLastSync() now validates and clears invalid timestamps, so syncTime should be null if invalid
+        // Also validate here as a safety check
+        if (syncTime && syncTime > Date.now()) {
+          console.warn('Invalid future timestamp detected in UI, clearing it');
+          setLastSync(null);
+          // Clear it from storage too
+          if (service.clearLastSync) {
+            await service.clearLastSync();
+          }
+        } else {
+          setLastSync(syncTime);
+        }
       }
     } catch (error: any) {
       console.error('Error checking Strava connection:', error);
@@ -106,6 +140,40 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       if (result.success) {
         await checkStravaConnection();
         Alert.alert('Success', 'Successfully connected to Strava!');
+        setShowCodeInput(false);
+      } else if (result.needsManualCode) {
+        // Show manual code entry UI
+        setShowCodeInput(true);
+        Alert.alert(
+          'Enter authorization code',
+          'After authorizing in Strava, you\'ll be redirected to a page with a code in the URL. Copy the code and paste it here.',
+          [{text: 'OK'}]
+        );
+      } else {
+        Alert.alert('Connection failed', result.error || 'Failed to connect to Strava');
+      }
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to connect to Strava');
+    } finally {
+      setStravaLoading(false);
+    }
+  };
+
+  const handleSubmitCode = async () => {
+    if (!authCode.trim()) {
+      Alert.alert('Error', 'Please enter the authorization code');
+      return;
+    }
+
+    setStravaLoading(true);
+    try {
+      const service = await loadStravaService();
+      const result = await service.authenticateWithCode(authCode);
+      if (result.success) {
+        await checkStravaConnection();
+        Alert.alert('Success', 'Successfully connected to Strava!');
+        setShowCodeInput(false);
+        setAuthCode('');
       } else {
         Alert.alert('Connection failed', result.error || 'Failed to connect to Strava');
       }
@@ -170,9 +238,23 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
 
   const formatLastSync = (timestamp: number | null): string => {
     if (!timestamp) return 'Never';
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
+    
+    // Convert to number if it's a string
+    const ts = typeof timestamp === 'string' ? parseInt(timestamp, 10) : timestamp;
+    if (isNaN(ts) || ts === 0) return 'Never';
+    
+    const now = Date.now();
+    
+    // Validate timestamp is not in the future
+    if (ts > now) {
+      console.warn(`formatLastSync: Future timestamp detected: ${ts} (${new Date(ts).toISOString()}), returning 'Never'`);
+      // Clear it from state
+      setLastSync(null);
+      return 'Never';
+    }
+    
+    const date = new Date(ts);
+    const diffMs = now - ts;
     const diffMins = Math.floor(diffMs / 60000);
     
     if (diffMins < 1) return 'Just now';
@@ -513,15 +595,52 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
                 <Text variant="body" color="textSecondary" style={styles.stravaDescription}>
                   Connect your Strava account to automatically sync running and cycling activities
                 </Text>
-                <Button
-                  title={stravaLoading ? 'Connecting...' : 'Connect Strava'}
-                  onPress={handleConnectStrava}
-                  variant="primary"
-                  size="medium"
-                  disabled={stravaLoading}
-                  fullWidth
-                  style={styles.stravaButton}
-                />
+                {!showCodeInput ? (
+                  <Button
+                    title={stravaLoading ? 'Connecting...' : 'Connect Strava'}
+                    onPress={handleConnectStrava}
+                    variant="primary"
+                    size="medium"
+                    disabled={stravaLoading}
+                    fullWidth
+                    style={styles.stravaButton}
+                  />
+                ) : (
+                  <View style={styles.codeInputContainer}>
+                    <Text variant="body" color="textSecondary" style={styles.codeInstructions}>
+                      After authorizing in Strava, copy the code from the URL (the part after "code=") and paste it here:
+                    </Text>
+                    <TextInput
+                      style={styles.codeInput}
+                      value={authCode}
+                      onChangeText={setAuthCode}
+                      placeholder="Paste authorization code here"
+                      placeholderTextColor={theme.colors.textTertiary}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <View style={styles.codeButtons}>
+                      <Button
+                        title="Cancel"
+                        onPress={() => {
+                          setShowCodeInput(false);
+                          setAuthCode('');
+                        }}
+                        variant="outline"
+                        size="medium"
+                        style={styles.codeButton}
+                      />
+                      <Button
+                        title={stravaLoading ? 'Connecting...' : 'Submit code'}
+                        onPress={handleSubmitCode}
+                        variant="primary"
+                        size="medium"
+                        disabled={stravaLoading || !authCode.trim()}
+                        style={styles.codeButton}
+                      />
+                    </View>
+                  </View>
+                )}
               </View>
             )}
           </Card>
@@ -722,6 +841,30 @@ const styles = StyleSheet.create({
   },
   stravaButton: {
     marginTop: theme.spacing.xs,
+  },
+  codeInputContainer: {
+    gap: theme.spacing.md,
+    marginTop: theme.spacing.sm,
+  },
+  codeInstructions: {
+    fontSize: theme.typography.fontSize.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  codeInput: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.md,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  codeButtons: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  codeButton: {
+    flex: 1,
   },
 });
 
