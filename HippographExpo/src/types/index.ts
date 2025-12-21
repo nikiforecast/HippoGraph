@@ -95,6 +95,7 @@ export interface Graph {
   customStartDate?: number; // timestamp
   customEndDate?: number; // timestamp
   visibleEventTypeIds: string[]; // Array of event type IDs to show
+  selectedUnitValue?: {eventTypeId: string; valueConfigId: string}; // Selected unit value to display as line graph
   createdAt: number; // timestamp
   updatedAt: number; // timestamp
 }

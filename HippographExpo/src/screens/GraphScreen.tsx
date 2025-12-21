@@ -15,6 +15,7 @@ interface DataPoint {
   count: number;
   eventsByType: {[typeId: string]: number};
   events: Event[]; // Store actual events for 7-day view
+  unitValue?: number; // Average unit value for this day (for line graph)
 }
 
 const GraphScreen = () => {
@@ -26,6 +27,7 @@ const GraphScreen = () => {
   const [showPresetMenu, setShowPresetMenu] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showGraphSelector, setShowGraphSelector] = useState(false);
+  const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
   const [dateOffsets, setDateOffsets] = useState<{[graphId: string]: number}>({}); // Track date offset per graph
   const nameInputRef = useRef<TextInput>(null);
@@ -43,7 +45,16 @@ const GraphScreen = () => {
     if (selectedGraph) {
       loadData();
     }
-  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.visibleEventTypeIds, dateOffsets]);
+  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.visibleEventTypeIds, selectedGraph?.selectedUnitValue, dateOffsets]);
+
+  useEffect(() => {
+    // Auto-expand event type when filter modal opens if one is selected
+    if (showFilterModal && selectedGraph?.selectedUnitValue) {
+      setExpandedEventTypeId(selectedGraph.selectedUnitValue.eventTypeId);
+    } else if (!showFilterModal) {
+      setExpandedEventTypeId(null);
+    }
+  }, [showFilterModal, selectedGraph?.selectedUnitValue]);
 
   useEffect(() => {
     // Scroll to selected graph when graphs change
@@ -179,13 +190,6 @@ const GraphScreen = () => {
       const types = await StorageService.getEventTypes();
       setEventTypes(types);
 
-      // Initialize visible event types if empty
-      if (selectedGraph.visibleEventTypeIds.length === 0 && types.length > 0) {
-        const allTypeIds = types.map(t => t.id);
-        updateGraph({visibleEventTypeIds: allTypeIds});
-        return;
-      }
-
       // Get date range based on selection
       const days = getDaysForDateRange();
       const processedData = processEventsData(events, days);
@@ -296,6 +300,16 @@ const GraphScreen = () => {
     const filteredEvents = selectedGraph.visibleEventTypeIds.length > 0 
       ? events.filter(e => selectedGraph.visibleEventTypeIds.includes(e.typeId))
       : events;
+    
+    // Get selected unit value config if any
+    const selectedUnitValue = selectedGraph.selectedUnitValue;
+    const selectedEventType = selectedUnitValue 
+      ? eventTypes.find(t => t.id === selectedUnitValue.eventTypeId)
+      : null;
+    const selectedValueConfig = selectedUnitValue && selectedEventType
+      ? selectedEventType.valueConfigs?.find(c => c.id === selectedUnitValue.valueConfigId)
+      : null;
+    
     return days.map((day, index) => {
       const dayStart = day.getTime();
       const dayEnd = dayStart + 24 * 60 * 60 * 1000;
@@ -311,17 +325,62 @@ const GraphScreen = () => {
         eventsByType[event.typeId] = (eventsByType[event.typeId] || 0) + 1;
       });
 
+      // Calculate unit value for this day if selected
+      // Note: Unit values are calculated from ALL events, not just visible ones
+      // This allows the line graph to work independently of event type visibility
+      let unitValue: number | undefined;
+      if (selectedUnitValue && selectedValueConfig) {
+        // Filter ALL events for this day (not just visible ones)
+        const allDayEvents = events.filter(
+          e => e.timestamp >= dayStart && e.timestamp < dayEnd,
+        );
+        
+        // Filter events matching the selected event type
+        const matchingEvents = allDayEvents.filter(e => e.typeId === selectedUnitValue.eventTypeId);
+        
+        if (matchingEvents.length > 0) {
+          // Extract unit values from matching events
+          const values: number[] = [];
+          matchingEvents.forEach(event => {
+            if (event.values && event.values[selectedUnitValue.valueConfigId] !== undefined) {
+              const val = event.values[selectedUnitValue.valueConfigId];
+              // Skip array values (multi-select), only handle single values
+              if (Array.isArray(val)) return;
+              const numVal = typeof val === 'string' ? parseFloat(val) : val;
+              if (typeof numVal === 'number' && !isNaN(numVal) && numVal !== null && numVal !== undefined) {
+                values.push(numVal);
+              }
+            } else if (event.typeId === selectedUnitValue.eventTypeId && event.value !== undefined) {
+              // Legacy single value support
+              const numVal = typeof event.value === 'string' ? parseFloat(event.value) : event.value;
+              if (!isNaN(numVal) && numVal !== null && numVal !== undefined) {
+                values.push(numVal);
+              }
+            }
+          });
+          
+          // Calculate average if multiple values, or use single value
+          if (values.length > 0) {
+            unitValue = values.reduce((sum, val) => sum + val, 0) / values.length;
+          }
+        }
+      }
+
       return {
         date: day.toISOString().split('T')[0],
         dayLabel: getDayLabel(day, index, days.length),
         count: dayEvents.length,
         eventsByType,
         events: dayEvents, // Store actual events for rendering
+        unitValue,
       };
     });
   };
 
   const maxCount = Math.max(...data.map(d => d.count), 1);
+  const maxUnitValue = selectedGraph?.selectedUnitValue 
+    ? Math.max(...data.map(d => d.unitValue || 0).filter(v => v > 0), 1)
+    : 0;
 
   const getEventTypeColor = (typeId: string): string => {
     const type = eventTypes.find(t => t.id === typeId);
@@ -339,10 +398,12 @@ const GraphScreen = () => {
   const toggleEventTypeVisibility = (typeId: string) => {
     if (!selectedGraph) return;
     
+    // Toggle visibility independently of unit value selection
     const newVisible = selectedGraph.visibleEventTypeIds.includes(typeId)
       ? selectedGraph.visibleEventTypeIds.filter(id => id !== typeId)
       : [...selectedGraph.visibleEventTypeIds, typeId];
     
+    // Only update visibility, don't touch selectedUnitValue
     updateGraph({visibleEventTypeIds: newVisible});
   };
 
@@ -534,8 +595,80 @@ const GraphScreen = () => {
           </View>
 
           {/* Chart */}
-          {isSelected && graphData.length > 0 ? (
+          {isSelected && graphData.length > 0 ? (() => {
+            // Calculate available width once for the entire chart
+            const cardMargin = theme.spacing.md * 2; // Left and right margins
+            const cardPadding = theme.spacing.lg * 2; // Left and right padding
+            const chartPadding = theme.spacing.xs * 2; // Left and right padding
+            const availableWidth = screenWidth - cardMargin - cardPadding - chartPadding;
+            const itemWidth = Math.max(1, availableWidth / graphData.length);
+            
+            return (
             <View style={styles.chartContainer}>
+              {/* Line Graph Overlay for Unit Values */}
+              {graph.selectedUnitValue && maxUnitValue > 0 && (() => {
+                const chartWidth = availableWidth;
+                const chartHeight = 250;
+                const barWidth = itemWidth;
+                const selectedEventType = eventTypes.find(t => t.id === graph.selectedUnitValue!.eventTypeId);
+                const lineColor = selectedEventType?.color || theme.colors.primary;
+                
+                // Calculate points
+                const points = graphData
+                  .map((point, index) => {
+                    if (point.unitValue === undefined || point.unitValue === null) return null;
+                    const x = (index + 0.5) * barWidth;
+                    const y = chartHeight - ((point.unitValue / maxUnitValue) * chartHeight);
+                    return {x, y, value: point.unitValue};
+                  })
+                  .filter((p): p is {x: number; y: number; value: number} => p !== null);
+                
+                if (points.length === 0) return null;
+                
+                return (
+                  <View style={styles.lineGraphOverlay} pointerEvents="none">
+                    {/* Draw lines between points */}
+                    {points.map((point, index) => {
+                      if (index === 0) return null;
+                      const prevPoint = points[index - 1];
+                      const dx = point.x - prevPoint.x;
+                      const dy = point.y - prevPoint.y;
+                      const length = Math.sqrt(dx * dx + dy * dy);
+                      const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+                      
+                      return (
+                        <View
+                          key={`line-${index}`}
+                          style={[
+                            styles.lineGraphLine,
+                            {
+                              left: prevPoint.x,
+                              top: prevPoint.y,
+                              width: length,
+                              transform: [{rotate: `${angle}deg`}],
+                              backgroundColor: lineColor,
+                            },
+                          ]}
+                        />
+                      );
+                    })}
+                    {/* Draw points */}
+                    {points.map((point, index) => (
+                      <View
+                        key={`point-${index}`}
+                        style={[
+                          styles.lineGraphPoint,
+                          {
+                            left: point.x - 4,
+                            top: point.y - 4,
+                            backgroundColor: lineColor,
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                );
+              })()}
               <View style={styles.chart}>
                 {graphData.map((point, index) => {
                   const height = (point.count / graphMaxCount) * 200;
@@ -546,57 +679,64 @@ const GraphScreen = () => {
                   const useSimpleLabels = graphData.length <= 14;
 
                   return (
-                    <View key={index} style={styles.barContainer}>
+                    <View key={index} style={[styles.barContainer, {width: itemWidth}]}>
                       {point.count > 0 ? (
                         is7DayView ? (
                           // Colored circles with emojis for 7-day view
+                          // Only show events from visible event types
                           <View style={styles.eventCirclesContainer}>
-                            {point.events.map((event, eventIndex) => {
-                              const eventType = eventTypes.find(t => t.id === event.typeId);
-                              const circleColor = eventType?.color || theme.colors.primary;
-                              const emoji = eventType?.icon || '●';
-                              const isFuture = event.timestamp > Date.now();
-                              return (
-                                <View
-                                  key={event.id}
-                                  style={[
-                                    styles.eventCircle,
-                                    {
-                                      backgroundColor: isFuture ? 'transparent' : circleColor,
-                                      borderWidth: isFuture ? 2 : 0,
-                                      borderColor: isFuture ? circleColor : 'transparent',
-                                      marginTop: eventIndex > 0 ? 4 : 0,
-                                    },
-                                  ]}>
-                                  <Text style={styles.eventCircleEmoji}>{emoji}</Text>
-                                </View>
-                              );
-                            })}
+                            {point.events
+                              .filter(event => graph.visibleEventTypeIds.includes(event.typeId))
+                              .map((event, eventIndex) => {
+                                const eventType = eventTypes.find(t => t.id === event.typeId);
+                                const circleColor = eventType?.color || theme.colors.primary;
+                                const emoji = eventType?.icon || '●';
+                                const isFuture = event.timestamp > Date.now();
+                                return (
+                                  <View
+                                    key={event.id}
+                                    style={[
+                                      styles.eventCircle,
+                                      {
+                                        backgroundColor: isFuture ? 'transparent' : circleColor,
+                                        borderWidth: isFuture ? 2 : 0,
+                                        borderColor: isFuture ? circleColor : 'transparent',
+                                        marginTop: eventIndex > 0 ? 4 : 0,
+                                      },
+                                    ]}>
+                                    <Text style={styles.eventCircleEmoji}>{emoji}</Text>
+                                  </View>
+                                );
+                              })}
                           </View>
                         ) : is30DayView || is90DayView ? (
                           // Small colored circle dots (no emojis) for 30-day and 90-day views
+                          // Only show events from visible event types
                           <View style={styles.eventDotsContainer}>
-                            {point.events.map((event, eventIndex) => {
-                              const eventType = eventTypes.find(t => t.id === event.typeId);
-                              const circleColor = eventType?.color || theme.colors.primary;
-                              const dotSize = is90DayView ? 8 : 10; // Smaller for 90 days
-                              const spacing = is90DayView ? 2 : 3;
-                              return (
-                                <View
-                                  key={event.id}
-                                  style={[
-                                    styles.eventDot,
-                                    {
-                                      width: dotSize,
-                                      height: dotSize,
-                                      borderRadius: dotSize / 2,
-                                      backgroundColor: circleColor,
-                                      marginBottom: eventIndex < point.events.length - 1 ? spacing : 0,
-                                    },
-                                  ]}
-                                />
-                              );
-                            })}
+                            {point.events
+                              .filter(event => graph.visibleEventTypeIds.includes(event.typeId))
+                              .map((event, eventIndex) => {
+                                const eventType = eventTypes.find(t => t.id === event.typeId);
+                                const circleColor = eventType?.color || theme.colors.primary;
+                                const dotSize = is90DayView ? 8 : 10; // Smaller for 90 days
+                                const spacing = is90DayView ? 2 : 3;
+                                const filteredEvents = point.events.filter(e => graph.visibleEventTypeIds.includes(e.typeId));
+                                return (
+                                  <View
+                                    key={event.id}
+                                    style={[
+                                      styles.eventDot,
+                                      {
+                                        width: dotSize,
+                                        height: dotSize,
+                                        borderRadius: dotSize / 2,
+                                        backgroundColor: circleColor,
+                                        marginBottom: eventIndex < filteredEvents.length - 1 ? spacing : 0,
+                                      },
+                                    ]}
+                                  />
+                                );
+                              })}
                           </View>
                         ) : (
                           // Bar chart for other ranges (all time)
@@ -686,9 +826,29 @@ const GraphScreen = () => {
                     </Text>
                   </View>
                 ))}
+                {/* Unit value line legend */}
+                {graph.selectedUnitValue && (() => {
+                  const selectedEventType = eventTypes.find(t => t.id === graph.selectedUnitValue!.eventTypeId);
+                  const selectedValueConfig = selectedEventType?.valueConfigs?.find(c => c.id === graph.selectedUnitValue!.valueConfigId);
+                  if (!selectedEventType || !selectedValueConfig) return null;
+                  return (
+                    <View style={styles.legendItem}>
+                      <View
+                        style={[
+                          styles.legendLine,
+                          {backgroundColor: selectedEventType.color},
+                        ]}
+                      />
+                      <Text variant="caption" style={styles.legendText}>
+                        {selectedValueConfig.label}
+                      </Text>
+                    </View>
+                  );
+                })()}
               </View>
             </View>
-          ) : isSelected ? (
+            );
+          })() : isSelected ? (
             <View style={styles.emptyState}>
               <Text variant="body" color="textSecondary" style={styles.emptyText}>
                 No data to display yet.{'\n'}Record some events to see them here!
@@ -913,32 +1073,100 @@ const GraphScreen = () => {
               </View>
 
               <ScrollView style={styles.filterModalList}>
-                {eventTypes.map(type => (
-                  <TouchableOpacity
-                    key={type.id}
-                    style={styles.filterModalItem}
-                    onPress={() => toggleEventTypeVisibility(type.id)}>
-                    <View style={styles.filterModalItemLeft}>
-                      <View
-                        style={[
-                          styles.filterModalCheckbox,
-                          {borderColor: type.color},
-                          selectedGraph.visibleEventTypeIds.includes(type.id) && {
-                            backgroundColor: type.color,
-                            borderColor: type.color,
-                          },
-                        ]}>
-                        {selectedGraph.visibleEventTypeIds.includes(type.id) && (
-                          <Text style={styles.filterModalCheckmark}>✓</Text>
+                {/* Event types - expandable with unit values */}
+                {eventTypes.map(type => {
+                  const hasUnitConfigs = type.valueConfigs && type.valueConfigs.some(config => config.valueType === 'units' || config.unitType);
+                  const isExpanded = expandedEventTypeId === type.id;
+                  
+                  return (
+                    <View key={type.id}>
+                      {/* Event type header - expandable if it has unit configs */}
+                      <View style={styles.filterModalItem}>
+                        <TouchableOpacity
+                          style={styles.filterModalItemLeft}
+                          onPress={() => {
+                            // Toggle event type visibility
+                            toggleEventTypeVisibility(type.id);
+                          }}>
+                          <View
+                            style={[
+                              styles.filterModalCheckbox,
+                              {borderColor: type.color},
+                              selectedGraph.visibleEventTypeIds.includes(type.id) && {
+                                backgroundColor: type.color,
+                                borderColor: type.color,
+                              },
+                            ]}>
+                            {selectedGraph.visibleEventTypeIds.includes(type.id) && (
+                              <Text style={styles.filterModalCheckmark}>✓</Text>
+                            )}
+                          </View>
+                          {type.icon && (
+                            <Text style={styles.filterModalEmoji}>{type.icon}</Text>
+                          )}
+                          <Text variant="body">{type.name}</Text>
+                        </TouchableOpacity>
+                        {hasUnitConfigs && (
+                          <TouchableOpacity
+                            onPress={() => {
+                              // Expand/collapse unit values
+                              setExpandedEventTypeId(isExpanded ? null : type.id);
+                            }}>
+                            <Ionicons 
+                              name={isExpanded ? "chevron-up" : "chevron-down"} 
+                              size={20} 
+                              color={theme.colors.textSecondary} 
+                            />
+                          </TouchableOpacity>
                         )}
                       </View>
-                      {type.icon && (
-                        <Text style={styles.filterModalEmoji}>{type.icon}</Text>
-                      )}
-                      <Text variant="body">{type.name}</Text>
+
+                      {/* Unit value configs - shown when expanded */}
+                      {isExpanded && hasUnitConfigs && type.valueConfigs!
+                        .filter(config => config.valueType === 'units' || config.unitType)
+                        .map(config => {
+                          const isConfigSelected = selectedGraph.selectedUnitValue?.eventTypeId === type.id &&
+                            selectedGraph.selectedUnitValue?.valueConfigId === config.id;
+                          
+                          return (
+                            <TouchableOpacity
+                              key={config.id}
+                              style={styles.unitValueConfigItem}
+                              onPress={() => {
+                                // Toggle selection - if already selected, deselect; otherwise select
+                                if (isConfigSelected) {
+                                  updateGraph({selectedUnitValue: undefined});
+                                } else {
+                                  updateGraph({
+                                    selectedUnitValue: {
+                                      eventTypeId: type.id,
+                                      valueConfigId: config.id,
+                                    },
+                                  });
+                                }
+                              }}>
+                              <View style={styles.filterModalItemLeft}>
+                                <View
+                                  style={[
+                                    styles.filterModalCheckbox,
+                                    {borderColor: type.color},
+                                    isConfigSelected && {
+                                      backgroundColor: type.color,
+                                      borderColor: type.color,
+                                    },
+                                  ]}>
+                                  {isConfigSelected && (
+                                    <Text style={styles.filterModalCheckmark}>✓</Text>
+                                  )}
+                                </View>
+                                <Text variant="body">{config.label}</Text>
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
                     </View>
-                  </TouchableOpacity>
-                ))}
+                  );
+                })}
               </ScrollView>
 
               <View style={styles.filterModalFooter}>
@@ -1111,19 +1339,46 @@ const styles = StyleSheet.create({
   },
   chartContainer: {
     marginTop: theme.spacing.md,
+    position: 'relative',
+    width: '100%',
+    overflow: 'hidden', // Prevent overflow
+  },
+  lineGraphOverlay: {
+    position: 'absolute',
+    top: theme.spacing.xs, // Match chart top padding
+    left: theme.spacing.xs, // Match chart padding
+    right: theme.spacing.xs, // Match chart padding
+    height: 250,
+    paddingBottom: theme.spacing.sm,
+  },
+  lineGraphPoint: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: theme.colors.primary,
+    borderWidth: 2,
+    borderColor: theme.colors.surface,
+  },
+  lineGraphLine: {
+    position: 'absolute',
+    height: 2,
+    transformOrigin: 'left center',
   },
   chart: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-around',
+    justifyContent: 'flex-start', // Use flex-start for tighter control
     height: 250,
+    paddingTop: theme.spacing.xs,
     paddingBottom: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
+    width: '100%',
   },
   barContainer: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    marginHorizontal: 1,
+    minWidth: 0,
   },
   barStack: {
     width: '80%',
@@ -1226,8 +1481,88 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.sm,
     marginRight: theme.spacing.xs,
   },
+  legendLine: {
+    width: 20,
+    height: 2,
+    marginRight: theme.spacing.xs,
+  },
   legendText: {
     color: theme.colors.textSecondary,
+  },
+  unitValueSelectorContainer: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  unitValueSelectorLabel: {
+    marginBottom: theme.spacing.xs,
+    color: theme.colors.textSecondary,
+  },
+  unitValueSelectorButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    minHeight: 44,
+  },
+  unitValueSelectorButtonText: {
+    flex: 1,
+    color: theme.colors.text,
+  },
+  unitValueSelected: {
+    color: theme.colors.primary,
+    fontWeight: theme.typography.fontWeight.semibold,
+  },
+  unitValueEventTypeItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  unitValueEventTypeLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    flex: 1,
+  },
+  unitValueConfigItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+    paddingLeft: theme.spacing.xxl + theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  unitValueRadioButton: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: theme.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitValueRadioButtonSelected: {
+    borderWidth: 2,
+  },
+  unitValueRadioButtonInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#FFFFFF',
   },
   emptyState: {
     padding: theme.spacing.xxl,
@@ -1307,6 +1642,10 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  filterModalCheckboxPlaceholder: {
+    width: 30,
+    height: 30,
   },
   filterModalCheckmark: {
     color: '#FFFFFF',
