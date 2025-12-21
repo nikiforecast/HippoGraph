@@ -17,7 +17,8 @@
       "bundleIdentifier": "com.cowleyroad.hippograph",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "scheme": "hippograph"
     },
     "android": {
       "adaptiveIcon": {
@@ -26,7 +27,8 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.cowleyroad.hippograph"
+      "package": "com.cowleyroad.hippograph",
+      "scheme": "hippograph"
     },
     "web": {
       "favicon": "./assets/favicon.png"
