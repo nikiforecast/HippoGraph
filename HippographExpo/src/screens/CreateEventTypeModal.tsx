@@ -142,6 +142,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [selectionTypeExpanded, setSelectionTypeExpanded] = useState(false);
   const [draggedOptionId, setDraggedOptionId] = useState<string | null>(null);
   const [dragStartY, setDragStartY] = useState(0);
+  const [draggedValueConfigId, setDraggedValueConfigId] = useState<string | null>(null);
+  const [valueConfigDragStartY, setValueConfigDragStartY] = useState(0);
   
   // State for navigation stack and value selection
   const [navigationStack, setNavigationStack] = useState<string[]>([]);
@@ -1363,19 +1365,26 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         {valueConfigs.length > 0 && (
           <GestureHandlerRootView>
           <View style={styles.valueConfigList}>
-            {valueConfigs.map(config => (
-                <Swipeable
-                  key={config.id}
-                  renderRightActions={(progress, dragX) =>
-                    renderRightActions(progress, dragX, config)
-                  }
-                  overshootRight={false}
-                  friction={1.5}
-                  rightThreshold={40}>
+            {valueConfigs.map((config, index) => {
+              const isDragging = draggedValueConfigId === config.id;
+              const cardContent = (
+                <View style={[styles.valueConfigCardWrapper, isDragging && styles.valueConfigCardDragging]}>
                   <TouchableOpacity 
                     style={styles.valueConfigCard}
-                    onPress={() => handleEditValue(config)}
-                    activeOpacity={0.7}>
+                    onPress={() => !isDragging && handleEditValue(config)}
+                    activeOpacity={0.7}
+                    disabled={isDragging}
+                    onLongPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      setDraggedValueConfigId(config.id);
+                    }}>
+                    <View style={styles.valueConfigDragHandle}>
+                      <Ionicons 
+                        name="reorder-three-outline" 
+                        size={20} 
+                        color={theme.colors.textSecondary} 
+                      />
+                    </View>
                     <View style={styles.valueConfigInfo}>
                       <Text style={styles.valueConfigLabel}>{getDisplayLabel(config)}</Text>
                       {(() => {
@@ -1387,8 +1396,56 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       })()}
                     </View>
                   </TouchableOpacity>
+                </View>
+              );
+
+              if (isDragging) {
+                return (
+                  <PanGestureHandler
+                    key={config.id}
+                    onGestureEvent={(event) => {
+                      if (draggedValueConfigId === config.id) {
+                        const currentY = event.nativeEvent.translationY + valueConfigDragStartY;
+                        const itemHeight = 80; // Approximate height of value config card
+                        const newIndex = Math.round(currentY / itemHeight);
+                        const clampedIndex = Math.max(0, Math.min(valueConfigs.length - 1, index + newIndex));
+                        
+                        if (clampedIndex !== index && clampedIndex >= 0 && clampedIndex < valueConfigs.length) {
+                          setValueConfigs(prev => {
+                            const newConfigs = [...prev];
+                            const [movedItem] = newConfigs.splice(index, 1);
+                            newConfigs.splice(clampedIndex, 0, movedItem);
+                            return newConfigs;
+                          });
+                        }
+                      }
+                    }}
+                    onHandlerStateChange={(event) => {
+                      if (event.nativeEvent.state === 5) { // END
+                        setDraggedValueConfigId(null);
+                        setValueConfigDragStartY(0);
+                      } else if (event.nativeEvent.state === 2 && draggedValueConfigId === config.id) { // ACTIVE
+                        setValueConfigDragStartY(event.nativeEvent.translationY);
+                      }
+                    }}>
+                    {cardContent}
+                  </PanGestureHandler>
+                );
+              }
+
+              return (
+                <Swipeable
+                  key={config.id}
+                  renderRightActions={(progress, dragX) =>
+                    renderRightActions(progress, dragX, config)
+                  }
+                  overshootRight={false}
+                  friction={1.5}
+                  rightThreshold={40}>
+                  {cardContent}
                 </Swipeable>
-            ))}
+              );
+            })}
           </View>
           </GestureHandlerRootView>
         )}
@@ -1787,6 +1844,12 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
     marginBottom: theme.spacing.md,
   },
+  valueConfigCardWrapper: {
+    position: 'relative',
+  },
+  valueConfigCardDragging: {
+    opacity: 0.5,
+  },
   valueConfigCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1796,6 +1859,10 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
+  },
+  valueConfigDragHandle: {
+    marginRight: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
   },
   valueConfigInfo: {
     flex: 1,

@@ -159,6 +159,13 @@ class StorageService {
             specificUnit: 'minutes',
           },
           {
+            id: 'preset_running_pace',
+            label: 'Average pace',
+            valueType: 'units',
+            unitType: 'speed',
+            specificUnit: 'min_per_km',
+          },
+          {
             id: 'preset_running_elapsed_time',
             label: 'Elapsed time',
             valueType: 'units',
@@ -171,13 +178,6 @@ class StorageService {
             valueType: 'units',
             unitType: 'measurements',
             specificUnit: 'metres',
-          },
-          {
-            id: 'preset_running_pace',
-            label: 'Average pace',
-            valueType: 'units',
-            unitType: 'speed',
-            specificUnit: 'min_per_km',
           },
           {
             id: 'preset_running_avg_speed',

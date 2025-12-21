@@ -73,11 +73,10 @@ class StravaService {
   // Get redirect URI for OAuth
   // IMPORTANT: For mobile apps, Strava requires the redirect_uri to be registered
   // The "Authorization Callback Domain" field in Strava is for web apps only
-  // For mobile apps, you may need to contact Strava support to register custom URI schemes
-  // OR use http://localhost and manually handle the redirect
+  // For mobile apps, you need to register the custom URI scheme with Strava
   private getRedirectUri(): string {
-    // Try http://localhost first (matches Authorization Callback Domain)
-    // If this doesn't work, you may need to register hippograph://auth with Strava
+    // Use http://localhost for development/testing
+    // This matches the "Authorization Callback Domain" in Strava settings
     return 'http://localhost';
   }
 
@@ -807,6 +806,13 @@ class StravaService {
           specificUnit: 'minutes',
         },
         {
+          id: 'preset_running_pace',
+          label: 'Average pace',
+          valueType: 'units',
+          unitType: 'speed',
+          specificUnit: 'min_per_km',
+        },
+        {
           id: 'preset_running_elapsed_time',
           label: 'Elapsed time',
           valueType: 'units',
@@ -819,13 +825,6 @@ class StravaService {
           valueType: 'units',
           unitType: 'measurements',
           specificUnit: 'metres',
-        },
-        {
-          id: 'preset_running_pace',
-          label: 'Average pace',
-          valueType: 'units',
-          unitType: 'speed',
-          specificUnit: 'min_per_km',
         },
         {
           id: 'preset_running_avg_speed',

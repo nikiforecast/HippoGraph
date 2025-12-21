@@ -660,7 +660,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                         </Text>
                         {renderEventValues(item).length > 0 && (
                           <View style={styles.valuesContainer}>
-                            {renderEventValues(item).map((element, index, array) => (
+                            {renderEventValues(item).slice(0, 3).map((element, index, array) => (
                               <React.Fragment key={index}>
                                 {element}
                                 {index < array.length - 1 && (
@@ -670,6 +670,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                                 )}
                               </React.Fragment>
                             ))}
+                            
                           </View>
                         )}
                         {item.note && (
@@ -864,7 +865,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                         </Text>
                         {renderEventValues(item).length > 0 && (
                           <View style={styles.valuesContainer}>
-                            {renderEventValues(item).map((element, index, array) => (
+                            {renderEventValues(item).slice(0, 3).map((element, index, array) => (
                               <React.Fragment key={index}>
                                 {element}
                                 {index < array.length - 1 && (
@@ -874,6 +875,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                                 )}
                               </React.Fragment>
                             ))}
+                           
                           </View>
                         )}
                         {item.note && (
