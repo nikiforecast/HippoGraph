@@ -164,9 +164,18 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 </Text>
               </View>
             ) : (
-              <Text style={styles.dayEmoji}>
-                {markedDates[dateString]?.emoji}
-              </Text>
+              <View style={[
+                styles.dayEmojiCircle,
+                {
+                  backgroundColor: markedDates[dateString]?.events?.[0] && getEventTypeColor 
+                    ? getEventTypeColor(markedDates[dateString].events[0].typeId)
+                    : theme.colors.primary
+                }
+              ]}>
+                <Text style={styles.dayEmoji}>
+                  {markedDates[dateString]?.emoji}
+                </Text>
+              </View>
             )}
           </>
         )}
@@ -644,9 +653,16 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
   },
-  dayEmoji: {
+  dayEmojiCircle: {
     position: 'absolute',
     bottom: 4,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dayEmoji: {
     fontSize: 18,
   },
   countBadge: {
