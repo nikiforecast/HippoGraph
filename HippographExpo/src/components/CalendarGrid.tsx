@@ -709,15 +709,13 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   weeklyDayNumberCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'transparent',
+    paddingBottom: theme.spacing.xs,
     justifyContent: 'center',
     alignItems: 'center',
   },
   weeklyDayNumberCircleToday: {
-    backgroundColor: theme.colors.primary,
+    borderBottomWidth: 3,
+    borderBottomColor: theme.colors.primary,
   },
   weeklyDayNumberText: {
     fontSize: 16,
@@ -725,7 +723,7 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
   },
   weeklyDayNumberTextToday: {
-    color: '#FFFFFF',
+    color: theme.colors.text,
     fontWeight: '600',
   },
   weeklyGridScrollContainer: {
