@@ -141,6 +141,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
           styles.dayCell,
           isFirstRow && styles.dayCellFirstRow,
           isLastColumn && styles.dayCellLastColumn,
+          isLastRow && styles.dayCellLastRow,
           isSelected && styles.dayCellSelected,
           isToday && !isSelected && styles.dayCellToday,
         ]}
@@ -619,12 +620,11 @@ const styles = StyleSheet.create({
     minHeight: 0,
   },
   weekRow: {
+    flex: 1,
     flexDirection: 'row',
   },
   dayCell: {
-    width: cellWidth,
-    height: cellHeight,
-    minHeight: 80,
+    flex: 1,
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: theme.colors.border,
@@ -633,6 +633,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: theme.spacing.xs,
     position: 'relative',
+    minHeight: 80,
   },
   dayCellFirstRow: {
     borderTopWidth: 1,
@@ -640,6 +641,9 @@ const styles = StyleSheet.create({
   },
   dayCellLastColumn: {
     borderRightWidth: 0,
+  },
+  dayCellLastRow: {
+    borderBottomWidth: 0,
   },
   dayCellToday: {
     backgroundColor: theme.colors.primary + '15',
