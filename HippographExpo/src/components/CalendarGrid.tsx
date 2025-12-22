@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingTop: theme.spacing.xs,
-    paddingBottom: theme.spacing.sm,
+    paddingBottom: theme.spacing.md,
     paddingHorizontal: theme.spacing.sm,
     gap: theme.spacing.xs,
   },
@@ -538,14 +538,15 @@ const styles = StyleSheet.create({
   timeLabel: {
     position: 'absolute',
     width: TIME_LABEL_WIDTH,
-    paddingLeft: theme.spacing.xs,
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginTop: -6, // Center the text on the hour line
   },
   timeLabelText: {
     fontSize: 10,
     color: theme.colors.textTertiary,
     fontWeight: '500',
+    textAlign: 'center',
   },
   navButton: {
     padding: theme.spacing.sm,
@@ -678,9 +679,7 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   timeLabelsHeader: {
-    height: 90, // Height to match day headers
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
+    height: 70, // Height to match day headers
   },
   daysWrapper: {
     flex: 1,
@@ -688,14 +687,12 @@ const styles = StyleSheet.create({
   },
   weeklyDayHeadersRow: {
     flexDirection: 'row',
-    height: 90,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
+    height: 70,
   },
   weeklyDayHeaderColumn: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
     paddingHorizontal: 2,
   },
   weeklyDayHeaderFirstColumn: {
