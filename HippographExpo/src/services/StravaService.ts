@@ -8,6 +8,8 @@ const STRAVA_REFRESH_TOKEN_KEY = '@hippograph:strava_refresh_token';
 const STRAVA_TOKEN_EXPIRES_KEY = '@hippograph:strava_token_expires';
 const STRAVA_ATHLETE_KEY = '@hippograph:strava_athlete';
 const STRAVA_LAST_SYNC_KEY = '@hippograph:strava_last_sync';
+const STRAVA_WEBHOOK_ID_KEY = '@hippograph:strava_webhook_id';
+const STRAVA_WEBHOOK_VERIFY_TOKEN_KEY = '@hippograph:strava_webhook_verify_token';
 
 // Strava API endpoints
 const STRAVA_AUTH_URL = 'https://www.strava.com/oauth/authorize';
@@ -504,16 +506,185 @@ class StravaService {
   // Disconnect Strava
   async disconnect(): Promise<void> {
     try {
+      // Delete webhook subscription if exists
+      await this.deleteWebhookSubscription();
+      
       await AsyncStorage.multiRemove([
         STRAVA_TOKEN_KEY,
         STRAVA_REFRESH_TOKEN_KEY,
         STRAVA_TOKEN_EXPIRES_KEY,
         STRAVA_ATHLETE_KEY,
         STRAVA_LAST_SYNC_KEY,
+        STRAVA_WEBHOOK_ID_KEY,
+        STRAVA_WEBHOOK_VERIFY_TOKEN_KEY,
       ]);
     } catch (error) {
       console.error('Error disconnecting Strava:', error);
       throw error;
+    }
+  }
+
+  // Create webhook subscription
+  // Note: This requires a publicly accessible callback URL (webhook endpoint)
+  // You'll need to set up a backend server or use a service like ngrok for development
+  async createWebhookSubscription(callbackUrl: string, verifyToken?: string): Promise<{success: boolean; webhookId?: number; error?: string}> {
+    try {
+      if (!STRAVA_CLIENT_ID || !STRAVA_CLIENT_SECRET) {
+        return {
+          success: false,
+          error: 'Strava client ID and secret must be configured',
+        };
+      }
+
+      // Generate a random verify token if not provided
+      const token = verifyToken || `verify_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+      
+      // Store verify token for later verification
+      await AsyncStorage.setItem(STRAVA_WEBHOOK_VERIFY_TOKEN_KEY, token);
+
+      // Create webhook subscription via Strava API
+      const params = new URLSearchParams();
+      params.append('client_id', STRAVA_CLIENT_ID);
+      params.append('client_secret', STRAVA_CLIENT_SECRET);
+      params.append('callback_url', callbackUrl);
+      params.append('verify_token', token);
+
+      const response = await fetch(`${STRAVA_API_BASE}/push_subscriptions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString(),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        console.error('Webhook subscription error:', errorData);
+        return {
+          success: false,
+          error: `Failed to create webhook subscription: ${response.status}`,
+        };
+      }
+
+      const data = await response.json();
+      const webhookId = data.id;
+
+      // Store webhook ID
+      await AsyncStorage.setItem(STRAVA_WEBHOOK_ID_KEY, webhookId.toString());
+
+      console.log(`Webhook subscription created: ID ${webhookId}`);
+      return {
+        success: true,
+        webhookId,
+      };
+    } catch (error: any) {
+      console.error('Error creating webhook subscription:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to create webhook subscription',
+      };
+    }
+  }
+
+  // Get existing webhook subscriptions
+  async getWebhookSubscriptions(): Promise<{success: boolean; subscriptions?: any[]; error?: string}> {
+    try {
+      if (!STRAVA_CLIENT_ID || !STRAVA_CLIENT_SECRET) {
+        return {
+          success: false,
+          error: 'Strava client ID and secret must be configured',
+        };
+      }
+
+      const params = new URLSearchParams();
+      params.append('client_id', STRAVA_CLIENT_ID);
+      params.append('client_secret', STRAVA_CLIENT_SECRET);
+
+      const response = await fetch(`${STRAVA_API_BASE}/push_subscriptions?${params.toString()}`, {
+        method: 'GET',
+      });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        console.error('Get webhook subscriptions error:', errorData);
+        return {
+          success: false,
+          error: `Failed to get webhook subscriptions: ${response.status}`,
+        };
+      }
+
+      const data = await response.json();
+      return {
+        success: true,
+        subscriptions: data,
+      };
+    } catch (error: any) {
+      console.error('Error getting webhook subscriptions:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to get webhook subscriptions',
+      };
+    }
+  }
+
+  // Delete webhook subscription
+  async deleteWebhookSubscription(): Promise<{success: boolean; error?: string}> {
+    try {
+      const webhookId = await AsyncStorage.getItem(STRAVA_WEBHOOK_ID_KEY);
+      if (!webhookId) {
+        // No webhook to delete
+        return {success: true};
+      }
+
+      if (!STRAVA_CLIENT_ID || !STRAVA_CLIENT_SECRET) {
+        return {
+          success: false,
+          error: 'Strava client ID and secret must be configured',
+        };
+      }
+
+      const params = new URLSearchParams();
+      params.append('client_id', STRAVA_CLIENT_ID);
+      params.append('client_secret', STRAVA_CLIENT_SECRET);
+      params.append('id', webhookId);
+
+      const response = await fetch(`${STRAVA_API_BASE}/push_subscriptions/${webhookId}?${params.toString()}`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok && response.status !== 404) {
+        // 404 means webhook doesn't exist, which is fine
+        const errorData = await response.text();
+        console.error('Delete webhook subscription error:', errorData);
+        return {
+          success: false,
+          error: `Failed to delete webhook subscription: ${response.status}`,
+        };
+      }
+
+      // Remove stored webhook ID
+      await AsyncStorage.removeItem(STRAVA_WEBHOOK_ID_KEY);
+      await AsyncStorage.removeItem(STRAVA_WEBHOOK_VERIFY_TOKEN_KEY);
+
+      console.log(`Webhook subscription deleted: ID ${webhookId}`);
+      return {success: true};
+    } catch (error: any) {
+      console.error('Error deleting webhook subscription:', error);
+      return {
+        success: false,
+        error: error.message || 'Failed to delete webhook subscription',
+      };
+    }
+  }
+
+  // Get stored webhook ID
+  async getWebhookId(): Promise<number | null> {
+    try {
+      const webhookId = await AsyncStorage.getItem(STRAVA_WEBHOOK_ID_KEY);
+      return webhookId ? parseInt(webhookId, 10) : null;
+    } catch (error) {
+      console.error('Error getting webhook ID:', error);
+      return null;
     }
   }
 

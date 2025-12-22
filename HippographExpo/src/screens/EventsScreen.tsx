@@ -303,7 +303,12 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
 
     // Handle multi-value configs (new format)
     if (eventType.valueConfigs && event.values) {
-      eventType.valueConfigs.forEach((config, index) => {
+      // Filter to only show values that have showInList enabled (default: first 3)
+      const visibleConfigs = eventType.valueConfigs.filter((config, index) => 
+        config.showInList !== undefined ? config.showInList : index < 3
+      );
+      
+      visibleConfigs.forEach((config) => {
         const value = event.values?.[config.id];
         if (value === undefined || value === null || value === '') return;
 

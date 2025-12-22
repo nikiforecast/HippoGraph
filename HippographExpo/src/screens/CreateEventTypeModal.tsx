@@ -203,7 +203,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       
       // Convert legacy valueType/unitType to valueConfigs if needed
       if (eventType.valueConfigs && eventType.valueConfigs.length > 0) {
-        setValueConfigs(eventType.valueConfigs);
+        // Ensure showInList is set: first 3 are true by default, rest are false
+        const configsWithShowInList = eventType.valueConfigs.map((config, index) => ({
+          ...config,
+          showInList: config.showInList !== undefined ? config.showInList : index < 3,
+        }));
+        setValueConfigs(configsWithShowInList);
       } else if (eventType.valueType && eventType.valueType !== 'none') {
         // Convert legacy format to valueConfigs
         const convertedConfigs: ValueConfig[] = [];
@@ -267,6 +272,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
   const generateValueLabel = (valueType: ValueType, unitType?: UnitType, specificUnit?: SpecificUnit, ratingSubType?: RatingSubType): string => {
     if (valueType === 'units' && unitType) {
+      // Special case: show "Pace" instead of "Speed"
+      if (unitType === 'speed') {
+        return 'Pace';
+      }
+      // For duration, always use "Duration" regardless of specific unit
+      if (unitType === 'duration') {
+        return 'Duration';
+      }
       // If specific unit is provided, return its label
       if (specificUnit && SPECIFIC_UNITS[unitType]) {
         const specificUnitData = SPECIFIC_UNITS[unitType].find(su => su.value === specificUnit);
@@ -275,10 +288,6 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         }
       }
       // Otherwise, capitalize first letter of unit type name
-      // Special case: show "Pace" instead of "Speed"
-      if (unitType === 'speed') {
-        return 'Pace';
-      }
       const unitLabel = unitType.charAt(0).toUpperCase() + unitType.slice(1);
       return unitLabel;
     }
@@ -476,7 +485,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
       if (newConfigs.length > 0) {
         console.log('Adding new value configs:', newConfigs);
-        setValueConfigs(prev => [...prev, ...newConfigs]);
+        setValueConfigs(prev => {
+          // Set showInList: first 3 total values (including existing) are visible
+          const configsWithShowInList = newConfigs.map((config, index) => ({
+            ...config,
+            showInList: (prev.length + index) < 3, // First 3 total are visible by default
+          }));
+          return [...prev, ...configsWithShowInList];
+        });
     }
 
     // Reset form
@@ -808,14 +824,17 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   } else {
                     // Add duration value config immediately
                     const label = generateValueLabel('units', 'duration', 'minutes');
-                    const newConfig: ValueConfig = {
-                      id: Date.now().toString() + Math.random(),
-                      label,
-                      valueType: 'units',
-                      unitType: 'duration',
-                      specificUnit: 'minutes',
-                    };
-                    setValueConfigs(prev => [...prev, newConfig]);
+                    setValueConfigs(prev => {
+                      const newConfig: ValueConfig = {
+                        id: Date.now().toString() + Math.random(),
+                        label,
+                        valueType: 'units',
+                        unitType: 'duration',
+                        specificUnit: 'minutes',
+                        showInList: prev.length < 3, // First 3 are visible by default
+                      };
+                      return [...prev, newConfig];
+                    });
                   }
                   
                   // Close modal
@@ -950,13 +969,16 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           vc.id === editingValueId ? updatedConfig : vc
                         ));
                       } else {
-                        const newConfig: ValueConfig = {
-                          id: Date.now().toString() + Math.random(),
-                          label,
-                          valueType: 'rating',
-                          ratingSubType: subtype.value,
-                        };
-                        setValueConfigs(prev => [...prev, newConfig]);
+                        setValueConfigs(prev => {
+                          const newConfig: ValueConfig = {
+                            id: Date.now().toString() + Math.random(),
+                            label,
+                            valueType: 'rating',
+                            ratingSubType: subtype.value,
+                            showInList: prev.length < 3, // First 3 are visible by default
+                          };
+                          return [...prev, newConfig];
+                        });
                       }
                       
                       // Close modal
@@ -998,12 +1020,15 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   } else {
                     // Add traffic lights value config immediately
                     const label = generateValueLabel('traffic_lights');
-                    const newConfig: ValueConfig = {
-                      id: Date.now().toString() + Math.random(),
-                      label,
-                      valueType: 'traffic_lights',
-                    };
-                    setValueConfigs(prev => [...prev, newConfig]);
+                    setValueConfigs(prev => {
+                      const newConfig: ValueConfig = {
+                        id: Date.now().toString() + Math.random(),
+                        label,
+                        valueType: 'traffic_lights',
+                        showInList: prev.length < 3, // First 3 are visible by default
+                      };
+                      return [...prev, newConfig];
+                    });
                   }
                   
                   // Close modal
@@ -1064,14 +1089,17 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           vc.id === editingValueId ? updatedConfig : vc
                         ));
                       } else {
-                        const newConfig: ValueConfig = {
-                          id: Date.now().toString() + Math.random(),
-                          label,
-                          valueType: 'units',
-                          unitType: unitType,
-                          specificUnit: su.value,
-                        };
-                        setValueConfigs(prev => [...prev, newConfig]);
+                        setValueConfigs(prev => {
+                          const newConfig: ValueConfig = {
+                            id: Date.now().toString() + Math.random(),
+                            label,
+                            valueType: 'units',
+                            unitType: unitType,
+                            specificUnit: su.value,
+                            showInList: prev.length < 3, // First 3 are visible by default
+                          };
+                          return [...prev, newConfig];
+                        });
                       }
                       
                       // Close modal
@@ -1395,6 +1423,24 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         return null;
                       })()}
                     </View>
+                    <TouchableOpacity
+                      style={styles.valueConfigStarButton}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === config.id 
+                            ? {...vc, showInList: !(vc.showInList !== undefined ? vc.showInList : index < 3)}
+                            : vc
+                        ));
+                      }}
+                      hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                      <Ionicons
+                        name={config.showInList !== undefined ? (config.showInList ? 'star' : 'star-outline') : (index < 3 ? 'star' : 'star-outline')}
+                        size={22}
+                        color={config.showInList !== undefined ? (config.showInList ? theme.colors.warning : theme.colors.textSecondary) : (index < 3 ? theme.colors.warning : theme.colors.textSecondary)}
+                      />
+                    </TouchableOpacity>
                   </TouchableOpacity>
                 </View>
               );
@@ -1876,6 +1922,10 @@ const styles = StyleSheet.create({
   valueConfigType: {
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.textSecondary,
+  },
+  valueConfigStarButton: {
+    marginLeft: theme.spacing.sm,
+    padding: theme.spacing.xs,
   },
   deleteButtonContainer: {
     justifyContent: 'center',

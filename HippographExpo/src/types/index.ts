@@ -39,6 +39,7 @@ export interface ValueConfig {
   specificUnit?: SpecificUnit;
   ratingSubType?: RatingSubType; // For rating value types: 'stars' (1-5), 'numbers' (1-10), 'levels' (Very low - Very high)
   customValueConfig?: CustomValueConfig; // For custom value types
+  showInList?: boolean; // Whether to show this value in the event list view (default: false, first 3 are true)
 }
 
 export interface Event {
