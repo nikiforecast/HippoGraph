@@ -346,7 +346,11 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   const monthName = currentDate.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
   
   if (viewMode === 'weekly') {
-    return renderWeeklyView();
+    return (
+      <View style={styles.weeklyWrapper}>
+        {renderWeeklyView()}
+      </View>
+    );
   }
   
   return (
@@ -391,6 +395,10 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
 };
 
 const styles = StyleSheet.create({
+  weeklyWrapper: {
+    flex: 1,
+    minHeight: 0,
+  },
   container: {
     flex: 1,
   },
@@ -398,12 +406,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: theme.spacing.sm,
-    paddingBottom: theme.spacing.lg,
-    paddingHorizontal: theme.spacing.md,
+    paddingTop: theme.spacing.xs,
+    paddingBottom: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.sm,
   },
   navButton: {
-    padding: theme.spacing.md,
+    padding: theme.spacing.sm,
   },
   monthText: {
     fontSize: 20,
@@ -497,6 +505,7 @@ const styles = StyleSheet.create({
   // Weekly view styles
   weeklyContainer: {
     flex: 1,
+    flexDirection: 'column',
     minHeight: 0, // Important for flex to work properly
   },
   weeklyDayHeadersRow: {
@@ -545,9 +554,11 @@ const styles = StyleSheet.create({
   weeklyGrid: {
     flexDirection: 'row',
     flex: 1,
+    minHeight: 0,
   },
   weeklyDayColumn: {
     flex: 1,
+    alignSelf: 'stretch',
     borderRightWidth: 1,
     borderRightColor: theme.colors.border,
     minHeight: 0, // Important for flex to work properly

@@ -791,14 +791,14 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                 setCalendarViewMode(calendarViewMode === 'monthly' ? 'weekly' : 'monthly');
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               }}>
+              <Text variant="body" style={styles.viewModeButtonText}>
+                {calendarViewMode === 'monthly' ? 'Monthly view' : 'Weekly view'}
+              </Text>
               <Ionicons
                 name={calendarViewMode === 'monthly' ? 'calendar-outline' : 'calendar'}
                 size={20}
-                color={theme.colors.primary}
+                color={theme.colors.text}
               />
-              <Text variant="body" color="primary" style={styles.viewModeText}>
-                {calendarViewMode === 'monthly' ? 'Weekly' : 'Monthly'}
-              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.typeFilterButton}
@@ -813,21 +813,23 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
               />
             </TouchableOpacity>
           </View>
-          <CalendarGrid
-            currentDate={currentCalendarDate}
-            markedDates={markedDates}
-            onDayPress={setSelectedDate}
-            selectedDate={selectedDate}
-            onPrevMonth={handlePrevMonth}
-            onNextMonth={handleNextMonth}
-            viewMode={calendarViewMode}
-            onPrevWeek={handlePrevWeek}
-            onNextWeek={handleNextWeek}
-            getEventTypeName={getEventTypeName}
-            getEventTypeEmoji={getEventTypeEmoji}
-            getEventTypeColor={getEventTypeColor}
-            formatTime={formatTime}
-          />
+          <View style={styles.calendarGridWrapper}>
+            <CalendarGrid
+              currentDate={currentCalendarDate}
+              markedDates={markedDates}
+              onDayPress={setSelectedDate}
+              selectedDate={selectedDate}
+              onPrevMonth={handlePrevMonth}
+              onNextMonth={handleNextMonth}
+              viewMode={calendarViewMode}
+              onPrevWeek={handlePrevWeek}
+              onNextWeek={handleNextWeek}
+              getEventTypeName={getEventTypeName}
+              getEventTypeEmoji={getEventTypeEmoji}
+              getEventTypeColor={getEventTypeColor}
+              formatTime={formatTime}
+            />
+          </View>
         
           {Object.keys(markedDates).length === 0 && (
             <Card padding="lg" style={styles.emptyCard}>
@@ -1051,6 +1053,7 @@ const styles = StyleSheet.create({
   },
   eventsSectionCalendar: {
     flex: 1,
+    minHeight: 0,
     paddingHorizontal: 0,
   },
   sectionTitle: {
@@ -1197,8 +1200,13 @@ const styles = StyleSheet.create({
   },
   calendarContainer: {
     flex: 1,
+    minHeight: 0,
     paddingBottom: 120,
     overflow: 'visible',
+  },
+  calendarGridWrapper: {
+    flex: 1,
+    minHeight: 0,
   },
   calendarStyle: {
     paddingLeft: 0,
@@ -1248,16 +1256,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.md,
+    gap: theme.spacing.md,
   },
   viewModeButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs,
-    padding: theme.spacing.sm,
+    justifyContent: 'space-between',
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
-  viewModeText: {
-    fontWeight: '500',
+  viewModeButtonText: {
+    flex: 1,
+  },
+  viewModeButtonIcon: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginLeft: theme.spacing.xs,
   },
   typeFilterButton: {
     flexDirection: 'row',
