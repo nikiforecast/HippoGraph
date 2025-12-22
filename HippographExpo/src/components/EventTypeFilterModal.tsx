@@ -77,7 +77,7 @@ const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
             <TouchableOpacity
               style={styles.actionButton}
               onPress={deselectAllEventTypes}>
-              <Text variant="label" color="textSecondary">Deselect All</Text>
+              <Text variant="label" color="primary">Deselect All</Text>
             </TouchableOpacity>
           </View>
 
@@ -219,8 +219,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: theme.spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
   },
   close: {
     fontSize: 24,
@@ -231,12 +229,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
   },
   actionButton: {
-    paddingVertical: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
   },
   list: {
     maxHeight: 400,
@@ -256,9 +254,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     borderWidth: 2,
     marginRight: theme.spacing.md,
     justifyContent: 'center',
@@ -266,7 +264,7 @@ const styles = StyleSheet.create({
   },
   checkmark: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 18,
     fontWeight: 'bold',
   },
   emoji: {
@@ -282,6 +280,7 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: theme.spacing.lg,
     paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.lg,
   },
 });
 

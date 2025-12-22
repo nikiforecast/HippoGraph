@@ -147,8 +147,13 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       }));
   };
 
-  // Memoize grouped events to avoid recalculating on every render
-  const groupedEvents = useMemo(() => groupEventsByDay(events), [events]);
+  // Memoize grouped events with filtering applied
+  const groupedEvents = useMemo(() => {
+    const filteredEvents = events.filter(event => 
+      visibleEventTypeIds.includes(event.typeId)
+    );
+    return groupEventsByDay(filteredEvents);
+  }, [events, visibleEventTypeIds]);
 
   const handleEditNote = (event: Event) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -567,7 +572,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     
     // Filter events by visible event types
     const filteredEvents = events.filter(event => 
-      visibleEventTypeIds.length === 0 || visibleEventTypeIds.includes(event.typeId)
+      visibleEventTypeIds.includes(event.typeId)
     );
     
     // Group events by date
@@ -615,7 +620,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     if (!selectedDate) return null;
     
     const dayEvents = getEventsForDate(selectedDate).filter(event =>
-      visibleEventTypeIds.length === 0 || visibleEventTypeIds.includes(event.typeId)
+      visibleEventTypeIds.includes(event.typeId)
     );
     const date = new Date(selectedDate);
     const dayLabel = getDayLabel(date.getTime());
@@ -728,13 +733,16 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     );
   };
 
+  // Memoize marked dates to ensure recalculation when dependencies change
+  const markedDates = useMemo(() => {
+    return getMarkedDates();
+  }, [events, visibleEventTypeIds]);
+
   // Render calendar view
   const renderCalendarView = () => {
     if (selectedDate) {
       return renderDayEvents();
     }
-    
-    const markedDates = getMarkedDates();
     
     const handlePrevMonth = () => {
       const prevMonth = new Date(currentCalendarDate);
