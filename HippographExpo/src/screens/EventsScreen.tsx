@@ -780,52 +780,29 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     return (
       <GestureDetector gesture={swipeGesture}>
         <View style={styles.calendarContainer}>
-          <View style={styles.calendarHeader}>
-            <TouchableOpacity
-              style={styles.viewModeButton}
-              onPress={() => {
-                setCalendarViewMode(calendarViewMode === 'monthly' ? 'weekly' : 'monthly');
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}>
-              <Text variant="body" style={styles.viewModeButtonText}>
-                {calendarViewMode === 'monthly' ? 'Monthly view' : 'Weekly view'}
-              </Text>
-              <Ionicons
-                name={calendarViewMode === 'monthly' ? 'calendar-outline' : 'calendar'}
-                size={20}
-                color={theme.colors.text}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.typeFilterButton}
-              onPress={() => {
-                setShowFilterModal(true);
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}>
-              <Ionicons 
-                name="funnel-outline" 
-                size={22} 
-                color={theme.colors.text}
-              />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.calendarGridWrapper}>
-            <CalendarGrid
-              currentDate={currentCalendarDate}
-              markedDates={markedDates}
-              onDayPress={setSelectedDate}
-              selectedDate={selectedDate}
-              onPrevMonth={handlePrevMonth}
-              onNextMonth={handleNextMonth}
-              viewMode={calendarViewMode}
-              onPrevWeek={handlePrevWeek}
-              onNextWeek={handleNextWeek}
-              getEventTypeName={getEventTypeName}
-              getEventTypeEmoji={getEventTypeEmoji}
-              getEventTypeColor={getEventTypeColor}
-              formatTime={formatTime}
-            />
-          </View>
+          <CalendarGrid
+            currentDate={currentCalendarDate}
+            markedDates={markedDates}
+            onDayPress={setSelectedDate}
+            selectedDate={selectedDate}
+            onPrevMonth={handlePrevMonth}
+            onNextMonth={handleNextMonth}
+            viewMode={calendarViewMode}
+            onPrevWeek={handlePrevWeek}
+            onNextWeek={handleNextWeek}
+            getEventTypeName={getEventTypeName}
+            getEventTypeEmoji={getEventTypeEmoji}
+            getEventTypeColor={getEventTypeColor}
+            formatTime={formatTime}
+            onToggleViewMode={() => {
+              setCalendarViewMode(calendarViewMode === 'monthly' ? 'weekly' : 'monthly');
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+            onOpenFilter={() => {
+              setShowFilterModal(true);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+          />
         
           {Object.keys(markedDates).length === 0 && (
             <Card padding="lg" style={styles.emptyCard}>
@@ -1198,10 +1175,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 0,
   },
-  calendarGridWrapper: {
-    flex: 1,
-    minHeight: 0,
-  },
   calendarStyle: {
     paddingLeft: 0,
     paddingRight: 0,
@@ -1245,34 +1218,6 @@ const styles = StyleSheet.create({
   calendarDayTextSelected: {
     color: '#FFFFFF',
     fontWeight: '600',
-  },
-  calendarHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.md,
-    gap: theme.spacing.md,
-  },
-  viewModeButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  viewModeButtonText: {
-    flex: 1,
-  },
-  viewModeButtonIcon: {
-    fontSize: 12,
-    color: theme.colors.textSecondary,
-    marginLeft: theme.spacing.xs,
   },
   typeFilterButton: {
     flexDirection: 'row',

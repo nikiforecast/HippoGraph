@@ -21,6 +21,8 @@ interface CalendarGridProps {
   getEventTypeEmoji?: (typeId: string) => string;
   getEventTypeColor?: (typeId: string) => string;
   formatTime?: (timestamp: number) => string;
+  onToggleViewMode?: () => void;
+  onOpenFilter?: () => void;
 }
 
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -45,6 +47,8 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   getEventTypeEmoji,
   getEventTypeColor,
   formatTime,
+  onToggleViewMode,
+  onOpenFilter,
 }) => {
   // State to track the actual available height for the weekly grid
   const [weeklyGridHeight, setWeeklyGridHeight] = useState(screenHeight * 1.5);
@@ -209,9 +213,13 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
 
     const weekEnd = new Date(weekStart);
     weekEnd.setDate(weekStart.getDate() + 6);
-    const weekLabel = weekStart.getMonth() === weekEnd.getMonth()
-      ? `${weekStart.toLocaleDateString('en-US', {month: 'long', day: 'numeric'})} - ${weekEnd.toLocaleDateString('en-US', {day: 'numeric', year: 'numeric'})}`
-      : `${weekStart.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})} - ${weekEnd.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}`;
+    
+    // Format: "DD - DD Mon YY"
+    const startDay = weekStart.getDate();
+    const endDay = weekEnd.getDate();
+    const month = weekEnd.toLocaleDateString('en-US', {month: 'short'});
+    const year = weekEnd.getFullYear().toString().slice(-2);
+    const weekLabel = `${startDay} - ${endDay} ${month} ${year}`;
 
     // Calculate column width (accounting for time labels)
     const columnWidth = weeklyColumnWidth;
@@ -222,16 +230,38 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
           {onPrevWeek && (
             <TouchableOpacity
               onPress={onPrevWeek}
-              style={styles.navButton}>
-              <Ionicons name="chevron-back" size={20} color={theme.colors.primary} />
+              style={styles.dateNavButton}>
+              <Ionicons name="chevron-back" size={20} color={theme.colors.text} />
             </TouchableOpacity>
           )}
           <Text variant="heading" style={styles.monthText}>{weekLabel}</Text>
           {onNextWeek && (
             <TouchableOpacity
               onPress={onNextWeek}
-              style={styles.navButton}>
-              <Ionicons name="chevron-forward" size={20} color={theme.colors.primary} />
+              style={styles.dateNavButton}>
+              <Ionicons name="chevron-forward" size={20} color={theme.colors.text} />
+            </TouchableOpacity>
+          )}
+          {onToggleViewMode && (
+            <TouchableOpacity
+              onPress={onToggleViewMode}
+              style={styles.iconButton}>
+              <Ionicons 
+                name={viewMode === 'monthly' ? 'calendar-outline' : 'calendar'} 
+                size={22} 
+                color={theme.colors.text} 
+              />
+            </TouchableOpacity>
+          )}
+          {onOpenFilter && (
+            <TouchableOpacity
+              onPress={onOpenFilter}
+              style={styles.iconButton}>
+              <Ionicons 
+                name="funnel-outline" 
+                size={22} 
+                color={theme.colors.text} 
+              />
             </TouchableOpacity>
           )}
         </View>
@@ -397,7 +427,10 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
     );
   };
 
-  const monthName = currentDate.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
+  // Format: "Mon YY"
+  const monthShort = currentDate.toLocaleDateString('en-US', {month: 'short'});
+  const yearShort = currentDate.getFullYear().toString().slice(-2);
+  const monthName = `${monthShort} ${yearShort}`;
   
   if (viewMode === 'weekly') {
     return (
@@ -413,16 +446,38 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
         {onPrevMonth && (
           <TouchableOpacity
             onPress={onPrevMonth}
-            style={styles.navButton}>
-            <Ionicons name="chevron-back" size={20} color={theme.colors.primary} />
+            style={styles.dateNavButton}>
+            <Ionicons name="chevron-back" size={20} color={theme.colors.text} />
           </TouchableOpacity>
         )}
         <Text variant="heading" style={styles.monthText}>{monthName}</Text>
         {onNextMonth && (
           <TouchableOpacity
             onPress={onNextMonth}
-            style={styles.navButton}>
-            <Ionicons name="chevron-forward" size={20} color={theme.colors.primary} />
+            style={styles.dateNavButton}>
+            <Ionicons name="chevron-forward" size={20} color={theme.colors.text} />
+          </TouchableOpacity>
+        )}
+        {onToggleViewMode && (
+          <TouchableOpacity
+            onPress={onToggleViewMode}
+            style={styles.iconButton}>
+            <Ionicons 
+              name={viewMode === 'monthly' ? 'calendar-outline' : 'calendar'} 
+              size={22} 
+              color={theme.colors.text} 
+            />
+          </TouchableOpacity>
+        )}
+        {onOpenFilter && (
+          <TouchableOpacity
+            onPress={onOpenFilter}
+            style={styles.iconButton}>
+            <Ionicons 
+              name="funnel-outline" 
+              size={22} 
+              color={theme.colors.text} 
+            />
           </TouchableOpacity>
         )}
       </View>
@@ -461,10 +516,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingTop: theme.spacing.xs,
     paddingBottom: theme.spacing.sm,
     paddingHorizontal: theme.spacing.sm,
+    gap: theme.spacing.xs,
   },
   timeLabelsColumn: {
     position: 'absolute',
@@ -488,9 +543,32 @@ const styles = StyleSheet.create({
   navButton: {
     padding: theme.spacing.sm,
   },
+  dateNavButton: {
+    width: 40,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  iconButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 44,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
   monthText: {
     fontSize: 20,
     fontWeight: '600',
+    flex: 1,
+    textAlign: 'center',
   },
   daysOfWeek: {
     flexDirection: 'row',
