@@ -10,6 +10,7 @@ import {RatingValueInput} from './RatingValueInput';
 import {CustomValueInput} from './CustomValueInput';
 import {TrafficLightsInput} from './TrafficLightsInput';
 import {DistanceInput} from './DistanceInput';
+import {NoteInput} from './NoteInput';
 import {getShortUnitLabel} from '../../constants/unitConstants';
 
 interface ValueConfigCardProps {
@@ -128,29 +129,28 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
           // Convert minutes to mm:ss format
           const wholeMinutes = Math.floor(minutes);
           const seconds = Math.round((minutes % 1) * 60);
-          const formattedTime = `${wholeMinutes}:${seconds.toString().padStart(2, '0')}`;
-          
-          // Add unit suffix
-          if (config.specificUnit === 'min_per_mile') {
-            return `${formattedTime} /mile`;
-          }
-          // Default to min_per_km
-          return `${formattedTime} /km`;
+          return `${wholeMinutes}:${seconds.toString().padStart(2, '0')}`;
         };
         
+        // Get unit suffix for pace
+        const paceUnitSuffix = config.specificUnit === 'min_per_mile' ? '/mile' : '/km';
+        const formattedPace = formatSpeedValue(unitValue || '');
+        
         return (
-          <View style={styles.speedContainer}>
-            <TextInput
-              style={[styles.valueInput, styles.speedInput]}
-              value={formatSpeedValue(unitValue || '')}
-              editable={false}
-              placeholder="Auto-calculated from distance and duration"
-              placeholderTextColor={theme.colors.textTertiary}
-            />
-            <Text variant="caption" color="textSecondary" style={styles.speedNote}>
-              Calculated automatically
-            </Text>
-          </View>
+          <UnitValueInput
+            config={config}
+            unitType={config.unitType}
+            specificUnit={config.specificUnit}
+            currentValue={unitValue === '0' ? '' : (unitValue || '')}
+            onValueChange={onUnitValueChange}
+            isRecordMode={true}
+            allowDecimals={true}
+            decimalPlaces={2}
+            placeholder="0:00"
+            unitSuffix={paceUnitSuffix}
+            disabled={true}
+            displayValue={formattedPace}
+          />
         );
       }
       
@@ -227,7 +227,20 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
         );
       }
       
-      // Use CustomValueInput for text, single, and multi select
+      // Use NoteInput for text type (same component as Note card)
+      if (selectionType === 'text') {
+        return (
+          <NoteInput
+            value={customValue || ''}
+            onChange={onCustomValueChange}
+            placeholder={`Enter ${config.label.toLowerCase()}...`}
+            label={config.label}
+            embedded={true}
+          />
+        );
+      }
+      
+      // Use CustomValueInput for single and multi select
       return (
         <CustomValueInput
           config={config}
@@ -341,7 +354,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   valueConfigInput: {
-    marginTop: theme.spacing.xs,
+    // No marginTop - spacing comes from valueConfigCardHeader marginBottom
   },
   valueInput: {
     borderWidth: 1,
@@ -353,16 +366,6 @@ const styles = StyleSheet.create({
     color: theme.colors.text,
     backgroundColor: theme.colors.surface,
     minHeight: 52,
-  },
-  speedContainer: {
-    width: '100%',
-  },
-  speedInput: {
-    opacity: 0.7,
-    backgroundColor: theme.colors.surfaceElevated,
-  },
-  speedNote: {
-    marginTop: theme.spacing.xs,
   },
   headerRight: {
     flexDirection: 'row',

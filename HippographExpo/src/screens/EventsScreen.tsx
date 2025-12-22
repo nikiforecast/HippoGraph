@@ -4,6 +4,7 @@ import {GestureHandlerRootView, GestureDetector, Gesture} from 'react-native-ges
 import {runOnJS} from 'react-native-reanimated';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import CalendarGrid from '../components/CalendarGrid';
+import EventTypeFilterModal from '../components/EventTypeFilterModal';
 import LottieView from 'lottie-react-native';
 import * as Haptics from 'expo-haptics';
 import {Card, Text, Button, theme, Tabs} from '../design-system';
@@ -32,15 +33,22 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   const [viewType, setViewType] = useState<'list' | 'calendar'>('list');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [currentCalendarDate, setCurrentCalendarDate] = useState(new Date());
+  const [calendarViewMode, setCalendarViewMode] = useState<'monthly' | 'weekly'>('monthly');
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [visibleEventTypeIds, setVisibleEventTypeIds] = useState<string[]>([]);
   const cogAnimationRef = useRef<LottieView>(null);
 
-  useEffect(() => {
-    console.log('createTypeModalVisible changed to:', createTypeModalVisible);
-  }, [createTypeModalVisible]);
 
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    // Initialize visible event types to all types
+    if (eventTypes.length > 0 && visibleEventTypeIds.length === 0) {
+      setVisibleEventTypeIds(eventTypes.map(type => type.id));
+    }
+  }, [eventTypes]);
 
   useEffect(() => {
     if (playReverseAnimation && cogAnimationRef.current) {
@@ -161,7 +169,6 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const handleRequestCreateType = () => {
-    console.log('handleRequestCreateType called, setting createTypeModalVisible to true');
     setCreateTypeModalVisible(true);
   };
 
@@ -307,7 +314,12 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
 
     // Handle multi-value configs (new format)
     if (eventType.valueConfigs && event.values) {
-      eventType.valueConfigs.forEach((config, index) => {
+      // Filter to only show values that have showInList enabled (default: first 3)
+      const visibleConfigs = eventType.valueConfigs.filter((config, index) => 
+        config.showInList !== undefined ? config.showInList : index < 3
+      );
+      
+      visibleConfigs.forEach((config) => {
         const value = event.values?.[config.id];
         if (value === undefined || value === null || value === '') return;
 
@@ -553,32 +565,46 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   const getMarkedDates = () => {
     const marked: {[key: string]: any} = {};
     
-    events.forEach(event => {
+    // Filter events by visible event types
+    const filteredEvents = events.filter(event => 
+      visibleEventTypeIds.length === 0 || visibleEventTypeIds.includes(event.typeId)
+    );
+    
+    // Group events by date
+    const eventsByDate: {[key: string]: Event[]} = {};
+    filteredEvents.forEach(event => {
       const date = new Date(event.timestamp);
       const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       
-      if (!marked[dateString]) {
-        const dayEvents = getEventsForDate(dateString);
-        const eventCount = dayEvents.length;
-        
-        // If more than 1 event, show count; otherwise show emoji
-        const emoji = eventCount === 1 ? getEventTypeEmoji(dayEvents[0].typeId) : undefined;
-        
-        marked[dateString] = {
-          marked: true,
-          dotColor: theme.colors.primary,
-          customStyles: {
-            container: {
-              backgroundColor: 'transparent',
-            },
-            text: {
-              color: theme.colors.text,
-            },
-          },
-          emoji: emoji,
-          count: eventCount > 1 ? eventCount : undefined,
-        };
+      if (!eventsByDate[dateString]) {
+        eventsByDate[dateString] = [];
       }
+      eventsByDate[dateString].push(event);
+    });
+    
+    // Create marked dates object with all events
+    Object.keys(eventsByDate).forEach(dateString => {
+      const dayEvents = eventsByDate[dateString];
+      const eventCount = dayEvents.length;
+      
+      // If more than 1 event, show count; otherwise show emoji
+      const emoji = eventCount === 1 ? getEventTypeEmoji(dayEvents[0].typeId) : undefined;
+      
+      marked[dateString] = {
+        marked: true,
+        dotColor: theme.colors.primary,
+        customStyles: {
+          container: {
+            backgroundColor: 'transparent',
+          },
+          text: {
+            color: theme.colors.text,
+          },
+        },
+        emoji: emoji,
+        count: eventCount > 1 ? eventCount : undefined,
+        events: dayEvents, // Include ALL events for this date for weekly view
+      };
     });
     
     return marked;
@@ -588,7 +614,9 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   const renderDayEvents = () => {
     if (!selectedDate) return null;
     
-    const dayEvents = getEventsForDate(selectedDate);
+    const dayEvents = getEventsForDate(selectedDate).filter(event =>
+      visibleEventTypeIds.length === 0 || visibleEventTypeIds.includes(event.typeId)
+    );
     const date = new Date(selectedDate);
     const dayLabel = getDayLabel(date.getTime());
     
@@ -660,7 +688,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                         </Text>
                         {renderEventValues(item).length > 0 && (
                           <View style={styles.valuesContainer}>
-                            {renderEventValues(item).map((element, index, array) => (
+                            {renderEventValues(item).slice(0, 3).map((element, index, array) => (
                               <React.Fragment key={index}>
                                 {element}
                                 {index < array.length - 1 && (
@@ -670,6 +698,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                                 )}
                               </React.Fragment>
                             ))}
+                            
                           </View>
                         )}
                         {item.note && (
@@ -720,6 +749,20 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       setCurrentCalendarDate(nextMonth);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     };
+
+    const handlePrevWeek = () => {
+      const prevWeek = new Date(currentCalendarDate);
+      prevWeek.setDate(prevWeek.getDate() - 7);
+      setCurrentCalendarDate(prevWeek);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    };
+
+    const handleNextWeek = () => {
+      const nextWeek = new Date(currentCalendarDate);
+      nextWeek.setDate(nextWeek.getDate() + 7);
+      setCurrentCalendarDate(nextWeek);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    };
     
     const swipeGesture = Gesture.Pan()
       .onEnd((event) => {
@@ -737,14 +780,52 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     return (
       <GestureDetector gesture={swipeGesture}>
         <View style={styles.calendarContainer}>
-          <CalendarGrid
-            currentDate={currentCalendarDate}
-            markedDates={markedDates}
-            onDayPress={setSelectedDate}
-            selectedDate={selectedDate}
-            onPrevMonth={handlePrevMonth}
-            onNextMonth={handleNextMonth}
-          />
+          <View style={styles.calendarHeader}>
+            <TouchableOpacity
+              style={styles.viewModeButton}
+              onPress={() => {
+                setCalendarViewMode(calendarViewMode === 'monthly' ? 'weekly' : 'monthly');
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }}>
+              <Text variant="body" style={styles.viewModeButtonText}>
+                {calendarViewMode === 'monthly' ? 'Monthly view' : 'Weekly view'}
+              </Text>
+              <Ionicons
+                name={calendarViewMode === 'monthly' ? 'calendar-outline' : 'calendar'}
+                size={20}
+                color={theme.colors.text}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.typeFilterButton}
+              onPress={() => {
+                setShowFilterModal(true);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }}>
+              <Ionicons 
+                name="funnel-outline" 
+                size={22} 
+                color={theme.colors.text}
+              />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.calendarGridWrapper}>
+            <CalendarGrid
+              currentDate={currentCalendarDate}
+              markedDates={markedDates}
+              onDayPress={setSelectedDate}
+              selectedDate={selectedDate}
+              onPrevMonth={handlePrevMonth}
+              onNextMonth={handleNextMonth}
+              viewMode={calendarViewMode}
+              onPrevWeek={handlePrevWeek}
+              onNextWeek={handleNextWeek}
+              getEventTypeName={getEventTypeName}
+              getEventTypeEmoji={getEventTypeEmoji}
+              getEventTypeColor={getEventTypeColor}
+              formatTime={formatTime}
+            />
+          </View>
         
           {Object.keys(markedDates).length === 0 && (
             <Card padding="lg" style={styles.emptyCard}>
@@ -864,7 +945,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                         </Text>
                         {renderEventValues(item).length > 0 && (
                           <View style={styles.valuesContainer}>
-                            {renderEventValues(item).map((element, index, array) => (
+                            {renderEventValues(item).slice(0, 3).map((element, index, array) => (
                               <React.Fragment key={index}>
                                 {element}
                                 {index < array.length - 1 && (
@@ -874,6 +955,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                                 )}
                               </React.Fragment>
                             ))}
+                           
                           </View>
                         )}
                         {item.note && (
@@ -918,10 +1000,18 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       <CreateEventTypeModal
         visible={createTypeModalVisible}
         onClose={() => {
-          console.log('CreateEventTypeModal closing');
           setCreateTypeModalVisible(false);
         }}
         onEventTypeCreated={handleEventTypeCreated}
+      />
+
+      {/* Filter Modal */}
+      <EventTypeFilterModal
+        visible={showFilterModal}
+        eventTypes={eventTypes}
+        selectedEventTypeIds={visibleEventTypeIds}
+        onClose={() => setShowFilterModal(false)}
+        onSelectionChange={setVisibleEventTypeIds}
       />
     </GestureHandlerRootView>
   );
@@ -959,6 +1049,7 @@ const styles = StyleSheet.create({
   },
   eventsSectionCalendar: {
     flex: 1,
+    minHeight: 0,
     paddingHorizontal: 0,
   },
   sectionTitle: {
@@ -1005,8 +1096,6 @@ const styles = StyleSheet.create({
   },
   futureIndicator: {
     marginLeft: theme.spacing.xs,
-  },
-  eventCard: {
   },
   eventRow: {
     flexDirection: 'row',
@@ -1107,7 +1196,11 @@ const styles = StyleSheet.create({
   },
   calendarContainer: {
     flex: 1,
-    paddingBottom: 120,
+    minHeight: 0,
+  },
+  calendarGridWrapper: {
+    flex: 1,
+    minHeight: 0,
   },
   calendarStyle: {
     paddingLeft: 0,
@@ -1152,6 +1245,45 @@ const styles = StyleSheet.create({
   calendarDayTextSelected: {
     color: '#FFFFFF',
     fontWeight: '600',
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.md,
+    gap: theme.spacing.md,
+  },
+  viewModeButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  viewModeButtonText: {
+    flex: 1,
+  },
+  viewModeButtonIcon: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginLeft: theme.spacing.xs,
+  },
+  typeFilterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   calendarDayEmoji: {
     position: 'absolute',
@@ -1198,4 +1330,5 @@ const styles = StyleSheet.create({
 });
 
 export default EventsScreen;
+
 

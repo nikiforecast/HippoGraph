@@ -21,10 +21,11 @@ class StorageService {
         valueConfigs: [
           {
             id: 'preset_2_duration',
-            label: 'Minutes',
+            label: 'Duration',
             valueType: 'units',
             unitType: 'duration',
             specificUnit: 'minutes',
+            showInList: true, // First value - visible
           },
         ],
       },
@@ -41,6 +42,7 @@ class StorageService {
             valueType: 'units',
             unitType: 'volume',
             specificUnit: 'ml',
+            showInList: true, // First value - visible
           },
         ],
       },
@@ -56,6 +58,7 @@ class StorageService {
             label: 'Rating (Stars 1-5)',
             valueType: 'rating',
             ratingSubType: 'stars',
+            showInList: true, // First value - visible
           },
         ],
       },
@@ -68,10 +71,11 @@ class StorageService {
         valueConfigs: [
           {
             id: 'preset_3_duration',
-            label: 'Hours',
+            label: 'Duration',
             valueType: 'units',
             unitType: 'duration',
             specificUnit: 'hours',
+            showInList: true, // First value - visible
           },
         ],
       },
@@ -87,6 +91,7 @@ class StorageService {
             label: 'Rating (Stars 1-5)',
             valueType: 'rating',
             ratingSubType: 'stars',
+            showInList: true, // First value - visible
           },
         ],
       },
@@ -99,10 +104,11 @@ class StorageService {
         valueConfigs: [
           {
             id: 'preset_6_duration',
-            label: 'Minutes',
+            label: 'Duration',
             valueType: 'units',
             unitType: 'duration',
             specificUnit: 'minutes',
+            showInList: true, // First value - visible
           },
         ],
       },
@@ -119,6 +125,7 @@ class StorageService {
             valueType: 'units',
             unitType: 'volume',
             specificUnit: 'ml',
+            showInList: true, // First value - visible
           },
         ],
       },
@@ -134,6 +141,143 @@ class StorageService {
             label: 'Rating (Stars 1-5)',
             valueType: 'rating',
             ratingSubType: 'stars',
+            showInList: true, // First value - visible
+          },
+        ],
+      },
+      {
+        id: 'preset_running',
+        name: 'Run',
+        color: '#FF6B6B',
+        icon: '🏃',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_running_distance',
+            label: 'Distance',
+            valueType: 'units',
+            unitType: 'distance',
+            specificUnit: 'km',
+            showInList: true, // First value - visible
+          },
+          {
+            id: 'preset_running_moving_time',
+            label: 'Moving time',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+            showInList: true, // Second value - visible
+          },
+          {
+            id: 'preset_running_pace',
+            label: 'Average pace',
+            valueType: 'units',
+            unitType: 'speed',
+            specificUnit: 'min_per_km',
+            showInList: true, // Third value - visible
+          },
+          {
+            id: 'preset_running_elapsed_time',
+            label: 'Elapsed time',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+            showInList: false, // Fourth value - hidden by default
+          },
+          {
+            id: 'preset_running_elevation',
+            label: 'Elevation gain',
+            valueType: 'units',
+            unitType: 'measurements',
+            specificUnit: 'metres',
+            showInList: false,
+          },
+          {
+            id: 'preset_running_avg_speed',
+            label: 'Average speed',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+            showInList: false,
+          },
+          {
+            id: 'preset_running_max_speed',
+            label: 'Max speed',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+            showInList: false,
+          },
+          {
+            id: 'preset_running_cadence',
+            label: 'Average cadence',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+            showInList: false,
+          },
+          {
+            id: 'preset_running_avg_hr',
+            label: 'Average heart rate',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+            showInList: false,
+          },
+          {
+            id: 'preset_running_max_hr',
+            label: 'Max heart rate',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+            showInList: false,
+          },
+          {
+            id: 'preset_running_calories',
+            label: 'Calories',
+            valueType: 'custom',
+            customValueConfig: {
+              selectionType: 'number',
+            },
+            showInList: false,
+          },
+        ],
+      },
+      {
+        id: 'preset_cycling',
+        name: 'Cycling',
+        color: '#4ECDC4',
+        icon: '🚴',
+        isPreset: true,
+        valueConfigs: [
+          {
+            id: 'preset_cycling_distance',
+            label: 'Distance (km)',
+            valueType: 'units',
+            unitType: 'distance',
+            specificUnit: 'km',
+            showInList: true, // First value - visible
+          },
+          {
+            id: 'preset_cycling_duration',
+            label: 'Duration',
+            valueType: 'units',
+            unitType: 'duration',
+            specificUnit: 'minutes',
+            showInList: true, // Second value - visible
+          },
+          {
+            id: 'preset_cycling_pace',
+            label: 'Pace',
+            valueType: 'units',
+            unitType: 'speed',
+            specificUnit: 'min_per_km',
+            showInList: true, // Third value - visible
           },
         ],
       },
@@ -162,7 +306,7 @@ class StorageService {
         // Default to minutes for duration
         valueConfigs.push({
           id: `${preset.id}_duration`,
-          label: preset.specificUnit === 'hours' ? 'Hours' : preset.specificUnit === 'seconds' ? 'Seconds' : 'Minutes',
+          label: 'Duration',
           valueType: 'units',
           unitType: 'duration',
           specificUnit: (preset.specificUnit as 'seconds' | 'minutes' | 'hours') || 'minutes',

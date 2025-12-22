@@ -18,16 +18,16 @@ export const NoteInput: React.FC<NoteInputProps> = ({
   embedded = false,
 }) => {
   const textInput = (
-    <TextInput
-      style={styles.noteInput}
-      value={value}
-      onChangeText={onChange}
-      placeholder={placeholder}
-      placeholderTextColor={theme.colors.textTertiary}
-      multiline
-      numberOfLines={4}
-      returnKeyType="default"
-    />
+      <TextInput
+        style={styles.noteInput}
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={theme.colors.textTertiary}
+        multiline
+        numberOfLines={4}
+        returnKeyType="default"
+      />
   );
 
   if (embedded) {

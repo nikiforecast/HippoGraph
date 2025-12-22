@@ -17,6 +17,8 @@ interface UnitValueInputProps {
   decimalPlaces?: number; // Number of decimal places (for DistanceInput)
   placeholder?: string; // Placeholder text (for DistanceInput)
   unitSuffix?: string; // Unit suffix to display (for DistanceInput)
+  disabled?: boolean; // Disable the input (for DistanceInput)
+  displayValue?: string; // Formatted display value (for DistanceInput)
 }
 
 export const UnitValueInput: React.FC<UnitValueInputProps> = ({
@@ -29,6 +31,8 @@ export const UnitValueInput: React.FC<UnitValueInputProps> = ({
   decimalPlaces = 2,
   placeholder = '0.00',
   unitSuffix = '',
+  disabled = false,
+  displayValue,
 }) => {
   // Special handling for all unit types in record mode: use DistanceInput component
   if (isRecordMode) {
@@ -40,6 +44,8 @@ export const UnitValueInput: React.FC<UnitValueInputProps> = ({
         allowDecimals={allowDecimals}
         decimalPlaces={decimalPlaces}
         unitSuffix={unitSuffix}
+        disabled={disabled}
+        displayValue={displayValue}
       />
     );
   }

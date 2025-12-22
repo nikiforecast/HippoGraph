@@ -51,9 +51,6 @@ export const BottomModal: React.FC<BottomModalProps> = ({
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(300)).current;
 
-  useEffect(() => {
-    console.log(`BottomModal (${title}) rendering, visible:`, visible);
-  }, [visible, title]);
 
   // Animation for modal opening
   useEffect(() => {

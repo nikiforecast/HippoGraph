@@ -23,11 +23,6 @@ import {Event, EventType, UnitType, ValueConfig, RatingSubType, VolumeUnit, Spec
 import {ValueConfigCard, NoteInput} from '../components/ValueInputs';
 import {getShortUnitLabel} from '../constants/unitConstants';
 import {formatDate, formatTime} from '../utils/eventUtils';
-import DurationPicker from '../components/DurationPicker';
-import VolumePicker from '../components/VolumePicker';
-import DistancePicker from '../components/DistancePicker';
-import WeightPicker from '../components/WeightPicker';
-import HeightPicker from '../components/HeightPicker';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const ITEM_WIDTH = 140; // Fixed width for each card
@@ -297,6 +292,26 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
           
           selectedType.valueConfigs.forEach(config => {
             const value = event.values?.[config.id];
+            if (value === undefined || value === null) {
+              // No value stored for this config
+              if (config.unitType === 'duration') {
+                loadedDurations[config.id] = {hours: '', minutes: '', seconds: ''};
+              } else if (config.unitType === 'volume') {
+                loadedVolumes[config.id] = {value: '', unit: (config.specificUnit as VolumeUnit) || 'ml'};
+              } else if (config.unitType === 'distance') {
+                loadedDistances[config.id] = {value: '', unit: (config.specificUnit as DistanceUnit) || 'metres'};
+              } else if (config.unitType === 'weight') {
+                loadedWeights[config.id] = {value: '', unit: (config.specificUnit as WeightUnit) || 'kg'};
+              } else if (config.unitType === 'height') {
+                loadedHeights[config.id] = {value: '', unit: (config.specificUnit as HeightUnit) || 'metric'};
+              } else if (config.unitType === 'measurements') {
+                loadedMeasurements[config.id] = '';
+              } else {
+                loadedValues[config.id] = '';
+              }
+              return;
+            }
+            
             if (config.unitType === 'duration' && value) {
               const totalMinutes = parseFloat(value.toString());
               const h = Math.floor(totalMinutes / 60);
@@ -369,7 +384,16 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               else if (unit === 'feet') displayValue = numValue / 30.48;
               loadedMeasurements[config.id] = displayValue.toString();
               loadedValues[config.id] = '';
+            } else if (config.unitType === 'speed' && value) {
+              // Speed/pace values are stored as numbers (e.g., minutes per km)
+              const numValue = parseFloat(value.toString());
+              loadedValues[config.id] = numValue > 0 ? numValue.toString() : '';
+            } else if (config.valueType === 'custom' && config.customValueConfig?.selectionType === 'number' && value) {
+              // Custom number values (heart rate, cadence, calories, etc.)
+              const numValue = parseFloat(value.toString());
+              loadedValues[config.id] = numValue > 0 ? numValue.toString() : '';
             } else {
+              // Other value types (rating, traffic_lights, text, etc.)
               loadedValues[config.id] = value?.toString() || '';
             }
           });
@@ -671,9 +695,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   }, [visible, eventTypes, selectedTypeId]);
 
   const handleTypeScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    // Only update selection if already initialized
-    if (!hasInitialized.current) return;
-    
     const scrollX = event.nativeEvent.contentOffset.x;
     const itemSpacing = ITEM_WIDTH + ITEM_SPACING;
     
@@ -705,9 +726,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   };
 
   const handleTypeScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    // Only snap if already initialized
-    if (!hasInitialized.current) return;
-    
     const scrollX = event.nativeEvent.contentOffset.x;
     const itemSpacing = ITEM_WIDTH + ITEM_SPACING;
     
@@ -731,7 +749,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
       const currentX = scrollX;
       
       // Only snap if we're not already at the target (within a small threshold)
-      if (Math.abs(currentX - targetX) > 1) {
+      // Skip snapping during initial positioning to avoid interference
+      if (Math.abs(currentX - targetX) > 1 && hasInitialized.current) {
         // Use instant snap for last item to avoid delay, animated for others
         const isLastItem = clampedIndex === eventTypes.length - 1;
         typeScrollViewRef.current.scrollTo({
@@ -1144,6 +1163,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                     onScroll={handleTypeScroll}
                     onMomentumScrollEnd={handleTypeScrollEnd}
                     scrollEventThrottle={16}
+                    nestedScrollEnabled={true}
+                    directionalLockEnabled={true}
                     style={styles.typeScrollView}>
                     {eventTypes.map((type, index) => (
                       <View
@@ -1486,506 +1507,6 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         );
                       })}
                     </View>
-                  );
-                }
-                // Legacy single value support
-                if (selectedType?.valueType && selectedType.valueType !== 'none') {
-                  return (
-                    <View style={styles.section}>
-                  {(() => {
-                    const selectedType = eventTypes.find(t => t.id === selectedTypeId);
-                    const valueType = selectedType?.valueType;
-                    
-                    if (valueType === 'units') {
-                      // If the event type has a configured unit type, use it and don't show selector
-                      const configuredUnitType = selectedType?.unitType;
-                      
-                      if (configuredUnitType) {
-                        // Special handling for duration
-                        if (configuredUnitType === 'duration') {
-                          const hasValue = (parseInt(hours) || 0) > 0 || (parseInt(minutes) || 0) > 0 || (parseInt(seconds) || 0) > 0;
-                          const handleDone = () => {
-                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                              setDoneClicked({...doneClicked, 'legacy-duration': true});
-                              setTimeout(() => {
-                                mainScrollViewRef.current?.scrollTo({
-                                  y: noteInputPosition.current - 20,
-                                  animated: true,
-                                });
-                              }, 100);
-                            }
-                          };
-                          return (
-                            <Card padding="md" style={styles.valueConfigCard}>
-                              <View style={styles.valueConfigCardHeader}>
-                                <Text variant="label" style={styles.unitTypeLabel}>
-                                  Duration
-                                </Text>
-                                {isRecordMode && (
-                                  <TouchableOpacity
-                                    onPress={handleDone}
-                                    disabled={!hasValue}
-                                    style={[
-                                      styles.doneButton,
-                                      !hasValue && styles.doneButtonDisabled
-                                    ]}>
-                                    <Text 
-                                      variant="body" 
-                                      bold 
-                                      color={hasValue ? "primary" : "textTertiary"}>
-                                      {doneClicked['legacy-duration'] ? '✓' : 'Done'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                )}
-                              </View>
-                              <DurationPicker
-                                hours={hours}
-                                minutes={minutes}
-                                seconds={seconds}
-                                onHoursChange={setHours}
-                                onMinutesChange={setMinutes}
-                                onSecondsChange={setSeconds}
-                              />
-                            </Card>
-                          );
-                        }
-                        
-                        // Special handling for volume
-                        if (configuredUnitType === 'volume') {
-                          const hasValue = (parseFloat(volumeValue) || 0) > 0;
-                          const handleDone = () => {
-                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                              setDoneClicked({...doneClicked, 'legacy-volume': true});
-                              setTimeout(() => {
-                                mainScrollViewRef.current?.scrollTo({
-                                  y: noteInputPosition.current - 20,
-                                  animated: true,
-                                });
-                              }, 100);
-                            }
-                          };
-                          return (
-                            <Card padding="md" style={styles.valueConfigCard}>
-                              <View style={styles.valueConfigCardHeader}>
-                                <Text variant="label" style={styles.unitTypeLabel}>
-                                  Volume
-                                </Text>
-                                {isRecordMode && (
-                                  <TouchableOpacity
-                                    onPress={handleDone}
-                                    disabled={!hasValue}
-                                    style={[
-                                      styles.doneButton,
-                                      !hasValue && styles.doneButtonDisabled
-                                    ]}>
-                                    <Text 
-                                      variant="body" 
-                                      bold 
-                                      color={hasValue ? "primary" : "textTertiary"}>
-                                      {doneClicked['legacy-volume'] ? '✓' : 'Done'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                )}
-                              </View>
-                              <VolumePicker
-                                value={volumeValue}
-                                unit={volumeUnit}
-                                onValueChange={setVolumeValue}
-                                onUnitChange={setVolumeUnit}
-                              />
-                            </Card>
-                          );
-                        }
-                        
-                        // Special handling for distance
-                        if (configuredUnitType === 'distance') {
-                          const hasValue = (parseFloat(distanceValue) || 0) > 0;
-                          const handleDone = () => {
-                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                              setDoneClicked({...doneClicked, 'legacy-distance': true});
-                              setTimeout(() => {
-                                mainScrollViewRef.current?.scrollTo({
-                                  y: noteInputPosition.current - 20,
-                                  animated: true,
-                                });
-                              }, 100);
-                            }
-                          };
-                          return (
-                            <Card padding="md" style={styles.valueConfigCard}>
-                              <View style={styles.valueConfigCardHeader}>
-                                <Text variant="label" style={styles.unitTypeLabel}>
-                                  Distance
-                                </Text>
-                                {isRecordMode && (
-                                  <TouchableOpacity
-                                    onPress={handleDone}
-                                    disabled={!hasValue}
-                                    style={[
-                                      styles.doneButton,
-                                      !hasValue && styles.doneButtonDisabled
-                                    ]}>
-                                    <Text 
-                                      variant="body" 
-                                      bold 
-                                      color={hasValue ? "primary" : "textTertiary"}>
-                                      {doneClicked['legacy-distance'] ? '✓' : 'Done'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                )}
-                              </View>
-                              <DistancePicker
-                                value={distanceValue}
-                                unit={distanceUnit}
-                                onValueChange={setDistanceValue}
-                                onUnitChange={setDistanceUnit}
-                              />
-                            </Card>
-                          );
-                        }
-                        
-                        // Special handling for weight
-                        if (configuredUnitType === 'weight') {
-                          const hasValue = (parseFloat(weightValue) || 0) > 0;
-                          const handleDone = () => {
-                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                              setDoneClicked({...doneClicked, 'legacy-weight': true});
-                              setTimeout(() => {
-                                mainScrollViewRef.current?.scrollTo({
-                                  y: noteInputPosition.current - 20,
-                                  animated: true,
-                                });
-                              }, 100);
-                            }
-                          };
-                          return (
-                            <Card padding="md" style={styles.valueConfigCard}>
-                              <View style={styles.valueConfigCardHeader}>
-                                <Text variant="label" style={styles.unitTypeLabel}>
-                                  Weight
-                                </Text>
-                                {isRecordMode && (
-                                  <TouchableOpacity
-                                    onPress={handleDone}
-                                    disabled={!hasValue}
-                                    style={[
-                                      styles.doneButton,
-                                      !hasValue && styles.doneButtonDisabled
-                                    ]}>
-                                    <Text 
-                                      variant="body" 
-                                      bold 
-                                      color={hasValue ? "primary" : "textTertiary"}>
-                                      {doneClicked['legacy-weight'] ? '✓' : 'Done'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                )}
-                              </View>
-                              <WeightPicker
-                                value={weightValue}
-                                unit={weightUnit}
-                                onValueChange={setWeightValue}
-                                onUnitChange={setWeightUnit}
-                              />
-                            </Card>
-                          );
-                        }
-                        
-                        // Special handling for height
-                        if (configuredUnitType === 'height') {
-                          const hasValue = (parseFloat(heightValue) || 0) > 0;
-                          const handleDone = () => {
-                            if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                              setDoneClicked({...doneClicked, 'legacy-height': true});
-                              setTimeout(() => {
-                                mainScrollViewRef.current?.scrollTo({
-                                  y: noteInputPosition.current - 20,
-                                  animated: true,
-                                });
-                              }, 100);
-                            }
-                          };
-                          return (
-                            <Card padding="md" style={styles.valueConfigCard}>
-                              <View style={styles.valueConfigCardHeader}>
-                                <Text variant="label" style={styles.unitTypeLabel}>
-                                  Height
-                                </Text>
-                                {isRecordMode && (
-                                  <TouchableOpacity
-                                    onPress={handleDone}
-                                    disabled={!hasValue}
-                                    style={[
-                                      styles.doneButton,
-                                      !hasValue && styles.doneButtonDisabled
-                                    ]}>
-                                    <Text 
-                                      variant="body" 
-                                      bold 
-                                      color={hasValue ? "primary" : "textTertiary"}>
-                                      {doneClicked['legacy-height'] ? '✓' : 'Done'}
-                                    </Text>
-                                  </TouchableOpacity>
-                                )}
-                              </View>
-                              <HeightPicker
-                                value={heightValue}
-                                unit={heightUnit}
-                                onValueChange={setHeightValue}
-                                onUnitChange={setHeightUnit}
-                              />
-                            </Card>
-                          );
-                        }
-                        
-                        // Other unit types - just show the value input
-                        const unitLabel = (configuredUnitType as string).charAt(0).toUpperCase() + (configuredUnitType as string).slice(1);
-                        const hasValue = eventValue && eventValue.trim() !== '';
-                        const handleDone = () => {
-                          if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                            setDoneClicked({...doneClicked, 'legacy-other-unit': true});
-                            setTimeout(() => {
-                              mainScrollViewRef.current?.scrollTo({
-                                y: noteInputPosition.current - 20,
-                                animated: true,
-                              });
-                            }, 100);
-                          }
-                        };
-                        
-                        return (
-                          <Card padding="md" style={styles.valueConfigCard}>
-                            <View style={styles.valueConfigCardHeader}>
-                              <Text variant="label" style={styles.unitTypeLabel}>
-                                {unitLabel}
-                              </Text>
-                              {isRecordMode && (
-                                <TouchableOpacity
-                                  onPress={handleDone}
-                                  disabled={!hasValue}
-                                  style={[
-                                    styles.doneButton,
-                                    !hasValue && styles.doneButtonDisabled
-                                  ]}>
-                                  <Text 
-                                    variant="body" 
-                                    bold 
-                                    color={hasValue ? "primary" : "textTertiary"}>
-                                    {doneClicked['legacy-other-unit'] ? '✓' : 'Done'}
-                                  </Text>
-                                </TouchableOpacity>
-                              )}
-                            </View>
-                            <TextInput
-                              style={styles.valueInput}
-                              value={eventValue}
-                              onChangeText={setEventValue}
-                              placeholder={`Enter ${unitLabel.toLowerCase()}...`}
-                              placeholderTextColor={theme.colors.textTertiary}
-                              keyboardType="numeric"
-                              returnKeyType="done"
-                            />
-                          </Card>
-                        );
-                      } else {
-                        // Legacy: Show unit type selector for event types without configured unit type
-                      const unitTypes: {value: UnitType, label: string}[] = [
-                        {value: 'volume', label: 'Volume'},
-                          {value: 'duration', label: 'Duration'},
-                        {value: 'distance', label: 'Distance'},
-                        {value: 'weight', label: 'Weight'},
-                        {value: 'height', label: 'Height'},
-                      ];
-                      const hasValue = eventValue && eventValue.trim() !== '';
-                      const handleDone = () => {
-                        if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                          setDoneClicked({...doneClicked, 'legacy-selector': true});
-                          setTimeout(() => {
-                            mainScrollViewRef.current?.scrollTo({
-                              y: noteInputPosition.current - 20,
-                              animated: true,
-                            });
-                          }, 100);
-                        }
-                      };
-                      
-                      return (
-                        <Card padding="md" style={styles.valueConfigCard}>
-                          <View style={styles.valueConfigCardHeader}>
-                            <Text variant="label" style={styles.unitTypeLabel}>
-                              Value
-                            </Text>
-                            {isRecordMode && (
-                              <TouchableOpacity
-                                onPress={handleDone}
-                                disabled={!hasValue}
-                                style={[
-                                  styles.doneButton,
-                                  !hasValue && styles.doneButtonDisabled
-                                ]}>
-                                <Text 
-                                  variant="body" 
-                                  bold 
-                                  color={hasValue ? "primary" : "textTertiary"}>
-                                  {doneClicked['legacy-selector'] ? '✓' : 'Done'}
-                                </Text>
-                              </TouchableOpacity>
-                            )}
-                          </View>
-                          <View style={styles.unitTypeSelector}>
-                            {unitTypes.map(ut => (
-                              <TouchableOpacity
-                                key={ut.value}
-                                style={[
-                                  styles.unitTypePill,
-                                  selectedUnitType === ut.value && styles.unitTypePillSelected,
-                                ]}
-                                onPress={() => setSelectedUnitType(ut.value)}>
-                                <Text 
-                                  style={[
-                                    styles.unitTypePillText,
-                                    selectedUnitType === ut.value && styles.unitTypePillTextSelected,
-                                  ]}>
-                                  {ut.label}
-                                </Text>
-                              </TouchableOpacity>
-                            ))}
-                          </View>
-                          <TextInput
-                            style={styles.valueInput}
-                            value={eventValue}
-                            onChangeText={setEventValue}
-                            placeholder="Enter value..."
-                            placeholderTextColor={theme.colors.textTertiary}
-                            keyboardType="numeric"
-                            returnKeyType="done"
-                          />
-                        </Card>
-                      );
-                      }
-                    }
-                    
-                    if (valueType === 'rating') {
-                      const selectedRating = eventValue ? parseInt(eventValue) : 0;
-                      const hasValue = selectedRating > 0;
-                      const handleDone = () => {
-                        if (isRecordMode && mainScrollViewRef.current && hasValue) {
-                          setDoneClicked({...doneClicked, 'legacy-rating': true});
-                          setTimeout(() => {
-                            mainScrollViewRef.current?.scrollTo({
-                              y: noteInputPosition.current - 20,
-                              animated: true,
-                            });
-                          }, 100);
-                        }
-                      };
-                      return (
-                        <Card padding="md" style={styles.valueConfigCard}>
-                          <View style={styles.valueConfigCardHeader}>
-                            <Text variant="label" style={styles.unitTypeLabel}>
-                              Rating
-                            </Text>
-                            {isRecordMode && (
-                              <TouchableOpacity
-                                onPress={handleDone}
-                                disabled={!hasValue}
-                                style={[
-                                  styles.doneButton,
-                                  !hasValue && styles.doneButtonDisabled
-                                ]}>
-                                <Text 
-                                  variant="body" 
-                                  bold 
-                                  color={hasValue ? "primary" : "textTertiary"}>
-                                  {doneClicked['legacy-rating'] ? '✓' : 'Done'}
-                                </Text>
-                              </TouchableOpacity>
-                            )}
-                          </View>
-                          <View style={styles.starRatingContainer}>
-                            {(() => {
-                              const starScales = getStarScales('legacy-rating');
-                              
-                              const animateStar = (index: number) => {
-                                Animated.sequence([
-                                  Animated.timing(starScales[index], {
-                                    toValue: 1.3,
-                                    duration: 100,
-                                    useNativeDriver: true,
-                                  }),
-                                  Animated.timing(starScales[index], {
-                                    toValue: 1,
-                                    duration: 100,
-                                    useNativeDriver: true,
-                                  }),
-                                ]).start();
-                              };
-                              
-                              return (
-                                <>
-                                  {[1, 2, 3, 4, 5].map((star, index) => {
-                                    const isSelected = star <= selectedRating;
-                                    return (
-                                      <TouchableOpacity
-                                        key={star}
-                                        onPress={() => {
-                                          setEventValue(star.toString());
-                                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                                          animateStar(index);
-                                        }}
-                                        activeOpacity={0.7}>
-                                        <Animated.Text 
-                                          style={[
-                                            styles.star,
-                                            isSelected ? styles.starFilled : styles.starOutline,
-                                            { transform: [{ scale: starScales[index] }] }
-                                          ]}>
-                                          {isSelected ? '★' : '☆'}
-                                        </Animated.Text>
-                                      </TouchableOpacity>
-                                    );
-                                  })}
-                                </>
-                              );
-                            })()}
-                          </View>
-                        </Card>
-                      );
-                    }
-                    
-                    if (valueType === 'traffic_lights') {
-                      const trafficLights = [
-                        {value: 'Red', color: '#EF4444'},
-                        {value: 'Amber', color: '#F59E0B'},
-                        {value: 'Green', color: '#10B981'},
-                      ];
-                      return (
-                        <View style={styles.ragSelector}>
-                          {trafficLights.map(light => (
-                            <TouchableOpacity
-                              key={light.value}
-                              style={[
-                                styles.ragOption,
-                                {borderColor: light.color},
-                                eventValue === light.value && {backgroundColor: light.color},
-                              ]}
-                              onPress={() => setEventValue(light.value)}>
-                              <Text 
-                                style={[
-                                  styles.ragOptionText,
-                                  eventValue === light.value && styles.ragOptionTextSelected,
-                                ]}>
-                                {light.value}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                      );
-                    }
-                    
-                    return null;
-                  })()}
-                </View>
                   );
                 }
                 return null;

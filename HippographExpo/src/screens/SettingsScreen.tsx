@@ -1,5 +1,5 @@
 import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch} from 'react-native';
+import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch, ActivityIndicator, TextInput} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
@@ -7,6 +7,53 @@ import {Card, Text, theme, Tabs, Button} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType} from '../types';
 import CreateEventTypeModal from './CreateEventTypeModal';
+
+// Lazy load StravaService to avoid breaking app if native modules aren't available
+let StravaService: any = null;
+let StravaServiceLoadError: Error | null = null;
+
+const loadStravaService = async () => {
+  if (StravaServiceLoadError) {
+    // Return mock service if we've already failed to load
+    return {
+      isConnected: async () => false,
+      getAthlete: async () => null,
+      getLastSync: async () => null,
+      authenticate: async () => ({
+        success: false,
+        error: 'Strava integration requires native modules. The app needs to be rebuilt with native code. Run: npx expo run:ios',
+      }),
+      disconnect: async () => {},
+      syncActivities: async () => ({synced: 0, errors: 0}),
+    };
+  }
+  
+  if (!StravaService) {
+    try {
+      StravaService = (await import('../services/StravaService')).default;
+    } catch (error: any) {
+      console.warn('StravaService not available:', error);
+      StravaServiceLoadError = error;
+      // Return a mock service that indicates it's not available
+      return {
+        isConnected: async () => false,
+        getAthlete: async () => null,
+        getLastSync: async () => null,
+        authenticate: async () => ({
+          success: false,
+          error: 'Strava integration requires native modules. The app needs to be rebuilt with native code. Run: npx expo run:ios',
+        }),
+        authenticateWithCode: async () => ({
+          success: false,
+          error: 'Strava integration requires native modules.',
+        }),
+        disconnect: async () => {},
+        syncActivities: async () => ({synced: 0, errors: 0}),
+      };
+    }
+  }
+  return StravaService;
+};
 
 interface SettingsScreenProps {
   onBack?: () => void;
@@ -18,11 +65,204 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const [editingEventType, setEditingEventType] = useState<EventType | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<'preset' | 'custom'>('custom');
   const [enabledEventTypes, setEnabledEventTypes] = useState<Set<string>>(new Set());
+  const [stravaConnected, setStravaConnected] = useState(false);
+  const [stravaAthlete, setStravaAthlete] = useState<any>(null);
+  const [stravaLoading, setStravaLoading] = useState(false);
+  const [stravaSyncing, setStravaSyncing] = useState(false);
+  const [lastSync, setLastSync] = useState<number | null>(null);
+  const [showCodeInput, setShowCodeInput] = useState(false);
+  const [authCode, setAuthCode] = useState('');
 
   useEffect(() => {
     loadEventTypes();
     loadEnabledEventTypes();
+    checkStravaConnection();
   }, []);
+
+  // Validate lastSync timestamp whenever it changes or component mounts
+  useEffect(() => {
+    if (lastSync) {
+      const now = Date.now();
+      if (lastSync > now) {
+        console.warn(`Invalid future timestamp detected: ${new Date(lastSync).toISOString()} (now: ${new Date(now).toISOString()}), clearing it`);
+        setLastSync(null);
+        // Also clear it from storage
+        loadStravaService().then(service => {
+          if (service && service.clearLastSync) {
+            service.clearLastSync().catch((err: any) => console.error('Error clearing last sync:', err));
+          }
+        }).catch((err: any) => console.error('Error loading Strava service:', err));
+      }
+    }
+  }, [lastSync]);
+
+  const checkStravaConnection = async () => {
+    try {
+      const service = await loadStravaService();
+      if (!service) {
+        // Service not available - native modules not loaded
+        setStravaConnected(false);
+        return;
+      }
+      const connected = await service.isConnected();
+      setStravaConnected(connected);
+      if (connected) {
+        const athlete = await service.getAthlete();
+        setStravaAthlete(athlete);
+        const syncTime = await service.getLastSync();
+        // getLastSync() now validates and clears invalid timestamps, so syncTime should be null if invalid
+        // Also validate here as a safety check
+        if (syncTime && syncTime > Date.now()) {
+          console.warn('Invalid future timestamp detected in UI, clearing it');
+          setLastSync(null);
+          // Clear it from storage too
+          if (service.clearLastSync) {
+            await service.clearLastSync();
+          }
+        } else {
+          setLastSync(syncTime);
+        }
+      }
+    } catch (error: any) {
+      console.error('Error checking Strava connection:', error);
+      // If it's a native module error, don't show it as connected
+      if (error?.message?.includes('native module') || error?.message?.includes('Cannot find native module')) {
+        setStravaConnected(false);
+      }
+    }
+  };
+
+  const handleConnectStrava = async () => {
+    setStravaLoading(true);
+    try {
+      const service = await loadStravaService();
+      const result = await service.authenticate();
+      if (result.success) {
+        await checkStravaConnection();
+        Alert.alert('Success', 'Successfully connected to Strava!');
+        setShowCodeInput(false);
+      } else if (result.needsManualCode) {
+        // Show manual code entry UI
+        setShowCodeInput(true);
+        Alert.alert(
+          'Enter authorization code',
+          'After authorizing in Strava, you\'ll be redirected to a page with a code in the URL. Copy the code and paste it here.',
+          [{text: 'OK'}]
+        );
+      } else {
+        Alert.alert('Connection failed', result.error || 'Failed to connect to Strava');
+      }
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to connect to Strava');
+    } finally {
+      setStravaLoading(false);
+    }
+  };
+
+  const handleSubmitCode = async () => {
+    if (!authCode.trim()) {
+      Alert.alert('Error', 'Please enter the authorization code');
+      return;
+    }
+
+    setStravaLoading(true);
+    try {
+      const service = await loadStravaService();
+      const result = await service.authenticateWithCode(authCode);
+      if (result.success) {
+        await checkStravaConnection();
+        Alert.alert('Success', 'Successfully connected to Strava!');
+        setShowCodeInput(false);
+        setAuthCode('');
+      } else {
+        Alert.alert('Connection failed', result.error || 'Failed to connect to Strava');
+      }
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to connect to Strava');
+    } finally {
+      setStravaLoading(false);
+    }
+  };
+
+  const handleDisconnectStrava = () => {
+    Alert.alert(
+      'Disconnect Strava',
+      'Are you sure you want to disconnect your Strava account?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Disconnect',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const service = await loadStravaService();
+              await service.disconnect();
+              setStravaConnected(false);
+              setStravaAthlete(null);
+              setLastSync(null);
+              Alert.alert('Success', 'Disconnected from Strava');
+            } catch (error: any) {
+              Alert.alert('Error', error.message || 'Failed to disconnect');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleSyncStrava = async () => {
+    setStravaSyncing(true);
+    try {
+      const service = await loadStravaService();
+      const result = await service.syncActivities();
+      await checkStravaConnection();
+      await loadEventTypes(); // Reload event types in case new ones were created
+      
+      if (result.errors > 0) {
+        Alert.alert(
+          'Sync complete',
+          `Synced ${result.synced} activities. ${result.errors} errors occurred.`,
+        );
+      } else {
+        Alert.alert('Success', `Successfully synced ${result.synced} activities from Strava!`);
+      }
+    } catch (error: any) {
+      Alert.alert('Sync failed', error.message || 'Failed to sync activities from Strava');
+    } finally {
+      setStravaSyncing(false);
+    }
+  };
+
+  const formatLastSync = (timestamp: number | null): string => {
+    if (!timestamp) return 'Never';
+    
+    // Convert to number if it's a string
+    const ts = typeof timestamp === 'string' ? parseInt(timestamp, 10) : timestamp;
+    if (isNaN(ts) || ts === 0) return 'Never';
+    
+    const now = Date.now();
+    
+    // Validate timestamp is not in the future
+    if (ts > now) {
+      console.warn(`formatLastSync: Future timestamp detected: ${ts} (${new Date(ts).toISOString()}), returning 'Never'`);
+      // Clear it from state
+      setLastSync(null);
+      return 'Never';
+    }
+    
+    const date = new Date(ts);
+    const diffMs = now - ts;
+    const diffMins = Math.floor(diffMs / 60000);
+    
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    return date.toLocaleDateString();
+  };
 
   const loadEventTypes = async () => {
     const types = await StorageService.getEventTypes();
@@ -314,6 +554,98 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
           )}
         </View>
 
+        {/* Strava Integration Section */}
+        <View style={styles.section}>
+          <Text variant="label" style={styles.sectionTitle}>
+            Strava integration
+          </Text>
+          <Card padding="md" style={styles.appSettingsCard}>
+            {stravaConnected ? (
+              <>
+                {stravaAthlete && (
+                  <View style={styles.stravaInfo}>
+                    <Text variant="body" style={styles.stravaName}>
+                      Connected as {stravaAthlete.firstname} {stravaAthlete.lastname}
+                    </Text>
+                    <Text variant="body" color="textSecondary" style={styles.stravaLastSync}>
+                      Last synced: {formatLastSync(lastSync)}
+                    </Text>
+                  </View>
+                )}
+                <View style={styles.stravaActions}>
+                  <Button
+                    title={stravaSyncing ? 'Syncing...' : 'Sync activities'}
+                    onPress={handleSyncStrava}
+                    variant="primary"
+                    size="medium"
+                    disabled={stravaSyncing}
+                    style={styles.stravaButton}
+                  />
+                  <Button
+                    title="Disconnect"
+                    onPress={handleDisconnectStrava}
+                    variant="outline"
+                    size="medium"
+                    style={styles.stravaButton}
+                  />
+                </View>
+              </>
+            ) : (
+              <View style={styles.stravaConnect}>
+                <Text variant="body" color="textSecondary" style={styles.stravaDescription}>
+                  Connect your Strava account to automatically sync running and cycling activities
+                </Text>
+                {!showCodeInput ? (
+                  <Button
+                    title={stravaLoading ? 'Connecting...' : 'Connect Strava'}
+                    onPress={handleConnectStrava}
+                    variant="primary"
+                    size="medium"
+                    disabled={stravaLoading}
+                    fullWidth
+                    style={styles.stravaButton}
+                  />
+                ) : (
+                  <View style={styles.codeInputContainer}>
+                    <Text variant="body" color="textSecondary" style={styles.codeInstructions}>
+                      After authorizing in Strava, copy the code from the URL (the part after "code=") and paste it here:
+                    </Text>
+                    <TextInput
+                      style={styles.codeInput}
+                      value={authCode}
+                      onChangeText={setAuthCode}
+                      placeholder="Paste authorization code here"
+                      placeholderTextColor={theme.colors.textTertiary}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <View style={styles.codeButtons}>
+                      <Button
+                        title="Cancel"
+                        onPress={() => {
+                          setShowCodeInput(false);
+                          setAuthCode('');
+                        }}
+                        variant="outline"
+                        size="medium"
+                        style={styles.codeButton}
+                      />
+                      <Button
+                        title={stravaLoading ? 'Connecting...' : 'Submit code'}
+                        onPress={handleSubmitCode}
+                        variant="primary"
+                        size="medium"
+                        disabled={stravaLoading || !authCode.trim()}
+                        style={styles.codeButton}
+                      />
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+          </Card>
+        </View>
+
         {/* App Settings Section */}
         <View style={styles.section}>
           <Text variant="label" style={styles.sectionTitle}>
@@ -487,6 +819,52 @@ const styles = StyleSheet.create({
   },
   appSettingsDescription: {
     fontSize: theme.typography.fontSize.sm,
+  },
+  stravaInfo: {
+    marginBottom: theme.spacing.md,
+  },
+  stravaName: {
+    marginBottom: theme.spacing.xs,
+  },
+  stravaLastSync: {
+    fontSize: theme.typography.fontSize.sm,
+  },
+  stravaActions: {
+    gap: theme.spacing.sm,
+  },
+  stravaConnect: {
+    gap: theme.spacing.md,
+  },
+  stravaDescription: {
+    marginBottom: theme.spacing.sm,
+    fontSize: theme.typography.fontSize.sm,
+  },
+  stravaButton: {
+    marginTop: theme.spacing.xs,
+  },
+  codeInputContainer: {
+    gap: theme.spacing.md,
+    marginTop: theme.spacing.sm,
+  },
+  codeInstructions: {
+    fontSize: theme.typography.fontSize.sm,
+    marginBottom: theme.spacing.xs,
+  },
+  codeInput: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.md,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+  },
+  codeButtons: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  codeButton: {
+    flex: 1,
   },
 });
 

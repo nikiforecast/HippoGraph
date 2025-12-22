@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {View, TouchableOpacity, StyleSheet, ViewStyle, Animated, LayoutChangeEvent, Easing} from 'react-native';
 import {theme} from '../theme';
 import {Text} from './Text';
@@ -31,49 +31,54 @@ export const Tabs: React.FC<TabsProps> = ({
 }) => {
   const activeIndex = tabs.findIndex(tab => tab.key === activeTab);
   const slideAnim = useRef(new Animated.Value(0)).current;
-  const [tabLayouts, setTabLayouts] = useState<{x: number; width: number}[]>([]);
+  const [containerWidth, setContainerWidth] = useState<number>(0);
   const prevIndexRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (tabLayouts.length > 0 && activeIndex >= 0) {
-      const targetPosition = tabLayouts[activeIndex].x;
+  // Calculate position immediately based on activeIndex and container width
+  // Since tabs use flex: 1, they're equal width
+  const tabWidth = containerWidth > 0 ? containerWidth / tabs.length : 0;
+  const targetPosition = activeIndex >= 0 ? activeIndex * tabWidth : 0;
+
+  // Immediately update indicator position when activeTab changes
+  useLayoutEffect(() => {
+    if (activeIndex >= 0 && containerWidth > 0) {
+      const newPosition = activeIndex * tabWidth;
       
-      // If this is the first render, set position without animation
       if (prevIndexRef.current === null) {
-        slideAnim.setValue(targetPosition);
+        // First render - set without animation
+        slideAnim.setValue(newPosition);
         prevIndexRef.current = activeIndex;
       } else if (prevIndexRef.current !== activeIndex) {
-        // Animate to new position
+        // Tab changed - animate immediately on native thread
+        slideAnim.stopAnimation();
         Animated.timing(slideAnim, {
-          toValue: targetPosition,
-          duration: 300,
+          toValue: newPosition,
+          duration: 200,
           easing: Easing.bezier(0.25, 0.1, 0.25, 1),
-          useNativeDriver: false,
+          useNativeDriver: true,
         }).start();
         prevIndexRef.current = activeIndex;
       }
     }
-  }, [activeIndex, tabLayouts, slideAnim]);
+  }, [activeIndex, containerWidth, tabWidth, slideAnim]);
 
-  const handleTabLayout = (index: number, event: LayoutChangeEvent) => {
-    const {x, width} = event.nativeEvent.layout;
-    setTabLayouts(prev => {
-      const newLayouts = [...prev];
-      newLayouts[index] = {x, width};
-      return newLayouts;
-    });
+  const handleContainerLayout = (event: LayoutChangeEvent) => {
+    const {width} = event.nativeEvent.layout;
+    if (width > 0 && width !== containerWidth) {
+      setContainerWidth(width);
+    }
   };
 
-  const indicatorWidth = tabLayouts[activeIndex]?.width || 0;
-
   return (
-    <View style={[styles.container, style]}>
-      {tabLayouts.length > 0 && (
+    <View 
+      style={[styles.container, style]}
+      onLayout={handleContainerLayout}>
+      {containerWidth > 0 && (
         <Animated.View
           style={[
             styles.activeIndicator,
             {
-              width: indicatorWidth,
+              width: tabWidth,
               transform: [{translateX: slideAnim}],
             },
           ]}
@@ -83,10 +88,11 @@ export const Tabs: React.FC<TabsProps> = ({
         const isActive = tab.key === activeTab;
         return (
           <TouchableOpacity
-            key={tab.key}
+            key={`tab-${tab.key}`}
             style={styles.tab}
-            onPress={() => onTabChange(tab.key)}
-            onLayout={(event) => handleTabLayout(index, event)}
+            onPress={() => {
+              onTabChange(tab.key);
+            }}
             activeOpacity={0.7}>
             <Text
               variant="label"

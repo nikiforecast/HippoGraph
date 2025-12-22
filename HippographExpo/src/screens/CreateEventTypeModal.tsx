@@ -142,6 +142,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [selectionTypeExpanded, setSelectionTypeExpanded] = useState(false);
   const [draggedOptionId, setDraggedOptionId] = useState<string | null>(null);
   const [dragStartY, setDragStartY] = useState(0);
+  const [draggedValueConfigId, setDraggedValueConfigId] = useState<string | null>(null);
+  const [valueConfigDragStartY, setValueConfigDragStartY] = useState(0);
   
   // State for navigation stack and value selection
   const [navigationStack, setNavigationStack] = useState<string[]>([]);
@@ -201,7 +203,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       
       // Convert legacy valueType/unitType to valueConfigs if needed
       if (eventType.valueConfigs && eventType.valueConfigs.length > 0) {
-        setValueConfigs(eventType.valueConfigs);
+        // Ensure showInList is set: first 3 are true by default, rest are false
+        const configsWithShowInList = eventType.valueConfigs.map((config, index) => ({
+          ...config,
+          showInList: config.showInList !== undefined ? config.showInList : index < 3,
+        }));
+        setValueConfigs(configsWithShowInList);
       } else if (eventType.valueType && eventType.valueType !== 'none') {
         // Convert legacy format to valueConfigs
         const convertedConfigs: ValueConfig[] = [];
@@ -265,6 +272,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
   const generateValueLabel = (valueType: ValueType, unitType?: UnitType, specificUnit?: SpecificUnit, ratingSubType?: RatingSubType): string => {
     if (valueType === 'units' && unitType) {
+      // Special case: show "Pace" instead of "Speed"
+      if (unitType === 'speed') {
+        return 'Pace';
+      }
+      // For duration, always use "Duration" regardless of specific unit
+      if (unitType === 'duration') {
+        return 'Duration';
+      }
       // If specific unit is provided, return its label
       if (specificUnit && SPECIFIC_UNITS[unitType]) {
         const specificUnitData = SPECIFIC_UNITS[unitType].find(su => su.value === specificUnit);
@@ -273,10 +288,6 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         }
       }
       // Otherwise, capitalize first letter of unit type name
-      // Special case: show "Pace" instead of "Speed"
-      if (unitType === 'speed') {
-        return 'Pace';
-      }
       const unitLabel = unitType.charAt(0).toUpperCase() + unitType.slice(1);
       return unitLabel;
     }
@@ -474,7 +485,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
       if (newConfigs.length > 0) {
         console.log('Adding new value configs:', newConfigs);
-        setValueConfigs(prev => [...prev, ...newConfigs]);
+        setValueConfigs(prev => {
+          // Set showInList: first 3 total values (including existing) are visible
+          const configsWithShowInList = newConfigs.map((config, index) => ({
+            ...config,
+            showInList: (prev.length + index) < 3, // First 3 total are visible by default
+          }));
+          return [...prev, ...configsWithShowInList];
+        });
     }
 
     // Reset form
@@ -806,14 +824,17 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   } else {
                     // Add duration value config immediately
                     const label = generateValueLabel('units', 'duration', 'minutes');
-                    const newConfig: ValueConfig = {
-                      id: Date.now().toString() + Math.random(),
-                      label,
-                      valueType: 'units',
-                      unitType: 'duration',
-                      specificUnit: 'minutes',
-                    };
-                    setValueConfigs(prev => [...prev, newConfig]);
+                    setValueConfigs(prev => {
+                      const newConfig: ValueConfig = {
+                        id: Date.now().toString() + Math.random(),
+                        label,
+                        valueType: 'units',
+                        unitType: 'duration',
+                        specificUnit: 'minutes',
+                        showInList: prev.length < 3, // First 3 are visible by default
+                      };
+                      return [...prev, newConfig];
+                    });
                   }
                   
                   // Close modal
@@ -948,13 +969,16 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           vc.id === editingValueId ? updatedConfig : vc
                         ));
                       } else {
-                        const newConfig: ValueConfig = {
-                          id: Date.now().toString() + Math.random(),
-                          label,
-                          valueType: 'rating',
-                          ratingSubType: subtype.value,
-                        };
-                        setValueConfigs(prev => [...prev, newConfig]);
+                        setValueConfigs(prev => {
+                          const newConfig: ValueConfig = {
+                            id: Date.now().toString() + Math.random(),
+                            label,
+                            valueType: 'rating',
+                            ratingSubType: subtype.value,
+                            showInList: prev.length < 3, // First 3 are visible by default
+                          };
+                          return [...prev, newConfig];
+                        });
                       }
                       
                       // Close modal
@@ -996,12 +1020,15 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   } else {
                     // Add traffic lights value config immediately
                     const label = generateValueLabel('traffic_lights');
-                    const newConfig: ValueConfig = {
-                      id: Date.now().toString() + Math.random(),
-                      label,
-                      valueType: 'traffic_lights',
-                    };
-                    setValueConfigs(prev => [...prev, newConfig]);
+                    setValueConfigs(prev => {
+                      const newConfig: ValueConfig = {
+                        id: Date.now().toString() + Math.random(),
+                        label,
+                        valueType: 'traffic_lights',
+                        showInList: prev.length < 3, // First 3 are visible by default
+                      };
+                      return [...prev, newConfig];
+                    });
                   }
                   
                   // Close modal
@@ -1062,14 +1089,17 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           vc.id === editingValueId ? updatedConfig : vc
                         ));
                       } else {
-                        const newConfig: ValueConfig = {
-                          id: Date.now().toString() + Math.random(),
-                          label,
-                          valueType: 'units',
-                          unitType: unitType,
-                          specificUnit: su.value,
-                        };
-                        setValueConfigs(prev => [...prev, newConfig]);
+                        setValueConfigs(prev => {
+                          const newConfig: ValueConfig = {
+                            id: Date.now().toString() + Math.random(),
+                            label,
+                            valueType: 'units',
+                            unitType: unitType,
+                            specificUnit: su.value,
+                            showInList: prev.length < 3, // First 3 are visible by default
+                          };
+                          return [...prev, newConfig];
+                        });
                       }
                       
                       // Close modal
@@ -1363,19 +1393,26 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
         {valueConfigs.length > 0 && (
           <GestureHandlerRootView>
           <View style={styles.valueConfigList}>
-            {valueConfigs.map(config => (
-                <Swipeable
-                  key={config.id}
-                  renderRightActions={(progress, dragX) =>
-                    renderRightActions(progress, dragX, config)
-                  }
-                  overshootRight={false}
-                  friction={1.5}
-                  rightThreshold={40}>
+            {valueConfigs.map((config, index) => {
+              const isDragging = draggedValueConfigId === config.id;
+              const cardContent = (
+                <View style={[styles.valueConfigCardWrapper, isDragging && styles.valueConfigCardDragging]}>
                   <TouchableOpacity 
                     style={styles.valueConfigCard}
-                    onPress={() => handleEditValue(config)}
-                    activeOpacity={0.7}>
+                    onPress={() => !isDragging && handleEditValue(config)}
+                    activeOpacity={0.7}
+                    disabled={isDragging}
+                    onLongPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      setDraggedValueConfigId(config.id);
+                    }}>
+                    <View style={styles.valueConfigDragHandle}>
+                      <Ionicons 
+                        name="reorder-three-outline" 
+                        size={20} 
+                        color={theme.colors.textSecondary} 
+                      />
+                    </View>
                     <View style={styles.valueConfigInfo}>
                       <Text style={styles.valueConfigLabel}>{getDisplayLabel(config)}</Text>
                       {(() => {
@@ -1386,9 +1423,75 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         return null;
                       })()}
                     </View>
+                    <TouchableOpacity
+                      style={styles.valueConfigStarButton}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === config.id 
+                            ? {...vc, showInList: !(vc.showInList !== undefined ? vc.showInList : index < 3)}
+                            : vc
+                        ));
+                      }}
+                      hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                      <Ionicons
+                        name={config.showInList !== undefined ? (config.showInList ? 'star' : 'star-outline') : (index < 3 ? 'star' : 'star-outline')}
+                        size={22}
+                        color={config.showInList !== undefined ? (config.showInList ? theme.colors.warning : theme.colors.textSecondary) : (index < 3 ? theme.colors.warning : theme.colors.textSecondary)}
+                      />
+                    </TouchableOpacity>
                   </TouchableOpacity>
+                </View>
+              );
+
+              if (isDragging) {
+                return (
+                  <PanGestureHandler
+                    key={config.id}
+                    onGestureEvent={(event) => {
+                      if (draggedValueConfigId === config.id) {
+                        const currentY = event.nativeEvent.translationY + valueConfigDragStartY;
+                        const itemHeight = 80; // Approximate height of value config card
+                        const newIndex = Math.round(currentY / itemHeight);
+                        const clampedIndex = Math.max(0, Math.min(valueConfigs.length - 1, index + newIndex));
+                        
+                        if (clampedIndex !== index && clampedIndex >= 0 && clampedIndex < valueConfigs.length) {
+                          setValueConfigs(prev => {
+                            const newConfigs = [...prev];
+                            const [movedItem] = newConfigs.splice(index, 1);
+                            newConfigs.splice(clampedIndex, 0, movedItem);
+                            return newConfigs;
+                          });
+                        }
+                      }
+                    }}
+                    onHandlerStateChange={(event) => {
+                      if (event.nativeEvent.state === 5) { // END
+                        setDraggedValueConfigId(null);
+                        setValueConfigDragStartY(0);
+                      } else if (event.nativeEvent.state === 2 && draggedValueConfigId === config.id) { // ACTIVE
+                        setValueConfigDragStartY(event.nativeEvent.translationY);
+                      }
+                    }}>
+                    {cardContent}
+                  </PanGestureHandler>
+                );
+              }
+
+              return (
+                <Swipeable
+                  key={config.id}
+                  renderRightActions={(progress, dragX) =>
+                    renderRightActions(progress, dragX, config)
+                  }
+                  overshootRight={false}
+                  friction={1.5}
+                  rightThreshold={40}>
+                  {cardContent}
                 </Swipeable>
-            ))}
+              );
+            })}
           </View>
           </GestureHandlerRootView>
         )}
@@ -1787,6 +1890,12 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
     marginBottom: theme.spacing.md,
   },
+  valueConfigCardWrapper: {
+    position: 'relative',
+  },
+  valueConfigCardDragging: {
+    opacity: 0.5,
+  },
   valueConfigCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1796,6 +1905,10 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
+  },
+  valueConfigDragHandle: {
+    marginRight: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
   },
   valueConfigInfo: {
     flex: 1,
@@ -1809,6 +1922,10 @@ const styles = StyleSheet.create({
   valueConfigType: {
     fontSize: theme.typography.fontSize.sm,
     color: theme.colors.textSecondary,
+  },
+  valueConfigStarButton: {
+    marginLeft: theme.spacing.sm,
+    padding: theme.spacing.xs,
   },
   deleteButtonContainer: {
     justifyContent: 'center',
