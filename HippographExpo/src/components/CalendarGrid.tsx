@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useState, useRef} from 'react';
 import {View, StyleSheet, TouchableOpacity, Dimensions, ScrollView, LayoutChangeEvent} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {Text, theme} from '../design-system';
@@ -52,6 +52,10 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
 }) => {
   // State to track the actual available height for the weekly grid
   const [weeklyGridHeight, setWeeklyGridHeight] = useState(screenHeight * 1.5);
+  
+  // Refs for synchronized scrolling in weekly view
+  const timeScrollRef = useRef<ScrollView>(null);
+  const eventsScrollRef = useRef<ScrollView>(null);
   
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -277,13 +281,15 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
 
         {/* Combined day headers and events grid */}
         <View style={styles.weeklyContentWrapper}>
-          {/* Time labels column - fixed on left */}
+          {/* Time labels column - scrolls with events */}
           <View style={styles.timeLabelsColumnWrapper}>
             <View style={[styles.timeLabelsHeader, {width: TIME_LABEL_WIDTH}]} />
             <ScrollView 
+              ref={timeScrollRef}
               scrollEnabled={false}
               showsVerticalScrollIndicator={false}
-              style={styles.weeklyGridScrollContainer}>
+              style={styles.weeklyGridScrollContainer}
+              contentContainerStyle={{paddingBottom: 120}}>
               <View style={[styles.timeLabelsColumn, {height: weeklyGridHeight}]}>
                 {Array.from({length: 12}, (_, i) => i * 2).map(hour => {
                   const yPosition = (hour / 24) * weeklyGridHeight;
@@ -348,9 +354,17 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
 
             {/* Events grid - scrollable */}
             <ScrollView 
+              ref={eventsScrollRef}
               style={styles.weeklyGridScrollContainer}
               contentContainerStyle={[styles.weeklyGridScrollContent, {minHeight: weeklyGridHeight, paddingBottom: 120}]}
               showsVerticalScrollIndicator={true}
+              scrollEventThrottle={1}
+              onScroll={(event) => {
+                const offsetY = event.nativeEvent.contentOffset.y;
+                if (timeScrollRef.current) {
+                  timeScrollRef.current.scrollTo({y: offsetY, animated: false});
+                }
+              }}
               onLayout={(event) => {
                 // Measure the scrollview height and set grid height
                 const availableHeight = event.nativeEvent.layout.height;
