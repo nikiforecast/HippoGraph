@@ -6,6 +6,7 @@ import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType, Graph, DateRangePreset} from '../types';
 import {EditIcon} from '../components/EditIcon';
+import EventTypeFilterModal from '../components/EventTypeFilterModal';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -1077,143 +1078,21 @@ const GraphScreen = () => {
       )}
 
       {/* Event Type Filter Modal */}
-      {showFilterModal && (
-        <Modal transparent animationType="fade">
-          <View style={styles.filterModalOverlay}>
-            <TouchableOpacity
-              style={styles.filterModalBackdrop}
-              activeOpacity={1}
-              onPress={() => setShowFilterModal(false)}
-            />
-            <View style={styles.filterModalContainer}>
-              <View style={styles.filterModalHeader}>
-                <Text variant="subheading">Filter Event Types</Text>
-                <TouchableOpacity onPress={() => setShowFilterModal(false)}>
-                  <Text style={styles.filterModalClose}>✕</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.filterModalActions}>
-                <TouchableOpacity
-                  style={styles.filterModalActionButton}
-                  onPress={selectAllEventTypes}>
-                  <Text variant="label" color="primary">Select All</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.filterModalActionButton}
-                  onPress={deselectAllEventTypes}>
-                  <Text variant="label" color="textSecondary">Deselect All</Text>
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={styles.filterModalList}>
-                {/* Event types - expandable with unit values */}
-                {eventTypes.map(type => {
-                  const hasUnitConfigs = type.valueConfigs && type.valueConfigs.some(config => config.valueType === 'units' || config.unitType);
-                  const isExpanded = expandedEventTypeId === type.id;
-                  
-                  return (
-                    <View key={type.id}>
-                      {/* Event type header - expandable if it has unit configs */}
-                      <View style={styles.filterModalItem}>
-                        <TouchableOpacity
-                          style={styles.filterModalItemLeft}
-                          onPress={() => {
-                            // Toggle event type visibility
-                            toggleEventTypeVisibility(type.id);
-                          }}>
-                          <View
-                            style={[
-                              styles.filterModalCheckbox,
-                              {borderColor: type.color},
-                              selectedGraph.visibleEventTypeIds.includes(type.id) && {
-                                backgroundColor: type.color,
-                                borderColor: type.color,
-                              },
-                            ]}>
-                            {selectedGraph.visibleEventTypeIds.includes(type.id) && (
-                              <Text style={styles.filterModalCheckmark}>✓</Text>
-                            )}
-                          </View>
-                          {type.icon && (
-                            <Text style={styles.filterModalEmoji}>{type.icon}</Text>
-                          )}
-                          <Text variant="body">{type.name}</Text>
-                        </TouchableOpacity>
-                        {hasUnitConfigs && (
-                          <TouchableOpacity
-                            onPress={() => {
-                              // Expand/collapse unit values
-                              setExpandedEventTypeId(isExpanded ? null : type.id);
-                            }}>
-                            <Ionicons 
-                              name={isExpanded ? "chevron-up" : "chevron-down"} 
-                              size={20} 
-                              color={theme.colors.textSecondary} 
-                            />
-                          </TouchableOpacity>
-                        )}
-                      </View>
-
-                      {/* Unit value configs - shown when expanded */}
-                      {isExpanded && hasUnitConfigs && type.valueConfigs!
-                        .filter(config => config.valueType === 'units' || config.unitType)
-                        .map(config => {
-                          const isConfigSelected = selectedGraph.selectedUnitValue?.eventTypeId === type.id &&
-                            selectedGraph.selectedUnitValue?.valueConfigId === config.id;
-                          
-                          return (
-                            <TouchableOpacity
-                              key={config.id}
-                              style={styles.unitValueConfigItem}
-                              onPress={() => {
-                                // Toggle selection - if already selected, deselect; otherwise select
-                                if (isConfigSelected) {
-                                  updateGraph({selectedUnitValue: undefined});
-                                } else {
-                                  updateGraph({
-                                    selectedUnitValue: {
-                                      eventTypeId: type.id,
-                                      valueConfigId: config.id,
-                                    },
-                                  });
-                                }
-                              }}>
-                              <View style={styles.filterModalItemLeft}>
-                                <View
-                                  style={[
-                                    styles.filterModalCheckbox,
-                                    {borderColor: type.color},
-                                    isConfigSelected && {
-                                      backgroundColor: type.color,
-                                      borderColor: type.color,
-                                    },
-                                  ]}>
-                                  {isConfigSelected && (
-                                    <Text style={styles.filterModalCheckmark}>✓</Text>
-                                  )}
-                                </View>
-                                <Text variant="body">{config.label}</Text>
-                              </View>
-                            </TouchableOpacity>
-                          );
-                        })}
-                    </View>
-                  );
-                })}
-              </ScrollView>
-
-              <View style={styles.filterModalFooter}>
-                <Button
-                  title="Done"
-                  onPress={() => setShowFilterModal(false)}
-                  variant="primary"
-                  size="medium"
-                />
-              </View>
-            </View>
-          </View>
-        </Modal>
+      {selectedGraph && (
+        <EventTypeFilterModal
+          visible={showFilterModal}
+          eventTypes={eventTypes}
+          selectedEventTypeIds={selectedGraph.visibleEventTypeIds}
+          onClose={() => setShowFilterModal(false)}
+          onSelectionChange={(selectedIds) => {
+            updateGraph({visibleEventTypeIds: selectedIds});
+          }}
+          showUnitValueSelection={true}
+          selectedUnitValue={selectedGraph.selectedUnitValue}
+          onUnitValueChange={(unitValue) => {
+            updateGraph({selectedUnitValue: unitValue});
+          }}
+        />
       )}
 
     </View>

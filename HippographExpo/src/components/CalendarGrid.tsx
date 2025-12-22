@@ -1,15 +1,26 @@
 import React from 'react';
-import {View, StyleSheet, TouchableOpacity, Dimensions} from 'react-native';
+import {View, StyleSheet, TouchableOpacity, Dimensions, ScrollView} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {Text, theme} from '../design-system';
+import {Event} from '../types';
+
+const DAY_START_HOUR = 0; // Start of day (midnight)
+const DAY_END_HOUR = 24; // End of day (midnight next day)
 
 interface CalendarGridProps {
   currentDate: Date;
-  markedDates: {[key: string]: {emoji?: string; count?: number}};
+  markedDates: {[key: string]: {emoji?: string; count?: number; events?: Event[]}};
   onDayPress: (dateString: string) => void;
   selectedDate?: string | null;
   onPrevMonth?: () => void;
   onNextMonth?: () => void;
+  viewMode?: 'monthly' | 'weekly';
+  onPrevWeek?: () => void;
+  onNextWeek?: () => void;
+  getEventTypeName?: (typeId: string) => string;
+  getEventTypeEmoji?: (typeId: string) => string;
+  getEventTypeColor?: (typeId: string) => string;
+  formatTime?: (timestamp: number) => string;
 }
 
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -24,6 +35,13 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   selectedDate,
   onPrevMonth,
   onNextMonth,
+  viewMode = 'monthly',
+  onPrevWeek,
+  onNextWeek,
+  getEventTypeName,
+  getEventTypeEmoji,
+  getEventTypeColor,
+  formatTime,
 }) => {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -156,7 +174,180 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
     weeks.push(renderedWeek);
   });
   
+  // Get week start (Monday) for current date
+  const getWeekStart = (date: Date): Date => {
+    const d = new Date(date);
+    const day = d.getDay();
+    const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Adjust when day is Sunday
+    return new Date(d.setDate(diff));
+  };
+
+  // Render weekly view
+  const renderWeeklyView = () => {
+    const weekStart = getWeekStart(currentDate);
+    const weekDays: Date[] = [];
+    
+    for (let i = 0; i < 7; i++) {
+      const day = new Date(weekStart);
+      day.setDate(weekStart.getDate() + i);
+      weekDays.push(day);
+    }
+
+    const formatDateString = (date: Date): string => {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    };
+
+    const today = new Date();
+    const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekStart.getDate() + 6);
+    const weekLabel = weekStart.getMonth() === weekEnd.getMonth()
+      ? `${weekStart.toLocaleDateString('en-US', {month: 'long', day: 'numeric'})} - ${weekEnd.toLocaleDateString('en-US', {day: 'numeric', year: 'numeric'})}`
+      : `${weekStart.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})} - ${weekEnd.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}`;
+
+    // Calculate column width
+    const columnWidth = screenWidth / 7;
+
+    return (
+      <View style={styles.weeklyContainer}>
+        <View style={styles.header}>
+          {onPrevWeek && (
+            <TouchableOpacity
+              onPress={onPrevWeek}
+              style={styles.navButton}>
+              <Ionicons name="chevron-back" size={20} color={theme.colors.primary} />
+            </TouchableOpacity>
+          )}
+          <Text variant="heading" style={styles.monthText}>{weekLabel}</Text>
+          {onNextWeek && (
+            <TouchableOpacity
+              onPress={onNextWeek}
+              style={styles.navButton}>
+              <Ionicons name="chevron-forward" size={20} color={theme.colors.primary} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Day headers row */}
+        <View style={styles.weeklyDayHeadersRow}>
+          {DAYS_OF_WEEK.map((day, index) => {
+            const date = weekDays[index];
+            const dateString = formatDateString(date);
+            const isToday = dateString === todayString;
+            const dayNumber = date.getDate();
+            const hasEvents = markedDates[dateString];
+            
+            return (
+              <TouchableOpacity
+                key={day}
+                style={[
+                  styles.weeklyDayHeaderColumn,
+                  {width: columnWidth},
+                  isToday && styles.weeklyDayHeaderToday,
+                ]}
+                onPress={() => {
+                  if (hasEvents) {
+                    onDayPress(dateString);
+                  }
+                }}>
+                <Text variant="caption" color="textSecondary" style={styles.weeklyDayName}>
+                  {day}
+                </Text>
+                <View
+                  style={[
+                    styles.weeklyDayNumberCircle,
+                    isToday && styles.weeklyDayNumberCircleToday,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.weeklyDayNumberText,
+                      isToday && styles.weeklyDayNumberTextToday,
+                    ]}>
+                    {dayNumber}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Events grid - columns for each day */}
+        <View style={styles.weeklyGridContainer}>
+          <View style={styles.weeklyGrid}>
+            {weekDays.map((date, dayIndex) => {
+              const dateString = formatDateString(date);
+              const dayEvents = markedDates[dateString]?.events || [];
+              const isToday = dateString === todayString;
+              
+              // Sort events by time of day (earliest first)
+              const sortedEvents = [...dayEvents].sort((a, b) => {
+                const dateA = new Date(a.timestamp);
+                const dateB = new Date(b.timestamp);
+                return dateA.getTime() - dateB.getTime();
+              });
+              
+              // Calculate position for each event based on time of day
+              const getEventPosition = (event: Event): number => {
+                const eventDate = new Date(event.timestamp);
+                const hours = eventDate.getHours();
+                const minutes = eventDate.getMinutes();
+                const totalMinutes = hours * 60 + minutes;
+                // Position as percentage of day (0 = start of day, 1 = end of day)
+                return totalMinutes / (24 * 60);
+              };
+              
+              return (
+                <View
+                  key={dateString}
+                  style={[
+                    styles.weeklyDayColumn,
+                    {width: columnWidth},
+                    dayIndex < 6 && styles.weeklyDayColumnBorder,
+                    isToday && styles.weeklyDayColumnToday,
+                  ]}>
+                  {/* Show emojis for events positioned by time */}
+                  {sortedEvents.length > 0 ? (
+                    <View style={styles.weeklyEventsContainer}>
+                      {sortedEvents.map((event, eventIndex) => {
+                        const eventTypeEmoji = getEventTypeEmoji ? getEventTypeEmoji(event.typeId) : '';
+                        const eventTypeColor = getEventTypeColor ? getEventTypeColor(event.typeId) : theme.colors.primary;
+                        const position = getEventPosition(event);
+                        const isFuture = event.timestamp > Date.now();
+                        
+                        return (
+                          <TouchableOpacity
+                            key={event.id}
+                            style={[
+                              styles.weeklyEventCircle,
+                              {
+                                top: `${position * 100}%`,
+                                backgroundColor: isFuture ? 'transparent' : eventTypeColor,
+                                borderWidth: isFuture ? 2 : 0,
+                                borderColor: isFuture ? eventTypeColor : 'transparent',
+                              },
+                            ]}
+                            onPress={() => onDayPress(dateString)}>
+                            <Text style={styles.weeklyEventCircleEmoji}>{eventTypeEmoji}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   const monthName = currentDate.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
+  
+  if (viewMode === 'weekly') {
+    return renderWeeklyView();
+  }
   
   return (
     <View style={styles.container}>
@@ -302,6 +493,95 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '600',
+  },
+  // Weekly view styles
+  weeklyContainer: {
+    flex: 1,
+    minHeight: 0, // Important for flex to work properly
+  },
+  weeklyDayHeadersRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    paddingBottom: theme.spacing.sm,
+  },
+  weeklyDayHeaderColumn: {
+    alignItems: 'center',
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
+  },
+  weeklyDayHeaderToday: {
+    backgroundColor: theme.colors.primary + '10',
+  },
+  weeklyDayName: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginBottom: theme.spacing.xs,
+  },
+  weeklyDayNumberCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'transparent',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  weeklyDayNumberCircleToday: {
+    backgroundColor: theme.colors.primary,
+  },
+  weeklyDayNumberText: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: theme.colors.text,
+  },
+  weeklyDayNumberTextToday: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  weeklyGridContainer: {
+    flex: 1,
+    minHeight: 0, // Important for flex to work properly
+  },
+  weeklyGrid: {
+    flexDirection: 'row',
+    flex: 1,
+  },
+  weeklyDayColumn: {
+    flex: 1,
+    borderRightWidth: 1,
+    borderRightColor: theme.colors.border,
+    minHeight: 0, // Important for flex to work properly
+    position: 'relative',
+  },
+  weeklyDayColumnBorder: {
+    borderRightWidth: 1,
+  },
+  weeklyDayColumnToday: {
+    backgroundColor: theme.colors.primary + '05',
+  },
+  weeklyEventsContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: theme.spacing.xs,
+  },
+  weeklyEventCircle: {
+    position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: -20, // Center horizontally
+    left: '50%',
+    marginTop: -20, // Center vertically on the position
+    ...theme.shadows.sm,
+  },
+  weeklyEventCircleEmoji: {
+    fontSize: 20,
+    lineHeight: 24,
   },
 });
 
