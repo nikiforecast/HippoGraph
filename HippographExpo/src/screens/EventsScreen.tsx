@@ -570,45 +570,41 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       visibleEventTypeIds.length === 0 || visibleEventTypeIds.includes(event.typeId)
     );
     
+    // Group events by date
+    const eventsByDate: {[key: string]: Event[]} = {};
     filteredEvents.forEach(event => {
       const date = new Date(event.timestamp);
       const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       
-      if (!marked[dateString]) {
-        const dayEvents = getEventsForDate(dateString).filter(e => 
-          visibleEventTypeIds.length === 0 || visibleEventTypeIds.includes(e.typeId)
-        );
-        const eventCount = dayEvents.length;
-        
-        // If more than 1 event, show count; otherwise show emoji
-        const emoji = eventCount === 1 ? getEventTypeEmoji(dayEvents[0].typeId) : undefined;
-        
-        marked[dateString] = {
-          marked: true,
-          dotColor: theme.colors.primary,
-          customStyles: {
-            container: {
-              backgroundColor: 'transparent',
-            },
-            text: {
-              color: theme.colors.text,
-            },
-          },
-          emoji: emoji,
-          count: eventCount > 1 ? eventCount : undefined,
-          events: dayEvents, // Include events for weekly view
-        };
-      } else {
-        // Add event to existing marked date
-        const dayEvents = getEventsForDate(dateString).filter(e => 
-          visibleEventTypeIds.length === 0 || visibleEventTypeIds.includes(e.typeId)
-        );
-        marked[dateString].events = dayEvents;
-        marked[dateString].count = dayEvents.length > 1 ? dayEvents.length : undefined;
-        if (dayEvents.length === 1) {
-          marked[dateString].emoji = getEventTypeEmoji(dayEvents[0].typeId);
-        }
+      if (!eventsByDate[dateString]) {
+        eventsByDate[dateString] = [];
       }
+      eventsByDate[dateString].push(event);
+    });
+    
+    // Create marked dates object with all events
+    Object.keys(eventsByDate).forEach(dateString => {
+      const dayEvents = eventsByDate[dateString];
+      const eventCount = dayEvents.length;
+      
+      // If more than 1 event, show count; otherwise show emoji
+      const emoji = eventCount === 1 ? getEventTypeEmoji(dayEvents[0].typeId) : undefined;
+      
+      marked[dateString] = {
+        marked: true,
+        dotColor: theme.colors.primary,
+        customStyles: {
+          container: {
+            backgroundColor: 'transparent',
+          },
+          text: {
+            color: theme.colors.text,
+          },
+        },
+        emoji: emoji,
+        count: eventCount > 1 ? eventCount : undefined,
+        events: dayEvents, // Include ALL events for this date for weekly view
+      };
     });
     
     return marked;
@@ -1201,8 +1197,6 @@ const styles = StyleSheet.create({
   calendarContainer: {
     flex: 1,
     minHeight: 0,
-    paddingBottom: 120,
-    overflow: 'visible',
   },
   calendarGridWrapper: {
     flex: 1,

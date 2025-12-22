@@ -1,5 +1,5 @@
-import React from 'react';
-import {View, StyleSheet, TouchableOpacity, Dimensions, ScrollView} from 'react-native';
+import React, {useState} from 'react';
+import {View, StyleSheet, TouchableOpacity, Dimensions, ScrollView, LayoutChangeEvent} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {Text, theme} from '../design-system';
 import {Event} from '../types';
@@ -25,8 +25,11 @@ interface CalendarGridProps {
 
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const screenWidth = Dimensions.get('window').width;
+const screenHeight = Dimensions.get('window').height;
+const TIME_LABEL_WIDTH = 50; // Width for time labels column
 const cellWidth = screenWidth / 7;
 const cellHeight = cellWidth * 1.3; // Make cells 30% taller than they are wide
+const weeklyColumnWidth = (screenWidth - TIME_LABEL_WIDTH) / 7; // Adjust for time labels
 
 const CalendarGrid: React.FC<CalendarGridProps> = ({
   currentDate,
@@ -43,6 +46,9 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   getEventTypeColor,
   formatTime,
 }) => {
+  // State to track the actual available height for the weekly grid
+  const [weeklyGridHeight, setWeeklyGridHeight] = useState(screenHeight * 1.5);
+  
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
   
@@ -182,6 +188,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
     return new Date(d.setDate(diff));
   };
 
+
   // Render weekly view
   const renderWeeklyView = () => {
     const weekStart = getWeekStart(currentDate);
@@ -206,8 +213,8 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
       ? `${weekStart.toLocaleDateString('en-US', {month: 'long', day: 'numeric'})} - ${weekEnd.toLocaleDateString('en-US', {day: 'numeric', year: 'numeric'})}`
       : `${weekStart.toLocaleDateString('en-US', {month: 'short', day: 'numeric'})} - ${weekEnd.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}`;
 
-    // Calculate column width
-    const columnWidth = screenWidth / 7;
+    // Calculate column width (accounting for time labels)
+    const columnWidth = weeklyColumnWidth;
 
     return (
       <View style={styles.weeklyContainer}>
@@ -231,6 +238,8 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
 
         {/* Day headers row */}
         <View style={styles.weeklyDayHeadersRow}>
+          {/* Empty space for time labels column */}
+          <View style={{width: TIME_LABEL_WIDTH}} />
           {DAYS_OF_WEEK.map((day, index) => {
             const date = weekDays[index];
             const dateString = formatDateString(date);
@@ -243,7 +252,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 key={day}
                 style={[
                   styles.weeklyDayHeaderColumn,
-                  {width: columnWidth},
+                  {width: weeklyColumnWidth},
                   isToday && styles.weeklyDayHeaderToday,
                 ]}
                 onPress={() => {
@@ -273,8 +282,38 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
         </View>
 
         {/* Events grid - columns for each day */}
-        <View style={styles.weeklyGridContainer}>
-          <View style={styles.weeklyGrid}>
+        <ScrollView 
+          style={styles.weeklyGridScrollContainer}
+          contentContainerStyle={[styles.weeklyGridScrollContent, {minHeight: weeklyGridHeight, paddingBottom: 120}]}
+          showsVerticalScrollIndicator={true}
+          onLayout={(event) => {
+            // Measure the scrollview height and set grid height to fit the full day
+            // Use 2x the viewport for a good balance: compact but scrollable
+            // This gives ~18px per hour on most devices, showing 12-13 hours per viewport
+            const availableHeight = event.nativeEvent.layout.height;
+            if (availableHeight > 100) {
+              const optimalGridHeight = availableHeight * 2; // 2x viewport = good balance
+              setWeeklyGridHeight(optimalGridHeight);
+            }
+          }}>
+          <View style={[styles.weeklyGridContainer, {height: weeklyGridHeight, minHeight: weeklyGridHeight}]}>
+            {/* Time labels column */}
+            <View style={[styles.timeLabelsColumn, {height: weeklyGridHeight}]}>
+              {Array.from({length: 25}, (_, i) => i).map(hour => {
+                const yPosition = (hour / 24) * weeklyGridHeight;
+                const label = `${String(hour).padStart(2, '0')}:00`;
+                
+                return (
+                  <View
+                    key={hour}
+                    style={[styles.timeLabel, {top: yPosition}]}>
+                    <Text style={styles.timeLabelText}>{label}</Text>
+                  </View>
+                );
+              })}
+            </View>
+            
+            <View style={[styles.weeklyGrid, {height: weeklyGridHeight, minHeight: weeklyGridHeight}]}>
             {weekDays.map((date, dayIndex) => {
               const dateString = formatDateString(date);
               const dayEvents = markedDates[dateString]?.events || [];
@@ -297,48 +336,65 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 return totalMinutes / (24 * 60);
               };
               
+              // Use the dynamic grid height
+              const WEEKLY_GRID_HEIGHT = weeklyGridHeight;
+              
               return (
                 <View
                   key={dateString}
                   style={[
                     styles.weeklyDayColumn,
-                    {width: columnWidth},
+                    {
+                      width: weeklyColumnWidth,
+                      height: weeklyGridHeight,
+                      minHeight: weeklyGridHeight,
+                      flex: 0,
+                      flexShrink: 0,
+                    },
                     dayIndex < 6 && styles.weeklyDayColumnBorder,
                     isToday && styles.weeklyDayColumnToday,
                   ]}>
                   {/* Show emojis for events positioned by time */}
-                  {sortedEvents.length > 0 ? (
-                    <View style={styles.weeklyEventsContainer}>
-                      {sortedEvents.map((event, eventIndex) => {
+                  {sortedEvents.length > 0 && (
+                    <View style={[styles.weeklyEventsContainer, {height: weeklyGridHeight}]}>
+                      {sortedEvents.map((event) => {
                         const eventTypeEmoji = getEventTypeEmoji ? getEventTypeEmoji(event.typeId) : '';
                         const eventTypeColor = getEventTypeColor ? getEventTypeColor(event.typeId) : theme.colors.primary;
                         const position = getEventPosition(event);
                         const isFuture = event.timestamp > Date.now();
+                        const topPosition = position * WEEKLY_GRID_HEIGHT;
                         
                         return (
                           <TouchableOpacity
                             key={event.id}
-                            style={[
-                              styles.weeklyEventCircle,
-                              {
-                                top: `${position * 100}%`,
-                                backgroundColor: isFuture ? 'transparent' : eventTypeColor,
-                                borderWidth: isFuture ? 2 : 0,
-                                borderColor: isFuture ? eventTypeColor : 'transparent',
-                              },
-                            ]}
+                            style={{
+                              position: 'absolute',
+                              top: topPosition - 20, // Center the 40px circle vertically on the time
+                              left: '50%',
+                              marginLeft: -20, // Center the 40px circle horizontally
+                              width: 40,
+                              height: 40,
+                              borderRadius: 20,
+                              backgroundColor: isFuture ? 'transparent' : eventTypeColor,
+                              borderWidth: isFuture ? 2 : 0,
+                              borderColor: isFuture ? eventTypeColor : 'transparent',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              zIndex: 10,
+                            }}
                             onPress={() => onDayPress(dateString)}>
                             <Text style={styles.weeklyEventCircleEmoji}>{eventTypeEmoji}</Text>
                           </TouchableOpacity>
                         );
                       })}
                     </View>
-                  ) : null}
+                  )}
                 </View>
               );
             })}
+            </View>
           </View>
-        </View>
+        </ScrollView>
       </View>
     );
   };
@@ -398,9 +454,11 @@ const styles = StyleSheet.create({
   weeklyWrapper: {
     flex: 1,
     minHeight: 0,
+    height: '100%',
   },
   container: {
     flex: 1,
+    minHeight: 0,
   },
   header: {
     flexDirection: 'row',
@@ -409,6 +467,25 @@ const styles = StyleSheet.create({
     paddingTop: theme.spacing.xs,
     paddingBottom: theme.spacing.sm,
     paddingHorizontal: theme.spacing.sm,
+  },
+  timeLabelsColumn: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: TIME_LABEL_WIDTH,
+    zIndex: 5,
+  },
+  timeLabel: {
+    position: 'absolute',
+    width: TIME_LABEL_WIDTH,
+    paddingRight: theme.spacing.xs,
+    alignItems: 'flex-end',
+    marginTop: -6, // Center the text on the hour line
+  },
+  timeLabelText: {
+    fontSize: 10,
+    color: theme.colors.textTertiary,
+    fontWeight: '500',
   },
   navButton: {
     padding: theme.spacing.sm,
@@ -432,6 +509,7 @@ const styles = StyleSheet.create({
   },
   grid: {
     flex: 1,
+    minHeight: 0,
   },
   weekRow: {
     flexDirection: 'row',
@@ -547,22 +625,30 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
   },
-  weeklyGridContainer: {
-    flex: 1,
-    minHeight: 0, // Important for flex to work properly
-  },
-  weeklyGrid: {
-    flexDirection: 'row',
+  weeklyGridScrollContainer: {
     flex: 1,
     minHeight: 0,
   },
+  weeklyGridScrollContent: {
+    flexGrow: 1,
+  },
+  weeklyGridContainer: {
+    flexDirection: 'row',
+    overflow: 'visible',
+  },
+  weeklyGrid: {
+    flexDirection: 'row',
+    overflow: 'visible',
+    marginLeft: TIME_LABEL_WIDTH,
+    width: screenWidth - TIME_LABEL_WIDTH,
+  },
   weeklyDayColumn: {
-    flex: 1,
-    alignSelf: 'stretch',
     borderRightWidth: 1,
     borderRightColor: theme.colors.border,
-    minHeight: 0, // Important for flex to work properly
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
     position: 'relative',
+    overflow: 'visible',
   },
   weeklyDayColumnBorder: {
     borderRightWidth: 1,
@@ -575,8 +661,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    bottom: 0,
     paddingHorizontal: theme.spacing.xs,
+    zIndex: 10,
   },
   weeklyEventCircle: {
     position: 'absolute',
@@ -588,6 +674,7 @@ const styles = StyleSheet.create({
     marginLeft: -20, // Center horizontally
     left: '50%',
     marginTop: -20, // Center vertically on the position
+    zIndex: 10,
     ...theme.shadows.sm,
   },
   weeklyEventCircleEmoji: {
