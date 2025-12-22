@@ -287,19 +287,17 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
           contentContainerStyle={[styles.weeklyGridScrollContent, {minHeight: weeklyGridHeight, paddingBottom: 120}]}
           showsVerticalScrollIndicator={true}
           onLayout={(event) => {
-            // Measure the scrollview height and set grid height to fit the full day
-            // Use 2x the viewport for a good balance: compact but scrollable
-            // This gives ~18px per hour on most devices, showing 12-13 hours per viewport
+            // Measure the scrollview height and set grid height
             const availableHeight = event.nativeEvent.layout.height;
             if (availableHeight > 100) {
-              const optimalGridHeight = availableHeight * 2; // 2x viewport = good balance
+              const optimalGridHeight = availableHeight * 1; // 1x viewport
               setWeeklyGridHeight(optimalGridHeight);
             }
           }}>
           <View style={[styles.weeklyGridContainer, {height: weeklyGridHeight, minHeight: weeklyGridHeight}]}>
             {/* Time labels column */}
             <View style={[styles.timeLabelsColumn, {height: weeklyGridHeight}]}>
-              {Array.from({length: 25}, (_, i) => i).map(hour => {
+              {Array.from({length: 12}, (_, i) => i * 2).map(hour => {
                 const yPosition = (hour / 24) * weeklyGridHeight;
                 const label = `${String(hour).padStart(2, '0')}:00`;
                 
@@ -478,8 +476,8 @@ const styles = StyleSheet.create({
   timeLabel: {
     position: 'absolute',
     width: TIME_LABEL_WIDTH,
-    paddingRight: theme.spacing.xs,
-    alignItems: 'flex-end',
+    paddingLeft: theme.spacing.xs,
+    alignItems: 'flex-start',
     marginTop: -6, // Center the text on the hour line
   },
   timeLabelText: {
