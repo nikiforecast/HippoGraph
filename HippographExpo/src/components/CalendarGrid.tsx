@@ -283,7 +283,6 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 style={[
                   styles.weeklyDayHeaderColumn,
                   {width: weeklyColumnWidth},
-                  isToday && styles.weeklyDayHeaderToday,
                 ]}
                 onPress={() => {
                   if (hasEvents) {
@@ -380,7 +379,6 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                       flexShrink: 0,
                     },
                     dayIndex < 6 && styles.weeklyDayColumnBorder,
-                    isToday && styles.weeklyDayColumnToday,
                   ]}>
                   {/* Show emojis for events positioned by time */}
                   {sortedEvents.length > 0 && (
@@ -673,9 +671,6 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     paddingHorizontal: theme.spacing.xs,
   },
-  weeklyDayHeaderToday: {
-    backgroundColor: theme.colors.primary + '10',
-  },
   weeklyDayName: {
     fontSize: 12,
     fontWeight: '500',
@@ -728,9 +723,6 @@ const styles = StyleSheet.create({
   },
   weeklyDayColumnBorder: {
     borderRightWidth: 1,
-  },
-  weeklyDayColumnToday: {
-    backgroundColor: theme.colors.primary + '05',
   },
   weeklyEventsContainer: {
     position: 'absolute',
