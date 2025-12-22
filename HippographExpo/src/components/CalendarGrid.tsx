@@ -669,12 +669,12 @@ const styles = StyleSheet.create({
   weeklyDayHeaderColumn: {
     alignItems: 'center',
     paddingVertical: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.xs,
+    paddingHorizontal: 2,
   },
   weeklyDayName: {
     fontSize: 12,
     fontWeight: '500',
-    marginBottom: theme.spacing.xs,
+    marginBottom: 2,
   },
   weeklyDayNumberCircle: {
     width: 32,

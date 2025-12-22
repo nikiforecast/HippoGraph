@@ -1169,7 +1169,7 @@ const styles = StyleSheet.create({
   tabsContainer: {
     paddingHorizontal: theme.spacing.md,
     paddingTop: theme.spacing.sm,
-    paddingBottom: theme.spacing.xs,
+    paddingBottom: theme.spacing.md,
   },
   calendarContainer: {
     flex: 1,
