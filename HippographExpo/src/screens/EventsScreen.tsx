@@ -592,9 +592,6 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
       const dayEvents = eventsByDate[dateString];
       const eventCount = dayEvents.length;
       
-      // If more than 1 event, show count; otherwise show emoji
-      const emoji = eventCount === 1 ? getEventTypeEmoji(dayEvents[0].typeId) : undefined;
-      
       marked[dateString] = {
         marked: true,
         dotColor: theme.colors.primary,
@@ -606,9 +603,8 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
             color: theme.colors.text,
           },
         },
-        emoji: emoji,
-        count: eventCount > 1 ? eventCount : undefined,
-        events: dayEvents, // Include ALL events for this date for weekly view
+        count: eventCount >= 3 ? eventCount : undefined,
+        events: dayEvents, // Include ALL events for rendering
       };
     });
     

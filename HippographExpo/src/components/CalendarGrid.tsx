@@ -153,7 +153,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
         disabled={isDisabled || !hasEvents}>
         <Text
           style={[
-            styles.dayText,
+            styles.dayNumber,
             isDisabled && styles.dayTextDisabled,
             isToday && !isSelected && styles.dayTextToday,
             isSelected && styles.dayTextSelected,
@@ -161,28 +161,42 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
           {day}
         </Text>
         {hasEvents && isCurrentMonth && (
-          <>
-            {markedDates[dateString]?.count ? (
-              <View style={styles.countBadge}>
-                <Text style={styles.countText}>
-                  {markedDates[dateString].count}
-                </Text>
-              </View>
-            ) : (
-              <View style={[
-                styles.dayEmojiCircle,
-                {
-                  backgroundColor: markedDates[dateString]?.events?.[0] && getEventTypeColor 
-                    ? getEventTypeColor(markedDates[dateString].events[0].typeId)
-                    : theme.colors.primary
-                }
-              ]}>
-                <Text style={styles.dayEmoji}>
-                  {markedDates[dateString]?.emoji}
-                </Text>
-              </View>
-            )}
-          </>
+          <View style={styles.eventsContainer}>
+            {(() => {
+              const dayEvents = markedDates[dateString]?.events || [];
+              const eventCount = dayEvents.length;
+              
+              // Sort events by timestamp
+              const sortedEvents = [...dayEvents].sort((a, b) => a.timestamp - b.timestamp);
+              
+              if (eventCount >= 3) {
+                // Show count badge for 3+ events
+                return (
+                  <View style={styles.countBadge}>
+                    <Text style={styles.countText}>{eventCount}</Text>
+                  </View>
+                );
+              } else {
+                // Show up to 2 event circles
+                return sortedEvents.slice(0, 2).map((event, index) => {
+                  const eventColor = getEventTypeColor ? getEventTypeColor(event.typeId) : theme.colors.primary;
+                  const eventEmoji = getEventTypeEmoji ? getEventTypeEmoji(event.typeId) : '📝';
+                  
+                  return (
+                    <View 
+                      key={event.id}
+                      style={[
+                        styles.dayEmojiCircle,
+                        {backgroundColor: eventColor},
+                        index > 0 && {marginTop: 4}
+                      ]}>
+                      <Text style={styles.dayEmoji}>{eventEmoji}</Text>
+                    </View>
+                  );
+                });
+              }
+            })()}
+          </View>
         )}
       </TouchableOpacity>
     );
@@ -629,11 +643,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.surface,
-    justifyContent: 'flex-start',
-    alignItems: 'center',
-    paddingTop: theme.spacing.xs,
+    padding: theme.spacing.xs,
     position: 'relative',
     minHeight: 80,
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
   },
   dayCellFirstRow: {
     borderTopWidth: 1,
@@ -654,6 +668,12 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary,
     borderColor: theme.colors.primary,
   },
+  dayNumber: {
+    fontSize: 14,
+    color: theme.colors.text,
+    fontWeight: '500',
+    lineHeight: 14,
+  },
   dayText: {
     fontSize: 16,
     color: theme.colors.text,
@@ -671,24 +691,26 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
   },
-  dayEmojiCircle: {
+  eventsContainer: {
     position: 'absolute',
-    bottom: 4,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    bottom: theme.spacing.xs,
+    left: theme.spacing.xs,
+    alignItems: 'flex-start',
+  },
+  dayEmojiCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
   dayEmoji: {
-    fontSize: 18,
+    fontSize: 16,
   },
   countBadge: {
-    position: 'absolute',
-    bottom: 4,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: theme.colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
