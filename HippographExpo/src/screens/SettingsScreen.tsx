@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useMemo} from 'react';
 import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch, ActivityIndicator, TextInput, Platform, Modal, Clipboard} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
@@ -77,9 +77,21 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const [csvInput, setCsvInput] = useState('');
 
   useEffect(() => {
-    loadEventTypes();
-    loadEnabledEventTypes();
-    checkStravaConnection();
+    // Load event types first, then use them for enabled types to avoid duplicate calls
+    const initialize = async () => {
+      const types = await StorageService.getEventTypes();
+      setEventTypes(types);
+      
+      // Load enabled event types using the already-loaded types
+      await loadEnabledEventTypesWithTypes(types);
+      
+      // Check Strava connection after a short delay to avoid blocking UI
+      setTimeout(() => {
+        checkStravaConnection();
+      }, 100);
+    };
+    
+    initialize();
   }, []);
 
   // Validate lastSync timestamp whenever it changes or component mounts
@@ -110,9 +122,12 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       const connected = await service.isConnected();
       setStravaConnected(connected);
       if (connected) {
-        const athlete = await service.getAthlete();
+        // Load athlete and sync time in parallel for better performance
+        const [athlete, syncTime] = await Promise.all([
+          service.getAthlete(),
+          service.getLastSync(),
+        ]);
         setStravaAthlete(athlete);
-        const syncTime = await service.getLastSync();
         // getLastSync() now validates and clears invalid timestamps, so syncTime should be null if invalid
         // Also validate here as a safety check
         if (syncTime && syncTime > Date.now()) {
@@ -272,9 +287,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     setEventTypes(types);
   };
 
-  const loadEnabledEventTypes = async () => {
+  const loadEnabledEventTypesWithTypes = async (types: EventType[]) => {
     try {
-      const types = await StorageService.getEventTypes();
       const enabled = await StorageService.getEnabledEventTypes();
       
       if (enabled !== null) {
@@ -293,6 +307,11 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     } catch (error) {
       console.error('Error loading enabled event types:', error);
     }
+  };
+
+  const loadEnabledEventTypes = async () => {
+    const types = await StorageService.getEventTypes();
+    await loadEnabledEventTypesWithTypes(types);
   };
 
   const toggleEventTypeEnabled = async (typeId: string) => {
@@ -641,13 +660,15 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   };
 
   // Filter event types based on active tab
-  const filteredEventTypes = eventTypes.filter(type => {
-    if (activeTab === 'preset') {
-      return type.isPreset === true;
-    } else {
-      return !type.isPreset; // Custom types (isPreset is false or undefined)
-    }
-  });
+  const filteredEventTypes = useMemo(() => {
+    return eventTypes.filter(type => {
+      if (activeTab === 'preset') {
+        return type.isPreset === true;
+      } else {
+        return !type.isPreset; // Custom types (isPreset is false or undefined)
+      }
+    });
+  }, [eventTypes, activeTab]);
 
   const renderRightActions = (
     progress: Animated.AnimatedInterpolation<number>,

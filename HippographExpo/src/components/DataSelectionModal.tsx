@@ -3,6 +3,10 @@ import {View, StyleSheet, Modal, TouchableOpacity, ScrollView} from 'react-nativ
 import {Ionicons} from '@expo/vector-icons';
 import {Text, theme} from '../design-system';
 import {EventType, DataSelection, ValueConfig, Event} from '../types';
+import {
+  DAY_OF_WEEK_CONFIG_ID,
+  TIME_OF_DAY_CONFIG_ID,
+} from '../constants/specialValueConfigs';
 
 interface DataSelectionModalProps {
   visible: boolean;
@@ -116,7 +120,7 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
     return null;
   };
 
-  const handleSelection = (eventType: EventType, valueConfig?: ValueConfig) => {
+  const handleSelection = (eventType: EventType, valueConfig?: ValueConfig | {id: string; label: string; isNumeric: boolean}) => {
     const eventTypeId = eventType.id;
     const valueConfigId = valueConfig?.id;
     
@@ -140,9 +144,16 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
     let label: string;
     
     if (valueConfig) {
-      // Child value config selected
-      dataType = isNumeric(valueConfig) ? 'numeric' : 'categorical';
-      label = `${eventType.name} - ${valueConfig.label}`;
+      // Check if it's a special config (has isNumeric property) or regular config
+      if ('isNumeric' in valueConfig) {
+        // Special config
+        dataType = valueConfig.isNumeric ? 'numeric' : 'categorical';
+        label = `${eventType.name} - ${valueConfig.label}`;
+      } else {
+        // Regular value config selected
+        dataType = isNumeric(valueConfig) ? 'numeric' : 'categorical';
+        label = `${eventType.name} - ${valueConfig.label}`;
+      }
     } else {
       // Parent event type selected (categorical)
       dataType = 'categorical';
@@ -260,6 +271,77 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                   {/* Value configs - shown when expanded */}
                   {isExpanded && (
                     <>
+                      {/* Special value configs - always available for all event types */}
+                      <TouchableOpacity
+                        style={styles.valueConfigItem}
+                        onPress={() => {
+                          handleSelection(type, {
+                            id: DAY_OF_WEEK_CONFIG_ID,
+                            label: 'Day of week',
+                            isNumeric: false,
+                          });
+                        }}>
+                        <View style={styles.itemLeft}>
+                          <View
+                            style={[
+                              styles.checkbox,
+                              {borderColor: type.color},
+                              getSelectionNumber(type.id, DAY_OF_WEEK_CONFIG_ID) !== undefined && getSelectionNumber(type.id, DAY_OF_WEEK_CONFIG_ID) !== null ? {
+                                backgroundColor: type.color,
+                                borderColor: type.color,
+                              } : null,
+                            ]}>
+                            {getSelectionNumber(type.id, DAY_OF_WEEK_CONFIG_ID) && (
+                              <Text style={styles.selectionNumber}>{getSelectionNumber(type.id, DAY_OF_WEEK_CONFIG_ID)}</Text>
+                            )}
+                          </View>
+                          <View style={styles.configInfo}>
+                            <Text variant="body">Day of week</Text>
+                            <Text style={styles.dataTypeLabel}>Categorical</Text>
+                          </View>
+                        </View>
+                        <Ionicons 
+                          name="list" 
+                          size={16} 
+                          color={theme.colors.textSecondary} 
+                        />
+                      </TouchableOpacity>
+                      
+                      <TouchableOpacity
+                        style={styles.valueConfigItem}
+                        onPress={() => {
+                          handleSelection(type, {
+                            id: TIME_OF_DAY_CONFIG_ID,
+                            label: 'Time of day',
+                            isNumeric: true,
+                          });
+                        }}>
+                        <View style={styles.itemLeft}>
+                          <View
+                            style={[
+                              styles.checkbox,
+                              {borderColor: type.color},
+                              getSelectionNumber(type.id, TIME_OF_DAY_CONFIG_ID) !== undefined && getSelectionNumber(type.id, TIME_OF_DAY_CONFIG_ID) !== null ? {
+                                backgroundColor: type.color,
+                                borderColor: type.color,
+                              } : null,
+                            ]}>
+                            {getSelectionNumber(type.id, TIME_OF_DAY_CONFIG_ID) && (
+                              <Text style={styles.selectionNumber}>{getSelectionNumber(type.id, TIME_OF_DAY_CONFIG_ID)}</Text>
+                            )}
+                          </View>
+                          <View style={styles.configInfo}>
+                            <Text variant="body">Time of day</Text>
+                            <Text style={styles.dataTypeLabel}>Numeric</Text>
+                          </View>
+                        </View>
+                        <Ionicons 
+                          name="stats-chart" 
+                          size={16} 
+                          color={theme.colors.textSecondary} 
+                        />
+                      </TouchableOpacity>
+                      
                       {/* Other value configs */}
                       {hasValueConfigs && type.valueConfigs!.map(config => {
                     const configSelectionNumber = getSelectionNumber(type.id, config.id);

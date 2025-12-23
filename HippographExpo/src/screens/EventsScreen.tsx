@@ -525,18 +525,15 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   };
 
   const handleSettingsPress = () => {
+    // Play animation if available (non-blocking, doesn't wait for completion)
     if (cogAnimationRef.current) {
-      // Play the animation for 150ms
       cogAnimationRef.current.play();
-      
-      // After 150ms, open settings
-      setTimeout(() => {
-        if (onOpenSettings) {
-          onOpenSettings();
-        }
-      }, 150);
-    } else if (onOpenSettings) {
-      // Fallback if ref is not available
+    }
+    
+    // Call onOpenSettings immediately - don't wait for animation or setTimeout
+    // The SectionList rendering was blocking setTimeout callbacks, causing 11+ second delays
+    // By calling immediately, React can handle navigation while animation plays in background
+    if (onOpenSettings) {
       onOpenSettings();
     }
   };
@@ -842,13 +839,15 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
         </View>
         <TouchableOpacity
           onPress={handleSettingsPress}
-          style={styles.settingsButton}>
+          style={styles.settingsButton}
+          activeOpacity={0.7}>
           <LottieView
             ref={cogAnimationRef}
             source={require('../../assets/animations/gear-spin.json')}
             loop={false}
             autoPlay={false}
             style={styles.cogAnimation}
+            pointerEvents="none"
           />
         </TouchableOpacity>
       </View>
@@ -1025,6 +1024,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    zIndex: 1000,
+    elevation: 10,
   },
   settingsButton: {
     width: 40,
@@ -1035,6 +1036,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: theme.colors.border,
+    zIndex: 1001,
+    elevation: 11,
   },
   cogAnimation: {
     width: 24,

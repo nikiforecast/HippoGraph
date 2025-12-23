@@ -3,6 +3,7 @@ import {View, StyleSheet, Dimensions} from 'react-native';
 import {Text, theme} from '../design-system';
 import {EventType, DataSelection} from '../types';
 import {SPECIFIC_UNITS} from '../constants/unitConstants';
+import {TIME_OF_DAY_CONFIG_ID} from '../constants/specialValueConfigs';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -29,7 +30,12 @@ const LineGraph: React.FC<LineGraphProps> = ({
 }) => {
   // Get unit label for y-axis title
   let unitLabelForTitle: string | undefined;
-  if (dataSelection1.valueConfigId) {
+  const isTimeOfDay = dataSelection1.valueConfigId === TIME_OF_DAY_CONFIG_ID;
+  
+  if (isTimeOfDay) {
+    // Special handling for time of day - show "hours"
+    unitLabelForTitle = 'hours';
+  } else if (dataSelection1.valueConfigId) {
     const eventType = eventTypes.find(t => t.id === dataSelection1.eventTypeId);
     const valueConfig = eventType?.valueConfigs?.find(c => c.id === dataSelection1.valueConfigId);
     if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
@@ -47,7 +53,7 @@ const LineGraph: React.FC<LineGraphProps> = ({
   
   const unitValues = graphData
     .map(d => d.unitValue)
-    .filter((v): v is number => v !== undefined && v !== null && v > 0);
+    .filter((v): v is number => v !== undefined && v !== null);
   
   if (unitValues.length === 0) {
     return (
@@ -57,12 +63,17 @@ const LineGraph: React.FC<LineGraphProps> = ({
     );
   }
   
-  const maxUnitValue = Math.max(...unitValues, 1);
+  // For time of day, always use 0-24 hour range
+  const maxUnitValue = isTimeOfDay ? 24 : Math.max(...unitValues.filter(v => v > 0), 1);
   const xAxisHeight = 40; // Space for x-axis labels and title
   const topPadding = 8; // Padding at top to prevent cropping
   const chartHeight = 250;
   const totalHeight = chartHeight + xAxisHeight; // Total height including x-axis
   const availableHeight = chartHeight - xAxisHeight - topPadding; // Height available for the line graph (minus top padding)
+  
+  // #region agent log
+  fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'LineGraph.tsx:72',message:'Y-axis positioning dimensions',data:{chartHeight,xAxisHeight,topPadding,availableHeight,maxUnitValue,totalHeight},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'B'})}).catch(()=>{});
+  // #endregion
   
   // Calculate dimensions accounting for y-axis
   const wrapperPadding = theme.spacing.xs; // graphCardWrapper paddingHorizontal
@@ -76,10 +87,18 @@ const LineGraph: React.FC<LineGraphProps> = ({
   const itemWidth = Math.max(1, overlayWidth / graphData.length);
   
   // Generate y-axis tick values
-  const numTicks = 5;
-  const yTicks: number[] = [];
-  for (let i = numTicks; i >= 0; i--) {
-    yTicks.push((maxUnitValue / numTicks) * i);
+  let yTicks: number[] = [];
+  if (isTimeOfDay) {
+    // For time of day, show whole hours every 2 hours from 0 to 24
+    for (let i = 24; i >= 0; i -= 2) {
+      yTicks.push(i);
+    }
+  } else {
+    // For other metrics, use the standard tick generation
+    const numTicks = 5;
+    for (let i = numTicks; i >= 0; i--) {
+      yTicks.push((maxUnitValue / numTicks) * i);
+    }
   }
   
   const eventType = eventTypes.find(t => t.id === dataSelection1.eventTypeId);
@@ -121,7 +140,18 @@ const LineGraph: React.FC<LineGraphProps> = ({
             {/* Y-axis labels */}
             <View style={[graphStyles.yAxisContainer, {height: chartHeight + xAxisHeight, zIndex: 0}]}>
               {yTicks.map((tick, index) => {
+                // Calculate position from bottom of grid container (same coordinate system as grid lines)
+                // Grid lines are positioned within a container that starts at topPadding and ends at xAxisHeight from bottom
+                // So positionFromBottom is relative to the grid container's bottom (which is xAxisHeight from chart bottom)
                 const positionFromBottom = (tick / maxUnitValue) * availableHeight;
+                // Label position: The yAxisContainer has height chartHeight + xAxisHeight
+                // Grid container spans from topPadding to xAxisHeight from bottom within the chart area (height chartHeight)
+                // To align labels with grid lines, we calculate from top: topPadding + (availableHeight - positionFromBottom)
+                // This accounts for the grid container starting at topPadding and positionFromBottom being measured from bottom
+                const labelTop = topPadding + (availableHeight - positionFromBottom);
+                // #region agent log
+                fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'LineGraph.tsx:142',message:'Y-axis label positioning',data:{tick,index,positionFromBottom,labelTop,xAxisHeight,availableHeight,maxUnitValue,topPadding},timestamp:Date.now(),sessionId:'debug-session',runId:'post-fix',hypothesisId:'A'})}).catch(()=>{});
+                // #endregion
                 return (
                   <Text 
                     key={index} 
@@ -129,12 +159,12 @@ const LineGraph: React.FC<LineGraphProps> = ({
                       graphStyles.yAxisLabel,
                       {
                         position: 'absolute',
-                        bottom: xAxisHeight + topPadding + positionFromBottom,
-                        transform: [{translateY: 5}], // Center the label on the grid line
+                        top: labelTop,
+                        transform: [{translateY: -6}], // Center the label on the grid line (half label height)
                       }
                     ]}
                   >
-                    {tick.toFixed(1)}
+                    {isTimeOfDay ? tick.toFixed(0) : tick.toFixed(1)}
                   </Text>
                 );
               })}
@@ -148,6 +178,9 @@ const LineGraph: React.FC<LineGraphProps> = ({
                 <View style={[graphStyles.yAxisGrid, {bottom: xAxisHeight, top: topPadding, zIndex: 1}]}>
                   {yTicks.map((tick, index) => {
                     const positionFromBottom = (tick / maxUnitValue) * availableHeight;
+                    // #region agent log
+                    fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'LineGraph.tsx:169',message:'Grid line positioning',data:{tick,index,positionFromBottom,gridBottom:positionFromBottom,xAxisHeight,topPadding,availableHeight,maxUnitValue},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+                    // #endregion
                     return (
                       <View 
                         key={index} 

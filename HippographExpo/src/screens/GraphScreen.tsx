@@ -12,6 +12,13 @@ import LineGraph from '../components/LineGraph';
 import ScatterGraph from '../components/ScatterGraph';
 import MatrixGraph from '../components/MatrixGraph';
 import {getShortUnitLabel, SPECIFIC_UNITS} from '../constants/unitConstants';
+import {
+  DAY_OF_WEEK_CONFIG_ID,
+  TIME_OF_DAY_CONFIG_ID,
+  getDayOfWeek,
+  getTimeOfDay,
+  getAllDaysOfWeek,
+} from '../constants/specialValueConfigs';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -85,6 +92,11 @@ const extractNumericValue = (event: Event, selection: DataSelection, eventTypes:
     return null;
   }
   
+  // Handle special time of day config
+  if (selection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
+    return getTimeOfDay(event.timestamp);
+  }
+  
   const eventType = eventTypes.find(t => t.id === event.typeId);
   if (!eventType) return null;
   
@@ -108,6 +120,11 @@ const extractCategoricalValue = (event: Event, selection: DataSelection, eventTy
     // Parent event type - return event type name
     const eventType = eventTypes.find(t => t.id === event.typeId);
     return eventType ? [eventType.name] : [];
+  }
+  
+  // Handle special day of week config
+  if (selection.valueConfigId === DAY_OF_WEEK_CONFIG_ID) {
+    return [getDayOfWeek(event.timestamp)];
   }
   
   const eventType = eventTypes.find(t => t.id === event.typeId);
@@ -142,6 +159,11 @@ const extractCategoricalValue = (event: Event, selection: DataSelection, eventTy
 const getEventsForSelection = (events: Event[], selection: DataSelection): Event[] => {
   if (!selection.valueConfigId) {
     // Parent event type - filter by event type
+    return events.filter(e => e.typeId === selection.eventTypeId);
+  }
+  
+  // Special configs are always available (derived from timestamp)
+  if (selection.valueConfigId === DAY_OF_WEEK_CONFIG_ID || selection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
     return events.filter(e => e.typeId === selection.eventTypeId);
   }
   
@@ -184,6 +206,11 @@ const getAllPossibleCategories = (categoricalSelection: DataSelection, eventType
   if (!categoricalSelection.valueConfigId) {
     // Parent event type - return empty array (can't determine all possible categories)
     return [];
+  }
+  
+  // Handle special day of week config
+  if (categoricalSelection.valueConfigId === DAY_OF_WEEK_CONFIG_ID) {
+    return getAllDaysOfWeek();
   }
   
   const eventType = eventTypes.find(t => t.id === categoricalSelection.eventTypeId);
@@ -1032,6 +1059,13 @@ const GraphScreen = () => {
             if (dataSelection && dataSelection.valueConfigId) {
               // New mode - use extractNumericValue which handles unit conversion
               const convertedValue = extractNumericValue(event, dataSelection, eventTypesArray);
+              // #region agent log
+              if (dataSelection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
+                const displayDate = new Date(event.timestamp);
+                const displayTime = displayDate.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', hour12: true});
+                fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'GraphScreen.tsx:1062',message:'Time of day extraction for graph',data:{eventId:event.id,timestamp:event.timestamp,displayTime,calculatedValue:convertedValue,dateISO:displayDate.toISOString()},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
+              }
+              // #endregion
               if (convertedValue !== null) {
                 values.push(convertedValue);
               }

@@ -2,6 +2,7 @@ import React from 'react';
 import {View, StyleSheet, ScrollView, Dimensions} from 'react-native';
 import {Text, theme} from '../design-system';
 import {Graph, EventType, DataSelection} from '../types';
+import {DAY_OF_WEEK_CONFIG_ID, getAllDaysOfWeek} from '../constants/specialValueConfigs';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -23,6 +24,11 @@ const getAllPossibleCategories = (categoricalSelection: DataSelection, eventType
   if (!categoricalSelection.valueConfigId) {
     // Parent event type - return empty array (can't determine all possible categories)
     return [];
+  }
+  
+  // Handle special day of week config
+  if (categoricalSelection.valueConfigId === DAY_OF_WEEK_CONFIG_ID) {
+    return getAllDaysOfWeek();
   }
   
   const eventType = eventTypes.find(t => t.id === categoricalSelection.eventTypeId);
