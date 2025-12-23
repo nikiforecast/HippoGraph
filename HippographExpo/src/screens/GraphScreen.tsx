@@ -1284,12 +1284,8 @@ const GraphScreen = () => {
       const eventType = eventTypes.find(t => t.id === numericSelection.eventTypeId);
       const valueConfig = eventType?.valueConfigs?.find(c => c.id === numericSelection.valueConfigId);
       if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
-        // Get the full unit label (e.g., "Minutes per km" instead of just "km")
-        const units = SPECIFIC_UNITS[valueConfig.unitType];
-        const unit = units?.find(u => u.value === valueConfig.specificUnit);
-        if (unit) {
-          unitLabelForTitle = unit.label;
-        }
+        // Get the short unit label (e.g., "km" instead of "Kilometres (km)")
+        unitLabelForTitle = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
       }
     }
     

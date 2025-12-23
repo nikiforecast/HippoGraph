@@ -2,6 +2,8 @@ import React from 'react';
 import {View, StyleSheet, Dimensions} from 'react-native';
 import {Text, theme} from '../design-system';
 import {EventType, Graph, DataSelection} from '../types';
+import {SPECIFIC_UNITS, getShortUnitLabel} from '../constants/unitConstants';
+import {TIME_OF_DAY_CONFIG_ID} from '../constants/specialValueConfigs';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -44,6 +46,38 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
   const xRange = maxX - minX || 1;
   const yRange = maxY - minY || 1;
   
+  // Get unit labels for axis titles
+  const getUnitLabel = (dataSelection: DataSelection | undefined): string | undefined => {
+    if (!dataSelection?.valueConfigId) return undefined;
+    
+    const isTimeOfDay = dataSelection.valueConfigId === TIME_OF_DAY_CONFIG_ID;
+    if (isTimeOfDay) {
+      return 'hours';
+    }
+    
+    const eventType = eventTypes.find(t => t.id === dataSelection.eventTypeId);
+    const valueConfig = eventType?.valueConfigs?.find(c => c.id === dataSelection.valueConfigId);
+    if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
+      return getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
+    }
+    return undefined;
+  };
+  
+  const xAxisUnitLabel = getUnitLabel(graph.dataSelection1);
+  const yAxisUnitLabel = getUnitLabel(graph.dataSelection2);
+  
+  // Format axis titles with unit labels
+  const formatAxisTitle = (label: string | undefined, unitLabel: string | undefined): string => {
+    if (!label) return '';
+    if (unitLabel) {
+      return `${label} (${unitLabel})`;
+    }
+    return label;
+  };
+  
+  const xAxisTitle = formatAxisTitle(graph.dataSelection1?.label, xAxisUnitLabel);
+  const yAxisTitle = formatAxisTitle(graph.dataSelection2?.label, yAxisUnitLabel);
+  
   const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
   const chartHeight = 250;
   const yAxisLabelWidth = 40; // Width for y-axis labels
@@ -75,7 +109,7 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
         {/* Y-axis title - vertically centered */}
         <View style={[graphStyles.yAxisTitleContainer, {height: chartHeight - xAxisTitleHeight, justifyContent: 'center', paddingTop: 0}]}>
           <Text style={[graphStyles.yAxisTitle, {width: chartHeight - xAxisTitleHeight}]} numberOfLines={2}>
-            {graph.dataSelection2?.label || ''}
+            {yAxisTitle}
           </Text>
         </View>
         <View style={{flex: 1}}>
@@ -158,7 +192,7 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
           {/* X-axis title - positioned below the chart */}
           <View style={{width: chartWidth - yAxisLabelWidth, alignItems: 'center', justifyContent: 'center', height: xAxisTitleHeight, paddingTop: theme.spacing.xs}}>
             <Text style={graphStyles.xAxisTitle} numberOfLines={2}>
-              {graph.dataSelection1?.label || ''}
+              {xAxisTitle}
             </Text>
           </View>
         </View>

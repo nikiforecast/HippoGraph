@@ -3,7 +3,7 @@ import {View, Dimensions, LayoutChangeEvent} from 'react-native';
 import {LineChart} from 'react-native-chart-kit';
 import {Text, theme} from '../design-system';
 import {EventType, DataSelection} from '../types';
-import {SPECIFIC_UNITS} from '../constants/unitConstants';
+import {SPECIFIC_UNITS, getShortUnitLabel} from '../constants/unitConstants';
 import {TIME_OF_DAY_CONFIG_ID} from '../constants/specialValueConfigs';
 
 const screenWidth = Dimensions.get('window').width;
@@ -41,11 +41,7 @@ const LineGraph: React.FC<LineGraphProps> = ({
     const eventType = eventTypes.find(t => t.id === dataSelection1.eventTypeId);
     const valueConfig = eventType?.valueConfigs?.find(c => c.id === dataSelection1.valueConfigId);
     if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
-      const units = SPECIFIC_UNITS[valueConfig.unitType];
-      const unit = units?.find(u => u.value === valueConfig.specificUnit);
-      if (unit) {
-        unitLabelForTitle = unit.label;
-      }
+      unitLabelForTitle = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
     }
   }
   
