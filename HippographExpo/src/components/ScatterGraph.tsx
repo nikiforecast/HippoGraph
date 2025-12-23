@@ -82,7 +82,7 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
   const chartHeight = 250;
   const yAxisLabelWidth = 40; // Width for y-axis labels
   const xAxisLabelHeight = 30; // Height for x-axis labels
-  const xAxisTitleHeight = 25; // Height for x-axis title
+  const xAxisTitleHeight = 20; // Height for x-axis title (reduced to minimize gap)
   
   const plotWidth = chartWidth - yAxisLabelWidth;
   const plotHeight = chartHeight - xAxisLabelHeight - xAxisTitleHeight;
@@ -106,8 +106,8 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
   return (
     <View style={graphStyles.chartContainer}>
       <View style={graphStyles.barChartWithAxes}>
-        {/* Y-axis title - vertically centered */}
-        <View style={[graphStyles.yAxisTitleContainer, {height: chartHeight - xAxisTitleHeight, justifyContent: 'center', paddingTop: 0}]}>
+        {/* Y-axis title - vertically centered, no extra padding */}
+        <View style={[graphStyles.yAxisTitleContainer, {height: chartHeight - xAxisTitleHeight, justifyContent: 'center', paddingTop: 0, paddingRight: 0}]}>
           <Text style={[graphStyles.yAxisTitle, {width: chartHeight - xAxisTitleHeight}]} numberOfLines={2}>
             {yAxisTitle}
           </Text>
@@ -189,8 +189,8 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
               );
             })}
           </View>
-          {/* X-axis title - positioned below the chart */}
-          <View style={{width: chartWidth - yAxisLabelWidth, alignItems: 'center', justifyContent: 'center', height: xAxisTitleHeight, paddingTop: theme.spacing.xs}}>
+          {/* X-axis title - positioned below the chart, aligned with x-axis plot area */}
+          <View style={{width: plotWidth, marginLeft: yAxisLabelWidth, alignItems: 'center', justifyContent: 'center', height: xAxisTitleHeight, paddingTop: 0, marginTop: 0, paddingBottom: 0}}>
             <Text style={graphStyles.xAxisTitle} numberOfLines={2}>
               {xAxisTitle}
             </Text>

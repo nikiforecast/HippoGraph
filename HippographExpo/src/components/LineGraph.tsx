@@ -137,6 +137,9 @@ const LineGraph: React.FC<LineGraphProps> = ({
       stroke: theme.colors.border,
       strokeDasharray: '0',
     },
+    propsForLabels: {
+      fontSize: 10,
+    },
   };
   
   // Ensure chart dimensions are valid and don't exceed screen bounds
