@@ -1301,7 +1301,7 @@ const GraphScreen = () => {
     const xAxisTitle = categoricalSelection?.label || 'Category';
 
     const maxAverage = Math.max(...data.map(d => d.average), 1);
-    const xAxisHeight = 60; // Space for category labels
+    const xAxisHeight = 30; // Space for category labels (reduced since we only show 2 letters)
     const chartHeight = 280; // Reduced to fit without scrolling
     // Calculate available width: screen width - wrapper padding - card margins - card padding - y-axis width
     const wrapperPadding = theme.spacing.xs; // graphCardWrapper paddingHorizontal
@@ -2763,11 +2763,13 @@ const styles = StyleSheet.create({
   },
   verticalBarChartContainer: {
     flexDirection: 'row',
+    gap: 0,
     minWidth: screenWidth - (theme.spacing.xs * 2) - (theme.spacing.md * 2) - (theme.spacing.lg * 2) - 40,
   },
   yAxisContainer: {
     width: 40,
     paddingRight: 0,
+    marginRight: 0,
     position: 'relative',
   },
   yAxisLabel: {
@@ -2802,6 +2804,7 @@ const styles = StyleSheet.create({
   },
   xAxisTitleContainer: {
     paddingTop: 0,
+    marginTop: 0,
     paddingLeft: theme.spacing.xs,
     alignItems: 'center',
     paddingBottom: 0,
@@ -2868,7 +2871,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: theme.colors.text,
     textAlign: 'center',
-    marginTop: theme.spacing.xs,
+    marginTop: 0,
     width: '100%',
   },
   verticalBarCount: {
