@@ -72,6 +72,14 @@ const ConfigScreen = () => {
           color: formColor,
         };
         await StorageService.updateEventType(updated);
+        
+        // Enable the event type when it's edited
+        const enabled = await StorageService.getEnabledEventTypes();
+        const currentEnabled = enabled !== null ? new Set(enabled) : new Set<string>();
+        if (!currentEnabled.has(updated.id)) {
+          currentEnabled.add(updated.id);
+          await StorageService.saveEnabledEventTypes(Array.from(currentEnabled));
+        }
       } else {
         const newEventType: EventType = {
           id: Date.now().toString(),
@@ -79,6 +87,12 @@ const ConfigScreen = () => {
           color: formColor,
         };
         await StorageService.addEventType(newEventType);
+        
+        // Enable new event types
+        const enabled = await StorageService.getEnabledEventTypes();
+        const currentEnabled = enabled !== null ? new Set(enabled) : new Set<string>();
+        currentEnabled.add(newEventType.id);
+        await StorageService.saveEnabledEventTypes(Array.from(currentEnabled));
       }
       await loadEventTypes();
       setModalVisible(false);

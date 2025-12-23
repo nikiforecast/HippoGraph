@@ -5,6 +5,7 @@ export const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: strin
   volume: [
     {value: 'ml', label: 'Millilitres (ml)'},
     {value: 'litres', label: 'Litres (L)'},
+    {value: 'cup', label: 'Cups (cup)'},
   ],
   duration: [
     {value: 'seconds', label: 'Seconds'},

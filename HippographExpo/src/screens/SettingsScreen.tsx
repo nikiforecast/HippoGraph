@@ -297,10 +297,9 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         const enabledSet = new Set(enabled);
         setEnabledEventTypes(enabledSet);
       } else {
-        // No saved data at all - first time, only enable Exercise and Water consumption by default
-        const exerciseId = types.find(t => t.name === 'Exercise' && t.isPreset)?.id;
+        // No saved data at all - first time, only enable Water consumption by default
         const waterId = types.find(t => t.name === 'Water consumption' && t.isPreset)?.id;
-        const defaultEnabledIds = [exerciseId, waterId].filter(Boolean) as string[];
+        const defaultEnabledIds = [waterId].filter(Boolean) as string[];
         setEnabledEventTypes(new Set(defaultEnabledIds));
         await StorageService.saveEnabledEventTypes(defaultEnabledIds);
       }
@@ -337,6 +336,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const handleEventTypeCreated = async () => {
     // Get the current type IDs before reloading
     const existingTypeIds = new Set(eventTypes.map(t => t.id));
+    // Track which event type was being edited (if any)
+    const editedTypeId = editingEventType?.id;
     
     await loadEventTypes();
     const types = await StorageService.getEventTypes();
@@ -345,7 +346,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     // Get current enabled set
     const currentEnabled = enabled !== null ? new Set(enabled) : new Set<string>();
     
-    // Only enable truly NEW types (types that didn't exist before)
+    // Enable NEW types (types that didn't exist before)
     let hasNewTypes = false;
     types.forEach(type => {
       // Only enable if this is a NEW type (not in existingTypeIds) and not already enabled
@@ -355,12 +356,21 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       }
     });
     
+    // Enable the event type if it was edited
+    if (editedTypeId && !currentEnabled.has(editedTypeId)) {
+      currentEnabled.add(editedTypeId);
+      hasNewTypes = true;
+    }
+    
     setEnabledEventTypes(currentEnabled);
     
-    // Save if we added new types
+    // Save if we added new types or enabled an edited type
     if (hasNewTypes) {
       await StorageService.saveEnabledEventTypes(Array.from(currentEnabled));
     }
+    
+    // Clear editing state
+    setEditingEventType(null);
   };
 
   const handleDeleteEventType = async (typeId: string) => {

@@ -327,8 +327,16 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               // Volume is stored in ml, convert to display unit
               const numValue = parseFloat(value.toString());
               const unit = config.specificUnit || 'ml';
+              let displayValue = numValue.toString();
+              if (unit === 'litres') {
+                displayValue = (numValue / 1000).toString();
+              } else if (unit === 'cup') {
+                // Round to whole number for cups to match VolumePicker
+                const cups = Math.round(numValue / 236.588);
+                displayValue = cups.toString();
+              }
               loadedVolumes[config.id] = {
-                value: unit === 'litres' ? (numValue / 1000).toString() : numValue.toString(),
+                value: displayValue,
                 unit: unit as VolumeUnit,
               };
               loadedValues[config.id] = '';
@@ -472,6 +480,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             if (unit === 'litres') {
               // Convert from ml to litres
               setVolumeValue((valueInMl / 1000).toString());
+            } else if (unit === 'cup') {
+              // Convert from ml to cups
+              setVolumeValue((valueInMl / 236.588).toString());
             } else {
               setVolumeValue(valueInMl.toString());
             }
@@ -827,9 +838,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             if (volume && volume.value) {
               const numValue = parseFloat(volume.value);
               if (numValue > 0) {
-                // Convert to ml if needed (litres * 1000)
+                // Convert to ml if needed (litres * 1000, cups * 236.588)
                 const unit = config.specificUnit || 'ml';
-                const valueInMl = unit === 'litres' ? numValue * 1000 : numValue;
+                let valueInMl = numValue;
+                if (unit === 'litres') {
+                  valueInMl = numValue * 1000;
+                } else if (unit === 'cup') {
+                  valueInMl = numValue * 236.588;
+                }
                 values![config.id] = valueInMl;
               }
             }
@@ -966,7 +982,13 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             // Special handling for volume - convert to ml
             const numValue = parseFloat(volumeValue) || 0;
             if (numValue > 0) {
-              value = volumeUnit === 'litres' ? numValue * 1000 : numValue;
+              if (volumeUnit === 'litres') {
+                value = numValue * 1000;
+              } else if (volumeUnit === 'cup') {
+                value = numValue * 236.588;
+              } else {
+                value = numValue;
+              }
               specificUnit = volumeUnit;
             }
           } else if (unitType === 'distance') {

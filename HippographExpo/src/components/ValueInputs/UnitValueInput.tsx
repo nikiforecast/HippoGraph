@@ -159,7 +159,13 @@ export const UnitValueInput: React.FC<UnitValueInputProps> = ({
   // Determine max value based on unit type
   let maxValue = 10000;
   if (unitType === 'volume') {
-    maxValue = specificUnit === 'litres' ? 100 : 1000;
+    if (specificUnit === 'litres') {
+      maxValue = 100;
+    } else if (specificUnit === 'cup') {
+      maxValue = 20;
+    } else {
+      maxValue = 1000;
+    }
   } else if (unitType === 'measurements') {
     maxValue = 10000;
   } else if (unitType === 'weight') {

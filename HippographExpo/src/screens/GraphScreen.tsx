@@ -78,6 +78,7 @@ const convertToDisplayUnit = (value: number, unitType: UnitType | undefined, spe
   } else if (unitType === 'volume') {
     // Volume is stored in ml, convert to display unit
     if (specificUnit === 'litres') return value / 1000;
+    if (specificUnit === 'cup') return value / 236.588;
     return value; // ml, return as-is
   }
   
@@ -1089,13 +1090,6 @@ const GraphScreen = () => {
             if (dataSelection && dataSelection.valueConfigId) {
               // New mode - use extractNumericValue which handles unit conversion
               const convertedValue = extractNumericValue(event, dataSelection, eventTypesArray);
-              // #region agent log
-              if (dataSelection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
-                const displayDate = new Date(event.timestamp);
-                const displayTime = displayDate.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', hour12: true});
-                fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'GraphScreen.tsx:1062',message:'Time of day extraction for graph',data:{eventId:event.id,timestamp:event.timestamp,displayTime,calculatedValue:convertedValue,dateISO:displayDate.toISOString()},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-              }
-              // #endregion
               if (convertedValue !== null) {
                 values.push(convertedValue);
               }

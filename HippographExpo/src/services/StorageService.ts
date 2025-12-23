@@ -13,23 +13,6 @@ class StorageService {
   private getPresetEventTypes(): EventType[] {
     return [
       {
-        id: 'preset_2',
-        name: 'Exercise',
-        color: '#4ECDC4',
-        icon: '💪',
-        isPreset: true,
-        valueConfigs: [
-          {
-            id: 'preset_2_duration',
-            label: 'Duration',
-            valueType: 'units',
-            unitType: 'duration',
-            specificUnit: 'minutes',
-            showInList: true, // First value - visible
-          },
-        ],
-      },
-      {
         id: 'preset_5',
         name: 'Water consumption',
         color: '#60A5FA',
@@ -96,23 +79,6 @@ class StorageService {
         ],
       },
       {
-        id: 'preset_6',
-        name: 'Meditation',
-        color: '#9D4EDD',
-        icon: '🧘',
-        isPreset: true,
-        valueConfigs: [
-          {
-            id: 'preset_6_duration',
-            label: 'Duration',
-            valueType: 'units',
-            unitType: 'duration',
-            specificUnit: 'minutes',
-            showInList: true, // First value - visible
-          },
-        ],
-      },
-      {
         id: 'preset_7',
         name: 'Caffeine',
         color: '#34D399',
@@ -121,26 +87,10 @@ class StorageService {
         valueConfigs: [
           {
             id: 'preset_7_volume',
-            label: 'Millilitres (ml)',
+            label: 'Cups (cup)',
             valueType: 'units',
             unitType: 'volume',
-            specificUnit: 'ml',
-            showInList: true, // First value - visible
-          },
-        ],
-      },
-      {
-        id: 'preset_8',
-        name: 'Stress',
-        color: '#F472B6',
-        icon: '😰',
-        isPreset: true,
-        valueConfigs: [
-          {
-            id: 'preset_8_rating',
-            label: 'Rating (Stars 1-5)',
-            valueType: 'rating',
-            ratingSubType: 'stars',
+            specificUnit: 'cup',
             showInList: true, // First value - visible
           },
         ],
@@ -314,10 +264,10 @@ class StorageService {
       } else if (preset.unitType === 'volume') {
         valueConfigs.push({
           id: `${preset.id}_volume`,
-          label: preset.specificUnit === 'litres' ? 'Litres (L)' : 'Millilitres (ml)',
+          label: preset.specificUnit === 'litres' ? 'Litres (L)' : preset.specificUnit === 'cup' ? 'Cups (cup)' : 'Millilitres (ml)',
           valueType: 'units',
           unitType: 'volume',
-          specificUnit: (preset.specificUnit as 'ml' | 'litres') || 'ml',
+          specificUnit: (preset.specificUnit as 'ml' | 'litres' | 'cup') || 'ml',
         });
       } else {
         // For other unit types, use the unitType as label
@@ -347,6 +297,25 @@ class StorageService {
       // Get preset customizations
       const customizationsData = await AsyncStorage.getItem(PRESET_CUSTOMIZATIONS_KEY);
       const presetCustomizations: Record<string, Partial<EventType>> = customizationsData ? JSON.parse(customizationsData) : {};
+      
+      // Migrate Caffeine preset to use cups if it's still using ml
+      if (presetCustomizations['preset_7']) {
+        const caffeineCustomization = presetCustomizations['preset_7'];
+        // Check if valueConfigs exist and need updating
+        if (caffeineCustomization.valueConfigs) {
+          const volumeConfig = caffeineCustomization.valueConfigs.find(vc => vc.id === 'preset_7_volume');
+          if (volumeConfig && volumeConfig.specificUnit === 'ml') {
+            volumeConfig.specificUnit = 'cup';
+            volumeConfig.label = 'Cups (cup)';
+            // Save updated customization
+            await AsyncStorage.setItem(PRESET_CUSTOMIZATIONS_KEY, JSON.stringify(presetCustomizations));
+          }
+        } else if (caffeineCustomization.specificUnit === 'ml') {
+          // Legacy format - update it
+          caffeineCustomization.specificUnit = 'cup';
+          await AsyncStorage.setItem(PRESET_CUSTOMIZATIONS_KEY, JSON.stringify(presetCustomizations));
+        }
+      }
       
       // Always merge preset types with custom types, applying customizations
       const presetTypes = this.getPresetEventTypes().map(preset => {

@@ -47,10 +47,6 @@ export const getTimeOfDay = (timestamp: number): number => {
   
   const decimalHours = hours + (minutes / 60);
   
-  // #region agent log
-  fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'specialValueConfigs.ts:35',message:'getTimeOfDay calculation from parsed time string',data:{timestamp,dateISO:date.toISOString(),timeString,hours,minutes,decimalHours,parsedHours24:hours},timestamp:Date.now(),sessionId:'debug-session',runId:'run2',hypothesisId:'A'})}).catch(()=>{});
-  // #endregion
-  
   return decimalHours;
 };
 

@@ -17,11 +17,11 @@ const VolumePicker: React.FC<VolumePickerProps> = ({
   onValueChange,
   onUnitChange,
 }) => {
-  // Generate array for picker items (0-1000 for ml, 0-100 for litres)
-  const maxValue = unit === 'ml' ? 1000 : 100;
+  // Generate array for picker items (0-1000 for ml, 0-100 for litres, 0-20 for cups)
+  const maxValue = unit === 'ml' ? 1000 : unit === 'litres' ? 100 : 20;
   const valueArray = Array.from({length: maxValue + 1}, (_, i) => i.toString());
 
-  const unitLabel = unit === 'ml' ? 'ml' : 'L';
+  const unitLabel = unit === 'ml' ? 'ml' : unit === 'litres' ? 'L' : 'cup';
 
   return (
     <View style={styles.container}>
@@ -46,6 +46,7 @@ const VolumePicker: React.FC<VolumePickerProps> = ({
           itemStyle={styles.pickerItem}>
           <Picker.Item label="ml" value="ml" />
           <Picker.Item label="L" value="litres" />
+          <Picker.Item label="cup" value="cup" />
         </Picker>
         <Text variant="caption" style={styles.label}>unit</Text>
       </View>

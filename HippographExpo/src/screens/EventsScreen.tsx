@@ -250,6 +250,11 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     if (specificUnit === 'litres') {
       return `${(valueInMl / 1000).toFixed(2)} L`;
     }
+    if (specificUnit === 'cup') {
+      // Show whole cups, rounded to nearest whole number
+      const cups = Math.round(valueInMl / 236.588);
+      return `${cups} cup${cups !== 1 ? 's' : ''}`;
+    }
     return `${valueInMl} ml`;
   };
 
