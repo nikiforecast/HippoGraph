@@ -145,12 +145,12 @@ const LineGraph: React.FC<LineGraphProps> = ({
                 // So positionFromBottom is relative to the grid container's bottom (which is xAxisHeight from chart bottom)
                 const positionFromBottom = (tick / maxUnitValue) * availableHeight;
                 // Label position: The yAxisContainer has height chartHeight + xAxisHeight
-                // Grid container spans from topPadding to xAxisHeight from bottom within the chart area (height chartHeight)
-                // To align labels with grid lines, we calculate from top: topPadding + (availableHeight - positionFromBottom)
-                // This accounts for the grid container starting at topPadding and positionFromBottom being measured from bottom
-                const labelTop = topPadding + (availableHeight - positionFromBottom);
+                // Grid lines are positioned at xAxisHeight + positionFromBottom from the chart area bottom
+                // Since yAxisContainer aligns with chart area container at their bottoms, we use bottom positioning
+                // Label bottom = xAxisHeight (grid container bottom offset) + positionFromBottom (position within grid)
+                const labelBottom = xAxisHeight + positionFromBottom;
                 // #region agent log
-                fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'LineGraph.tsx:142',message:'Y-axis label positioning',data:{tick,index,positionFromBottom,labelTop,xAxisHeight,availableHeight,maxUnitValue,topPadding},timestamp:Date.now(),sessionId:'debug-session',runId:'post-fix',hypothesisId:'A'})}).catch(()=>{});
+                fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'LineGraph.tsx:142',message:'Y-axis label positioning',data:{tick,index,positionFromBottom,labelBottom,xAxisHeight,availableHeight,maxUnitValue,topPadding,isTimeOfDay},timestamp:Date.now(),sessionId:'debug-session',runId:'time-fix',hypothesisId:'A'})}).catch(()=>{});
                 // #endregion
                 return (
                   <Text 
@@ -159,7 +159,7 @@ const LineGraph: React.FC<LineGraphProps> = ({
                       graphStyles.yAxisLabel,
                       {
                         position: 'absolute',
-                        top: labelTop,
+                        bottom: labelBottom,
                         transform: [{translateY: -6}], // Center the label on the grid line (half label height)
                       }
                     ]}
