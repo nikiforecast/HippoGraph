@@ -8,7 +8,7 @@ import {Event, EventType, Graph, DateRangePreset, DataSelection, UnitType, Speci
 import {EditIcon} from '../components/EditIcon';
 import EventTypeFilterModal from '../components/EventTypeFilterModal';
 import DataSelectionModal from '../components/DataSelectionModal';
-import {getShortUnitLabel} from '../constants/unitConstants';
+import {getShortUnitLabel, SPECIFIC_UNITS} from '../constants/unitConstants';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -1049,8 +1049,8 @@ const GraphScreen = () => {
       );
     }
 
-    // Get unit label for y-axis
-    let unitLabel = '';
+    // Get unit label for y-axis title
+    let unitLabelForTitle = '';
     const numericSelection = (graph.dataSelection1?.dataType === 'numeric' ? graph.dataSelection1 : graph.dataSelection2) || 
                             (graph.dataSelection2?.dataType === 'numeric' ? graph.dataSelection2 : graph.dataSelection1);
     const categoricalSelection = (graph.dataSelection1?.dataType === 'categorical' ? graph.dataSelection1 : graph.dataSelection2) ||
@@ -1060,17 +1060,30 @@ const GraphScreen = () => {
       const eventType = eventTypes.find(t => t.id === numericSelection.eventTypeId);
       const valueConfig = eventType?.valueConfigs?.find(c => c.id === numericSelection.valueConfigId);
       if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
-        unitLabel = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
+        // Get the full unit label (e.g., "Minutes per km" instead of just "km")
+        const units = SPECIFIC_UNITS[valueConfig.unitType];
+        const unit = units?.find(u => u.value === valueConfig.specificUnit);
+        if (unit) {
+          unitLabelForTitle = unit.label;
+        }
       }
     }
     
-    const yAxisTitle = numericSelection?.label || 'Value';
+    const yAxisTitle = numericSelection?.label 
+      ? (unitLabelForTitle ? `${numericSelection.label} (${unitLabelForTitle})` : numericSelection.label)
+      : 'Value';
     const xAxisTitle = categoricalSelection?.label || 'Category';
 
     const maxAverage = Math.max(...data.map(d => d.average), 1);
     const xAxisHeight = 60; // Space for category labels
     const chartHeight = 280; // Reduced to fit without scrolling
-    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2 - 50; // Space for y-axis labels
+    // Calculate available width: screen width - wrapper padding - card margins - card padding - y-axis width
+    const wrapperPadding = theme.spacing.xs; // graphCardWrapper paddingHorizontal
+    const cardMargin = theme.spacing.md; // chartCard margin
+    const cardPadding = theme.spacing.lg; // Card padding="lg"
+    const yAxisWidth = 40;
+    const yAxisTitleWidth = 30; // Width for y-axis title
+    const chartWidth = screenWidth - (wrapperPadding * 2) - (cardMargin * 2) - (cardPadding * 2) - yAxisTitleWidth - yAxisWidth;
     const availableHeight = chartHeight - xAxisHeight; // Height available for bars (220px)
     const barWidth = Math.max(20, (chartWidth / data.length) - 20); // Bar width with spacing
     
@@ -1109,7 +1122,7 @@ const GraphScreen = () => {
                       }
                     ]}
                   >
-                    {tick.toFixed(1)}{unitLabel ? ` ${unitLabel}` : ''}
+                    {tick.toFixed(1)}
                   </Text>
                 );
               })}
@@ -1157,9 +1170,6 @@ const GraphScreen = () => {
                       </View>
                       <Text style={styles.verticalBarLabel} numberOfLines={2}>
                         {item.category}
-                      </Text>
-                      <Text style={styles.verticalBarCount}>
-                        ({item.count})
                       </Text>
                     </View>
                   );
@@ -1353,27 +1363,6 @@ const GraphScreen = () => {
               </TouchableOpacity>
             )}
           </View>
-
-          {/* Data Selection Info (for new system) */}
-          {graph.dataSelection1 && (
-            <View style={styles.dataSelectionInfo}>
-              <Text variant="caption" color="textSecondary" style={styles.dataSelectionLabel}>
-                Displaying:
-              </Text>
-              <View style={styles.dataSelectionTags}>
-                <View style={styles.dataSelectionTag}>
-                  <Text variant="caption" style={styles.dataSelectionTagNumber}>1</Text>
-                  <Text variant="caption" style={styles.dataSelectionTagText}>{graph.dataSelection1.label}</Text>
-                </View>
-                {graph.dataSelection2 && (
-                  <View style={styles.dataSelectionTag}>
-                    <Text variant="caption" style={styles.dataSelectionTagNumber}>2</Text>
-                    <Text variant="caption" style={styles.dataSelectionTagText}>{graph.dataSelection2.label}</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          )}
 
           {/* Date Range Selector and Filter - Inside Card */}
           <View style={styles.filterContainer}>
@@ -2266,7 +2255,6 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   chartContainer: {
-    marginTop: theme.spacing.md,
     position: 'relative',
     width: '100%',
     overflow: 'hidden', // Prevent overflow
@@ -2684,11 +2672,11 @@ const styles = StyleSheet.create({
   },
   verticalBarChartContainer: {
     flexDirection: 'row',
-    minWidth: screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2 - 50,
+    minWidth: screenWidth - (theme.spacing.xs * 2) - (theme.spacing.md * 2) - (theme.spacing.lg * 2) - 40,
   },
   yAxisContainer: {
-    width: 50,
-    paddingRight: theme.spacing.xs,
+    width: 40,
+    paddingRight: 0,
     position: 'relative',
   },
   yAxisLabel: {
@@ -2703,8 +2691,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   yAxisTitleContainer: {
-    width: 50,
-    paddingRight: theme.spacing.xs,
+    width: 30,
+    paddingRight: 0,
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 120, // Center vertically with chart (chartHeight / 2 - 20)
@@ -2718,10 +2706,10 @@ const styles = StyleSheet.create({
     width: 280, // chartHeight
   },
   xAxisTitleContainer: {
-    paddingTop: theme.spacing.xs,
+    paddingTop: 0,
     paddingLeft: theme.spacing.xs,
     alignItems: 'center',
-    paddingBottom: theme.spacing.xs,
+    paddingBottom: 0,
   },
   xAxisTitle: {
     fontSize: 11,
