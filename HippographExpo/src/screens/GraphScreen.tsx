@@ -9,6 +9,7 @@ import {EditIcon} from '../components/EditIcon';
 import EventTypeFilterModal from '../components/EventTypeFilterModal';
 import DataSelectionModal from '../components/DataSelectionModal';
 import LineGraph from '../components/LineGraph';
+import ScatterGraph from '../components/ScatterGraph';
 import {getShortUnitLabel, SPECIFIC_UNITS} from '../constants/unitConstants';
 
 const screenWidth = Dimensions.get('window').width;
@@ -987,75 +988,6 @@ const GraphScreen = () => {
     }
   };
 
-  const renderScatterPlot = (data: ScatterDataPoint[], graph: Graph) => {
-    if (data.length === 0) {
-      return (
-        <View style={styles.emptyChart}>
-          <Text variant="body" color="textSecondary">No matching events with both values</Text>
-        </View>
-      );
-    }
-
-    // Calculate ranges
-    const xValues = data.map(d => d.x);
-    const yValues = data.map(d => d.y);
-    const minX = Math.min(...xValues);
-    const maxX = Math.max(...xValues);
-    const minY = Math.min(...yValues);
-    const maxY = Math.max(...yValues);
-    
-    const xRange = maxX - minX || 1;
-    const yRange = maxY - minY || 1;
-    
-    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
-    const chartHeight = 250;
-    const padding = 40; // Space for axes
-    
-    const plotWidth = chartWidth - padding;
-    const plotHeight = chartHeight - padding;
-
-    return (
-      <View style={styles.chartContainer}>
-        <View style={[styles.scatterPlot, {width: chartWidth, height: chartHeight}]}>
-          {/* Y axis */}
-          <View style={[styles.scatterAxis, {left: padding, top: 0, height: plotHeight, width: 1}]} />
-          {/* X axis */}
-          <View style={[styles.scatterAxis, {left: padding, bottom: padding, width: plotWidth, height: 1}]} />
-          
-          {/* Data points */}
-          {data.map((point, index) => {
-            const x = padding + ((point.x - minX) / xRange) * plotWidth;
-            const y = plotHeight - ((point.y - minY) / yRange) * plotHeight;
-            const eventType = eventTypes.find(t => t.id === point.event.typeId);
-            const color = eventType?.color || theme.colors.primary;
-            
-            return (
-              <View
-                key={index}
-                style={[
-                  styles.scatterPoint,
-                  {
-                    left: x - 4,
-                    top: y - 4,
-                    backgroundColor: color,
-                  },
-                ]}
-              />
-            );
-          })}
-          
-          {/* Axis labels */}
-          <Text style={[styles.scatterAxisLabel, {left: padding + plotWidth / 2, bottom: 5}]}>
-            {graph.dataSelection1?.label}
-          </Text>
-          <Text style={[styles.scatterAxisLabel, {left: 5, top: plotHeight / 2, transform: [{rotate: '-90deg'}]}]}>
-            {graph.dataSelection2?.label}
-          </Text>
-        </View>
-      </View>
-    );
-  };
-
   const renderBarChart = (data: BarChartDataPoint[], graph: Graph) => {
     if (data.length === 0) {
       return (
@@ -1464,7 +1396,14 @@ const GraphScreen = () => {
           ) : isSelected && graph.dataSelection1 ? (
             // New chart rendering based on data selections
             <View>
-                  {chartType === 'scatter' && renderScatterPlot(scatterData, graph)}
+                  {chartType === 'scatter' && (
+                    <ScatterGraph
+                      scatterData={scatterData}
+                      graph={graph}
+                      eventTypes={eventTypes}
+                      styles={styles}
+                    />
+                  )}
                   {chartType === 'bar' && renderBarChart(barChartData, graph)}
                   {chartType === 'matrix' && renderMatrixChart(matrixData, graph)}
                   {chartType === 'summary' && renderSummaryChart(summaryData)}
