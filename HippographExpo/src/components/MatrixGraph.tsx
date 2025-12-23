@@ -1,7 +1,7 @@
 import React from 'react';
 import {View, StyleSheet, ScrollView, Dimensions} from 'react-native';
 import {Text, theme} from '../design-system';
-import {Graph} from '../types';
+import {Graph, EventType, DataSelection} from '../types';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -14,12 +14,83 @@ interface MatrixDataPoint {
 interface MatrixGraphProps {
   matrixData: MatrixDataPoint[];
   graph: Graph;
+  eventTypes: EventType[];
   styles: any; // Styles from GraphScreen
 }
+
+// Helper function to get all possible categories (same as in GraphScreen)
+const getAllPossibleCategories = (categoricalSelection: DataSelection, eventTypes: EventType[]): string[] => {
+  if (!categoricalSelection.valueConfigId) {
+    // Parent event type - return empty array (can't determine all possible categories)
+    return [];
+  }
+  
+  const eventType = eventTypes.find(t => t.id === categoricalSelection.eventTypeId);
+  if (!eventType) return [];
+  
+  const valueConfig = eventType.valueConfigs?.find(c => c.id === categoricalSelection.valueConfigId);
+  if (!valueConfig) return [];
+  
+  // Get all possible categories based on value config type
+  if (valueConfig.valueType === 'rating') {
+    if (valueConfig.ratingSubType === 'stars') {
+      return ['1', '2', '3', '4', '5'];
+    } else if (valueConfig.ratingSubType === 'numbers') {
+      return ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    } else if (valueConfig.ratingSubType === 'levels') {
+      return ['very_low', 'low', 'medium', 'high', 'very_high'];
+    }
+  } else if (valueConfig.valueType === 'traffic_lights') {
+    return ['red', 'amber', 'green'];
+  } else if (valueConfig.valueType === 'custom' && valueConfig.customValueConfig?.options) {
+    return valueConfig.customValueConfig.options.map(opt => opt.label);
+  }
+  
+  return [];
+};
+
+// Helper function to sort categories
+const sortCategories = (a: string, b: string): number => {
+  // Try to parse as numbers first
+  const aNum = parseFloat(a);
+  const bNum = parseFloat(b);
+  
+  if (!isNaN(aNum) && !isNaN(bNum)) {
+    return aNum - bNum; // Numeric sort
+  }
+  
+  // For levels, use predefined order
+  const levelOrder: {[key: string]: number} = {
+    'very_low': 1,
+    'low': 2,
+    'medium': 3,
+    'high': 4,
+    'very_high': 5,
+  };
+  
+  if (levelOrder[a] !== undefined && levelOrder[b] !== undefined) {
+    return levelOrder[a] - levelOrder[b];
+  }
+  
+  // For traffic lights, use predefined order
+  const trafficLightOrder: {[key: string]: number} = {
+    'red': 1,
+    'amber': 2,
+    'green': 3,
+  };
+  
+  if (trafficLightOrder[a] !== undefined && trafficLightOrder[b] !== undefined) {
+    return trafficLightOrder[a] - trafficLightOrder[b];
+  }
+  
+  // Default to alphabetical
+  return a.localeCompare(b);
+};
 
 const MatrixGraph: React.FC<MatrixGraphProps> = ({
   matrixData,
   graph,
+  eventTypes,
   styles: graphStyles,
 }) => {
   if (matrixData.length === 0) {
@@ -30,10 +101,18 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
     );
   }
 
-  // Get unique categories for each dimension
+  // Get all possible categories for both selections
+  const allCategories1 = graph.dataSelection1 ? getAllPossibleCategories(graph.dataSelection1, eventTypes) : [];
+  const allCategories2 = graph.dataSelection2 ? getAllPossibleCategories(graph.dataSelection2, eventTypes) : [];
+  
+  // Use all possible categories if available, otherwise fall back to categories from data
   // Sort categories1 and reverse so lower values (e.g., 1) are at bottom, higher (e.g., 5) at top
-  const categories1 = Array.from(new Set(matrixData.map(d => d.category1))).sort().reverse();
-  const categories2 = Array.from(new Set(matrixData.map(d => d.category2))).sort();
+  const categories1 = allCategories1.length > 0 
+    ? [...allCategories1].sort(sortCategories).reverse()
+    : Array.from(new Set(matrixData.map(d => d.category1))).sort().reverse();
+  const categories2 = allCategories2.length > 0
+    ? [...allCategories2].sort(sortCategories)
+    : Array.from(new Set(matrixData.map(d => d.category2))).sort();
   
   const maxCount = Math.max(...matrixData.map(d => d.count), 1);
   

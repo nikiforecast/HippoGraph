@@ -362,6 +362,10 @@ const processMatrixData = (
 ): MatrixDataPoint[] => {
   const matrixMap: {[key: string]: number} = {};
   
+  // Get all possible categories for both selections
+  const allCategories1 = getAllPossibleCategories(selection1, eventTypes);
+  const allCategories2 = getAllPossibleCategories(selection2, eventTypes);
+  
   // Filter events for each selection
   const events1 = getEventsForSelection(events, selection1);
   const events2 = getEventsForSelection(events, selection2);
@@ -420,6 +424,18 @@ const processMatrixData = (
       });
     });
   });
+  
+  // Initialize all possible combinations with 0 if they don't exist
+  if (allCategories1.length > 0 && allCategories2.length > 0) {
+    allCategories1.forEach(cat1 => {
+      allCategories2.forEach(cat2 => {
+        const key = `${cat1}|||${cat2}`;
+        if (!(key in matrixMap)) {
+          matrixMap[key] = 0;
+        }
+      });
+    });
+  }
   
   // Convert to array
   return Object.entries(matrixMap).map(([key, count]) => {
@@ -1535,6 +1551,7 @@ const GraphScreen = () => {
                     <MatrixGraph
                       matrixData={matrixData}
                       graph={graph}
+                      eventTypes={eventTypes}
                       styles={styles}
                     />
                   )}
