@@ -37,16 +37,37 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [visibleEventTypeIds, setVisibleEventTypeIds] = useState<string[]>([]);
   const cogAnimationRef = useRef<LottieView>(null);
+  const lastEventCountRef = useRef<number>(0);
 
-
+  // Initial load
   useEffect(() => {
     loadData();
+  }, []);
+
+  // Poll for changes every 2 seconds to detect imported events
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      const allEvents = await StorageService.getEvents();
+      if (allEvents.length !== lastEventCountRef.current) {
+        // #region agent log
+        fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'EventsScreen.tsx:58',message:'Polling detected change',data:{previousCount:lastEventCountRef.current,newCount:allEvents.length,difference:allEvents.length-lastEventCountRef.current},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'D'})}).catch(()=>{});
+        // #endregion
+        console.log(`EventsScreen: Event count changed (${lastEventCountRef.current} -> ${allEvents.length}), reloading...`);
+        loadData();
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
     // Initialize visible event types to all types
     if (eventTypes.length > 0 && visibleEventTypeIds.length === 0) {
-      setVisibleEventTypeIds(eventTypes.map(type => type.id));
+      const allTypeIds = eventTypes.map(type => type.id);
+      setVisibleEventTypeIds(allTypeIds);
+      // #region agent log
+      fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'EventsScreen.tsx:70',message:'Initialized visibleEventTypeIds',data:{visibleEventTypeIds:allTypeIds,eventTypesCount:eventTypes.length},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'B'})}).catch(()=>{});
+      // #endregion
     }
   }, [eventTypes]);
 
@@ -65,12 +86,22 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   }, [playReverseAnimation, onReverseAnimationComplete]);
 
   const loadData = async () => {
+    console.log('EventsScreen: Loading data...');
     const types = await StorageService.getEventTypes();
     setEventTypes(types);
     const allEvents = await StorageService.getEvents();
+    console.log(`EventsScreen: Loaded ${allEvents.length} events`);
+    
+    // #region agent log
+    const uniqueTypeIds = [...new Set(allEvents.map(e => e.typeId))];
+    const eventTypeIds = types.map(t => t.id);
+    fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'EventsScreen.tsx:88',message:'Data loaded',data:{totalEvents:allEvents.length,totalEventTypes:types.length,uniqueTypeIdsInEvents:uniqueTypeIds,eventTypeIds:eventTypeIds},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,D'})}).catch(()=>{});
+    // #endregion
+    
     // Sort by most recent first
     const sorted = allEvents.sort((a, b) => b.timestamp - a.timestamp);
     setEvents(sorted);
+    lastEventCountRef.current = allEvents.length;
   };
 
 
@@ -149,9 +180,22 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
 
   // Memoize grouped events with filtering applied
   const groupedEvents = useMemo(() => {
+    console.log(`EventsScreen: Filtering ${events.length} events with visibleEventTypeIds:`, visibleEventTypeIds);
     const filteredEvents = events.filter(event => 
       visibleEventTypeIds.includes(event.typeId)
     );
+    console.log(`EventsScreen: After filtering: ${filteredEvents.length} events visible`);
+    
+    // Debug: Show unique event type IDs in events
+    const uniqueTypeIds = [...new Set(events.map(e => e.typeId))];
+    console.log(`EventsScreen: Unique event type IDs in events:`, uniqueTypeIds);
+    
+    // #region agent log
+    const filteredOutEvents = events.filter(event => !visibleEventTypeIds.includes(event.typeId));
+    const filteredOutTypeIds = [...new Set(filteredOutEvents.map(e => e.typeId))];
+    fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'EventsScreen.tsx:182',message:'Events filtered',data:{totalEvents:events.length,visibleEvents:filteredEvents.length,filteredOutCount:filteredOutEvents.length,visibleEventTypeIds:visibleEventTypeIds,uniqueTypeIdsInEvents:uniqueTypeIds,filteredOutTypeIds:filteredOutTypeIds},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,B,E'})}).catch(()=>{});
+    // #endregion
+    
     return groupEventsByDay(filteredEvents);
   }, [events, visibleEventTypeIds]);
 
