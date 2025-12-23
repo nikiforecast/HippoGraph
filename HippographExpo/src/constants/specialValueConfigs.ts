@@ -54,8 +54,8 @@ export const getTimeOfDay = (timestamp: number): number => {
   return decimalHours;
 };
 
-// Get all possible days of week
+// Get all possible days of week (Monday-Sunday order)
 export const getAllDaysOfWeek = (): string[] => {
-  return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 };
 

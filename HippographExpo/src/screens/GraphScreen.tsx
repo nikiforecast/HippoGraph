@@ -334,6 +334,21 @@ const processBarChartData = (
       return aNum - bNum; // Numeric sort
     }
     
+    // For days of week, use Monday-Sunday order
+    const dayOrder: {[key: string]: number} = {
+      'Monday': 1,
+      'Tuesday': 2,
+      'Wednesday': 3,
+      'Thursday': 4,
+      'Friday': 5,
+      'Saturday': 6,
+      'Sunday': 7,
+    };
+    
+    if (dayOrder[a] !== undefined && dayOrder[b] !== undefined) {
+      return dayOrder[a] - dayOrder[b];
+    }
+    
     // For levels, use predefined order
     const levelOrder: {[key: string]: number} = {
       'very_low': 1,
@@ -509,6 +524,21 @@ const processEventSummaryBarChartData = (
     
     if (!isNaN(aNum) && !isNaN(bNum)) {
       return aNum - bNum; // Numeric sort
+    }
+    
+    // For days of week, use Monday-Sunday order
+    const dayOrder: {[key: string]: number} = {
+      'Monday': 1,
+      'Tuesday': 2,
+      'Wednesday': 3,
+      'Thursday': 4,
+      'Friday': 5,
+      'Saturday': 6,
+      'Sunday': 7,
+    };
+    
+    if (dayOrder[a] !== undefined && dayOrder[b] !== undefined) {
+      return dayOrder[a] - dayOrder[b];
     }
     
     // For levels, use predefined order
