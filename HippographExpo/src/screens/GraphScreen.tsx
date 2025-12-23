@@ -1405,8 +1405,8 @@ const GraphScreen = () => {
                           ]} 
                         />
                       </View>
-                      <Text style={styles.verticalBarLabel} numberOfLines={2}>
-                        {item.category}
+                      <Text style={styles.verticalBarLabel} numberOfLines={1}>
+                        {item.category.substring(0, 2)}
                       </Text>
                     </View>
                   );
