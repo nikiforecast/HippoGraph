@@ -31,7 +31,8 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
   }
 
   // Get unique categories for each dimension
-  const categories1 = Array.from(new Set(matrixData.map(d => d.category1))).sort();
+  // Sort categories1 and reverse so lower values (e.g., 1) are at bottom, higher (e.g., 5) at top
+  const categories1 = Array.from(new Set(matrixData.map(d => d.category1))).sort().reverse();
   const categories2 = Array.from(new Set(matrixData.map(d => d.category2))).sort();
   
   const maxCount = Math.max(...matrixData.map(d => d.count), 1);
@@ -79,18 +80,6 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.matrixContainer}>
-                {/* Header row */}
-                <View style={styles.matrixRow}>
-                  <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]} />
-                  {categories2.map((cat2, index) => (
-                    <View key={index} style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
-                      <Text style={styles.matrixHeaderText} numberOfLines={2}>
-                        {cat2}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-                
                 {/* Data rows */}
                 {categories1.map((cat1, rowIndex) => (
                   <View key={rowIndex} style={styles.matrixRow}>
@@ -120,6 +109,18 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
                     })}
                   </View>
                 ))}
+                
+                {/* Footer row with x-axis categories */}
+                <View style={styles.matrixRow}>
+                  <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]} />
+                  {categories2.map((cat2, index) => (
+                    <View key={index} style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
+                      <Text style={styles.matrixHeaderText} numberOfLines={2}>
+                        {cat2}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               </View>
             </ScrollView>
           </ScrollView>
