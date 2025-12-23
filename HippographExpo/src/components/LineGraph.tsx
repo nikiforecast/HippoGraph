@@ -172,6 +172,7 @@ const LineGraph: React.FC<LineGraphProps> = ({
         withVerticalLabels={true}
         withHorizontalLabels={true}
         withInnerLines={true}
+        withVerticalLines={false}
         withOuterLines={false}
         withDots={dateRangePreset !== '90days'}
         withShadow={false}
