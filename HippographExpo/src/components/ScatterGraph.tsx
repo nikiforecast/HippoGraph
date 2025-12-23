@@ -46,31 +46,96 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
   
   const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
   const chartHeight = 250;
-  const padding = 40; // Space for axes
-  const yAxisLabelWidth = 30; // Width for y-axis label
+  const yAxisLabelWidth = 40; // Width for y-axis labels
+  const xAxisLabelHeight = 30; // Height for x-axis labels
+  const xAxisTitleHeight = 25; // Height for x-axis title
   
-  const plotWidth = chartWidth - padding;
-  const plotHeight = chartHeight - padding;
+  const plotWidth = chartWidth - yAxisLabelWidth;
+  const plotHeight = chartHeight - xAxisLabelHeight - xAxisTitleHeight;
+  
+  // Generate Y-axis tick values
+  const numYTicks = 5;
+  const yTicks: number[] = [];
+  for (let i = numYTicks; i >= 0; i--) {
+    const tickValue = minY + (yRange / numYTicks) * i;
+    yTicks.push(tickValue);
+  }
+  
+  // Generate X-axis tick values
+  const numXTicks = 5;
+  const xTicks: number[] = [];
+  for (let i = 0; i <= numXTicks; i++) {
+    const tickValue = minX + (xRange / numXTicks) * i;
+    xTicks.push(tickValue);
+  }
 
   return (
     <View style={graphStyles.chartContainer}>
       <View style={graphStyles.barChartWithAxes}>
-        {/* Y-axis title */}
-        <View style={[graphStyles.yAxisTitleContainer, {height: chartHeight}]}>
-          <Text style={graphStyles.yAxisTitle} numberOfLines={2}>
+        {/* Y-axis title - vertically centered */}
+        <View style={[graphStyles.yAxisTitleContainer, {height: chartHeight - xAxisTitleHeight, justifyContent: 'center', paddingTop: 0}]}>
+          <Text style={[graphStyles.yAxisTitle, {width: chartHeight - xAxisTitleHeight}]} numberOfLines={2}>
             {graph.dataSelection2?.label || ''}
           </Text>
         </View>
         <View style={{flex: 1}}>
-          <View style={[graphStyles.scatterPlot, {width: chartWidth - yAxisLabelWidth, height: chartHeight}]}>
-            {/* Y axis */}
-            <View style={[graphStyles.scatterAxis, {left: padding, top: 0, height: plotHeight, width: 1}]} />
-            {/* X axis */}
-            <View style={[graphStyles.scatterAxis, {left: padding, bottom: padding, width: plotWidth, height: 1}]} />
+          <View style={[graphStyles.scatterPlot, {width: chartWidth - yAxisLabelWidth, height: chartHeight - xAxisTitleHeight}]}>
+            {/* Y-axis labels */}
+            <View style={{position: 'absolute', left: 0, top: 0, bottom: xAxisLabelHeight, width: yAxisLabelWidth}}>
+              {yTicks.map((tick, index) => {
+                const yPosition = plotHeight - ((tick - minY) / yRange) * plotHeight;
+                return (
+                  <Text
+                    key={index}
+                    style={[
+                      graphStyles.scatterAxisLabel,
+                      {
+                        position: 'absolute',
+                        right: theme.spacing.xs,
+                        top: yPosition - 6, // Center the label on the tick
+                        fontSize: 10,
+                      }
+                    ]}
+                  >
+                    {tick.toFixed(1)}
+                  </Text>
+                );
+              })}
+            </View>
+            
+            {/* Y axis line - starts at the intersection point with X-axis */}
+            <View style={[graphStyles.scatterAxis, {left: yAxisLabelWidth, bottom: xAxisLabelHeight, height: plotHeight, width: 1}]} />
+            {/* X axis line - starts at the intersection point with Y-axis */}
+            <View style={[graphStyles.scatterAxis, {left: yAxisLabelWidth, bottom: xAxisLabelHeight, width: plotWidth, height: 1}]} />
+            
+            {/* X-axis labels */}
+            <View style={{position: 'absolute', left: yAxisLabelWidth, right: 0, bottom: 0, height: xAxisLabelHeight}}>
+              {xTicks.map((tick, index) => {
+                const xPosition = ((tick - minX) / xRange) * plotWidth;
+                return (
+                  <Text
+                    key={index}
+                    style={[
+                      graphStyles.scatterAxisLabel,
+                      {
+                        position: 'absolute',
+                        left: xPosition - 15, // Center the label on the tick
+                        bottom: 0,
+                        fontSize: 10,
+                        textAlign: 'center',
+                        width: 30,
+                      }
+                    ]}
+                  >
+                    {tick.toFixed(1)}
+                  </Text>
+                );
+              })}
+            </View>
             
             {/* Data points */}
             {scatterData.map((point, index) => {
-              const x = padding + ((point.x - minX) / xRange) * plotWidth;
+              const x = yAxisLabelWidth + ((point.x - minX) / xRange) * plotWidth;
               const y = plotHeight - ((point.y - minY) / yRange) * plotHeight;
               const eventType = eventTypes.find(t => t.id === point.event.typeId);
               const color = eventType?.color || theme.colors.primary;
@@ -89,13 +154,12 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
                 />
               );
             })}
-            
-            {/* X-axis title - centered below x-axis */}
-            <View style={{position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center', paddingBottom: 5}}>
-              <Text style={graphStyles.xAxisTitle} numberOfLines={2}>
-                {graph.dataSelection1?.label || ''}
-              </Text>
-            </View>
+          </View>
+          {/* X-axis title - positioned below the chart */}
+          <View style={{width: chartWidth - yAxisLabelWidth, alignItems: 'center', justifyContent: 'center', height: xAxisTitleHeight, paddingTop: theme.spacing.xs}}>
+            <Text style={graphStyles.xAxisTitle} numberOfLines={2}>
+              {graph.dataSelection1?.label || ''}
+            </Text>
           </View>
         </View>
       </View>
