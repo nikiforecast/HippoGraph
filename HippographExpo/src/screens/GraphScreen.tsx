@@ -821,16 +821,31 @@ const GraphScreen = () => {
         const matchingEvents = allDayEvents.filter(e => e.typeId === unitValueEventTypeId);
         
         if (matchingEvents.length > 0) {
-          // Extract unit values from matching events
+          // Extract unit values from matching events and convert to display units
           const values: number[] = [];
           matchingEvents.forEach(event => {
-            if (event.values && event.values[unitValueConfigId!] !== undefined) {
+            if (dataSelection && dataSelection.valueConfigId) {
+              // New mode - use extractNumericValue which handles unit conversion
+              const convertedValue = extractNumericValue(event, dataSelection, eventTypesArray);
+              if (convertedValue !== null) {
+                values.push(convertedValue);
+              }
+            } else if (event.values && event.values[unitValueConfigId!] !== undefined) {
+              // Legacy mode - extract and convert manually
               const val = event.values[unitValueConfigId!];
               // Skip array values (multi-select), only handle single values
               if (Array.isArray(val)) return;
               const numVal = typeof val === 'string' ? parseFloat(val) : val;
               if (typeof numVal === 'number' && !isNaN(numVal) && numVal !== null && numVal !== undefined) {
-                values.push(numVal);
+                // Convert to display unit
+                const eventType = eventTypesArray.find(t => t.id === event.typeId);
+                const valueConfig = eventType?.valueConfigs?.find(c => c.id === unitValueConfigId);
+                if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
+                  const convertedVal = convertToDisplayUnit(numVal, valueConfig.unitType, valueConfig.specificUnit);
+                  values.push(convertedVal);
+                } else {
+                  values.push(numVal);
+                }
               }
             } else if (event.typeId === unitValueEventTypeId && event.value !== undefined) {
               // Legacy single value support
@@ -1080,7 +1095,7 @@ const GraphScreen = () => {
     // Calculate available width: screen width - wrapper padding - card margins - card padding - y-axis width
     const wrapperPadding = theme.spacing.xs; // graphCardWrapper paddingHorizontal
     const cardMargin = theme.spacing.md; // chartCard margin
-    const cardPadding = theme.spacing.lg; // Card padding="lg"
+    const cardPadding = theme.spacing.md; // Card padding="md"
     const yAxisWidth = 40;
     const yAxisTitleWidth = 30; // Width for y-axis title
     const chartWidth = screenWidth - (wrapperPadding * 2) - (cardMargin * 2) - (cardPadding * 2) - yAxisTitleWidth - yAxisWidth;
@@ -1327,7 +1342,7 @@ const GraphScreen = () => {
 
     return (
       <View style={styles.graphCardWrapper}>
-        <Card padding="lg" style={styles.chartCard}>
+        <Card padding="md" style={styles.chartCard}>
           {/* Graph Name */}
           <View style={styles.graphNameContainer}>
             {isSelected && isEditingName ? (
@@ -1455,7 +1470,7 @@ const GraphScreen = () => {
                   {chartType === 'line' && graphData.length > 0 && (() => {
                 // Line graph rendering (simplified version of legacy)
                 const cardMargin = theme.spacing.md * 2;
-                const cardPadding = theme.spacing.lg * 2;
+                const cardPadding = theme.spacing.md * 2; // Card padding="md"
                 const chartPadding = theme.spacing.xs * 2;
                 const availableWidth = screenWidth - cardMargin - cardPadding - chartPadding;
                 const itemWidth = Math.max(1, availableWidth / graphData.length);
@@ -1475,6 +1490,8 @@ const GraphScreen = () => {
                 const maxUnitValue = Math.max(...unitValues, 1);
                 const chartWidth = availableWidth;
                 const chartHeight = 250;
+                const xAxisHeight = 30; // Space for x-axis labels
+                const totalHeight = chartHeight + xAxisHeight;
                 const barWidth = itemWidth;
                 const eventType = eventTypes.find(t => t.id === graph.dataSelection1!.eventTypeId);
                 const lineColor = eventType?.color || theme.colors.primary;
@@ -1490,8 +1507,8 @@ const GraphScreen = () => {
                   .filter((p): p is {x: number; y: number; value: number} => p !== null);
                 
                 return (
-                  <View style={styles.chartContainer}>
-                    <View style={styles.lineGraphOverlay} pointerEvents="none">
+                  <View style={[styles.chartContainer, {height: totalHeight}]}>
+                    <View style={[styles.lineGraphOverlay, {height: chartHeight}]} pointerEvents="none">
                       {points.map((point, index) => {
                         if (index === 0) return null;
                         const prevPoint = points[index - 1];
@@ -1540,7 +1557,7 @@ const GraphScreen = () => {
                       })}
                     </View>
                     {/* X-axis labels */}
-                    <View style={styles.xAxisLabels}>
+                    <View style={[styles.lineGraphXAxisLabels, {bottom: 0, height: xAxisHeight}]}>
                       {graphData.map((point, index) => {
                         if (point.dayLabel !== '') {
                           const position = (index / (graphData.length - 1)) * 100;
@@ -2264,8 +2281,7 @@ const styles = StyleSheet.create({
     top: theme.spacing.xs, // Match chart top padding
     left: theme.spacing.xs, // Match chart padding
     right: theme.spacing.xs, // Match chart padding
-    height: 250,
-    paddingBottom: theme.spacing.sm,
+    // Height is set dynamically
   },
   lineGraphPoint: {
     position: 'absolute',
@@ -2358,6 +2374,13 @@ const styles = StyleSheet.create({
     position: 'relative',
     height: 20,
     marginTop: theme.spacing.xs,
+  },
+  lineGraphXAxisLabels: {
+    position: 'absolute',
+    left: theme.spacing.xs,
+    right: theme.spacing.xs,
+    bottom: 0,
+    height: 30,
   },
   xAxisLabelsBorder: {
     borderTopWidth: 1,
