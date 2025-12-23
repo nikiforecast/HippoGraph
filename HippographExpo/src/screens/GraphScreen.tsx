@@ -1053,6 +1053,8 @@ const GraphScreen = () => {
     let unitLabel = '';
     const numericSelection = (graph.dataSelection1?.dataType === 'numeric' ? graph.dataSelection1 : graph.dataSelection2) || 
                             (graph.dataSelection2?.dataType === 'numeric' ? graph.dataSelection2 : graph.dataSelection1);
+    const categoricalSelection = (graph.dataSelection1?.dataType === 'categorical' ? graph.dataSelection1 : graph.dataSelection2) ||
+                                 (graph.dataSelection2?.dataType === 'categorical' ? graph.dataSelection2 : graph.dataSelection1);
     
     if (numericSelection?.valueConfigId) {
       const eventType = eventTypes.find(t => t.id === numericSelection.eventTypeId);
@@ -1061,13 +1063,16 @@ const GraphScreen = () => {
         unitLabel = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
       }
     }
+    
+    const yAxisTitle = numericSelection?.label || 'Value';
+    const xAxisTitle = categoricalSelection?.label || 'Category';
 
     const maxAverage = Math.max(...data.map(d => d.average), 1);
     const xAxisHeight = 60; // Space for category labels
     const chartHeight = 280; // Reduced to fit without scrolling
-    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2 - 60; // Space for y-axis labels
+    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2 - 50; // Space for y-axis labels
     const availableHeight = chartHeight - xAxisHeight; // Height available for bars (220px)
-    const barWidth = Math.max(20, (chartWidth / data.length) - 10); // Bar width with spacing
+    const barWidth = Math.max(20, (chartWidth / data.length) - 20); // Bar width with spacing
     
     // Generate y-axis tick values (from max to min, top to bottom)
     const numTicks = 5;
@@ -1078,8 +1083,16 @@ const GraphScreen = () => {
 
     return (
       <View style={styles.chartContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={styles.verticalBarChartContainer}>
+        <View style={styles.barChartWithAxes}>
+          {/* Y-axis title */}
+          <View style={styles.yAxisTitleContainer}>
+            <Text style={styles.yAxisTitle} numberOfLines={2}>
+              {yAxisTitle}
+            </Text>
+          </View>
+          <View style={styles.barChartContent}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.verticalBarChartContainer}>
             {/* Y-axis labels */}
             <View style={[styles.yAxisContainer, {height: chartHeight}]}>
               {yTicks.map((tick, index) => {
@@ -1125,18 +1138,10 @@ const GraphScreen = () => {
                 {data.map((item, index) => {
                   const barHeight = (item.average / maxAverage) * availableHeight;
                   const color = item.color || theme.colors.primary;
-                  const valueLabelSpace = availableHeight - barHeight;
                   
                   return (
                     <View key={index} style={[styles.verticalBarWrapper, {height: availableHeight}]}>
                       <View style={styles.verticalBarContainer}>
-                        {valueLabelSpace > 0 && (
-                          <View style={[styles.verticalBarValueContainer, {height: valueLabelSpace, position: 'absolute', top: 0, left: 0, right: 0}]}>
-                            <Text style={styles.verticalBarValue}>
-                              {item.average.toFixed(1)}{unitLabel ? ` ${unitLabel}` : ''}
-                            </Text>
-                          </View>
-                        )}
                         <View 
                           style={[
                             styles.verticalBar, 
@@ -1163,6 +1168,14 @@ const GraphScreen = () => {
             </View>
           </View>
         </ScrollView>
+        {/* X-axis title */}
+        <View style={styles.xAxisTitleContainer}>
+          <Text style={styles.xAxisTitle} numberOfLines={2}>
+            {xAxisTitle}
+          </Text>
+        </View>
+      </View>
+      </View>
       </View>
     );
   };
@@ -2671,16 +2684,50 @@ const styles = StyleSheet.create({
   },
   verticalBarChartContainer: {
     flexDirection: 'row',
-    minWidth: screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2,
+    minWidth: screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2 - 50,
   },
   yAxisContainer: {
-    width: 60,
-    paddingRight: theme.spacing.sm,
+    width: 50,
+    paddingRight: theme.spacing.xs,
     position: 'relative',
   },
   yAxisLabel: {
     fontSize: 10,
     color: theme.colors.textSecondary,
+  },
+  barChartWithAxes: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  barChartContent: {
+    flex: 1,
+  },
+  yAxisTitleContainer: {
+    width: 50,
+    paddingRight: theme.spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 120, // Center vertically with chart (chartHeight / 2 - 20)
+  },
+  yAxisTitle: {
+    fontSize: 11,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+    textAlign: 'center',
+    transform: [{rotate: '-90deg'}],
+    width: 280, // chartHeight
+  },
+  xAxisTitleContainer: {
+    paddingTop: theme.spacing.xs,
+    paddingLeft: theme.spacing.xs,
+    alignItems: 'center',
+    paddingBottom: theme.spacing.xs,
+  },
+  xAxisTitle: {
+    fontSize: 11,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+    textAlign: 'center',
   },
   verticalBarChartArea: {
     flex: 1,
@@ -2701,7 +2748,7 @@ const styles = StyleSheet.create({
   verticalBarsContainer: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    paddingHorizontal: theme.spacing.xs,
+    paddingHorizontal: 2,
     justifyContent: 'space-around',
     position: 'absolute',
     left: 0,
@@ -2710,7 +2757,7 @@ const styles = StyleSheet.create({
   verticalBarWrapper: {
     flex: 1,
     alignItems: 'center',
-    marginHorizontal: theme.spacing.xs,
+    marginHorizontal: theme.spacing.sm,
   },
   verticalBarContainer: {
     width: '100%',
