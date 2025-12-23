@@ -339,7 +339,7 @@ const GraphScreen = () => {
         const defaultGraph: Graph = {
           id: Date.now().toString(),
           name: 'My first Hippograph',
-          dateRangePreset: '7days',
+          dateRangePreset: '90days',
           visibleEventTypeIds: defaultVisibleIds,
           createdAt: Date.now(),
           updatedAt: Date.now(),
@@ -378,7 +378,7 @@ const GraphScreen = () => {
       const newGraph: Graph = {
         id: Date.now().toString(),
         name: `Hippograph ${graphs.length + 1}`,
-        dateRangePreset: '7days',
+        dateRangePreset: '90days',
         dataSelection1: undefined,
         dataSelection2: undefined,
         createdAt: Date.now(),
@@ -532,7 +532,7 @@ const GraphScreen = () => {
         numDays = 365; // Max 1 year
         break;
       default:
-        numDays = 7;
+        numDays = 90;
     }
     
     // Get the offset for this graph (default to 0 if not set)
@@ -1164,11 +1164,12 @@ const GraphScreen = () => {
               style={styles.typeFilterButton}
               onPress={() => {
                 if (isSelected) {
-                  // Use new data selection modal if graph has dataSelection1, otherwise use legacy filter modal
-                  if (graph.dataSelection1 !== undefined) {
-                    setShowDataSelectionModal(true);
-                  } else {
+                  // Use new data selection modal for new graphs (with or without dataSelection1)
+                  // Only use legacy filter modal if graph has visibleEventTypeIds (legacy graph)
+                  if (graph.visibleEventTypeIds) {
                     setShowFilterModal(true);
+                  } else {
+                    setShowDataSelectionModal(true);
                   }
                 }
               }}>
