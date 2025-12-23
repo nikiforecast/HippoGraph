@@ -10,6 +10,7 @@ import EventTypeFilterModal from '../components/EventTypeFilterModal';
 import DataSelectionModal from '../components/DataSelectionModal';
 import LineGraph from '../components/LineGraph';
 import ScatterGraph from '../components/ScatterGraph';
+import MatrixGraph from '../components/MatrixGraph';
 import {getShortUnitLabel, SPECIFIC_UNITS} from '../constants/unitConstants';
 
 const screenWidth = Dimensions.get('window').width;
@@ -361,13 +362,59 @@ const processMatrixData = (
 ): MatrixDataPoint[] => {
   const matrixMap: {[key: string]: number} = {};
   
-  events.forEach(event => {
-    const categories1 = extractCategoricalValue(event, selection1, eventTypes);
-    const categories2 = extractCategoricalValue(event, selection2, eventTypes);
+  // Filter events for each selection
+  const events1 = getEventsForSelection(events, selection1);
+  const events2 = getEventsForSelection(events, selection2);
+  
+  // Group events by day (timestamp normalized to start of day)
+  const events1ByDay: {[dayKey: string]: Event[]} = {};
+  const events2ByDay: {[dayKey: string]: Event[]} = {};
+  
+  events1.forEach(event => {
+    const dayStart = new Date(event.timestamp);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayKey = dayStart.getTime().toString();
+    if (!events1ByDay[dayKey]) {
+      events1ByDay[dayKey] = [];
+    }
+    events1ByDay[dayKey].push(event);
+  });
+  
+  events2.forEach(event => {
+    const dayStart = new Date(event.timestamp);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayKey = dayStart.getTime().toString();
+    if (!events2ByDay[dayKey]) {
+      events2ByDay[dayKey] = [];
+    }
+    events2ByDay[dayKey].push(event);
+  });
+  
+  // Find days where both event types have data
+  const commonDays = Object.keys(events1ByDay).filter(dayKey => events2ByDay[dayKey]);
+  
+  // For each common day, create matrix entries for all combinations
+  commonDays.forEach(dayKey => {
+    const dayEvents1 = events1ByDay[dayKey];
+    const dayEvents2 = events2ByDay[dayKey];
     
-    // Create matrix entries for all combinations
-    categories1.forEach(cat1 => {
-      categories2.forEach(cat2 => {
+    // Get all categories from selection1 events on this day
+    const categories1Set = new Set<string>();
+    dayEvents1.forEach(event => {
+      const categories = extractCategoricalValue(event, selection1, eventTypes);
+      categories.forEach(cat => categories1Set.add(cat));
+    });
+    
+    // Get all categories from selection2 events on this day
+    const categories2Set = new Set<string>();
+    dayEvents2.forEach(event => {
+      const categories = extractCategoricalValue(event, selection2, eventTypes);
+      categories.forEach(cat => categories2Set.add(cat));
+    });
+    
+    // Create matrix entries for all combinations on this day
+    categories1Set.forEach(cat1 => {
+      categories2Set.forEach(cat2 => {
         const key = `${cat1}|||${cat2}`;
         matrixMap[key] = (matrixMap[key] || 0) + 1;
       });
@@ -1291,80 +1338,6 @@ const GraphScreen = () => {
     );
   };
 
-  const renderMatrixChart = (data: MatrixDataPoint[], graph: Graph) => {
-    if (data.length === 0) {
-      return (
-        <View style={styles.emptyChart}>
-          <Text variant="body" color="textSecondary">No overlapping data</Text>
-        </View>
-      );
-    }
-
-    // Get unique categories for each dimension
-    const categories1 = Array.from(new Set(data.map(d => d.category1))).sort();
-    const categories2 = Array.from(new Set(data.map(d => d.category2))).sort();
-    
-    const maxCount = Math.max(...data.map(d => d.count), 1);
-    
-    // Create a lookup map for quick access
-    const dataMap: {[key: string]: number} = {};
-    data.forEach(d => {
-      dataMap[`${d.category1}|||${d.category2}`] = d.count;
-    });
-
-    const cellSize = 60;
-
-    return (
-      <ScrollView horizontal style={styles.chartContainer}>
-        <ScrollView style={{maxHeight: 400}}>
-          <View style={styles.matrixContainer}>
-            {/* Header row */}
-            <View style={styles.matrixRow}>
-              <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]} />
-              {categories2.map((cat2, index) => (
-                <View key={index} style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
-                  <Text style={styles.matrixHeaderText} numberOfLines={2}>
-                    {cat2}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            
-            {/* Data rows */}
-            {categories1.map((cat1, rowIndex) => (
-              <View key={rowIndex} style={styles.matrixRow}>
-                <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
-                  <Text style={styles.matrixHeaderText} numberOfLines={2}>
-                    {cat1}
-                  </Text>
-                </View>
-                {categories2.map((cat2, colIndex) => {
-                  const count = dataMap[`${cat1}|||${cat2}`] || 0;
-                  const intensity = count / maxCount;
-                  const backgroundColor = `rgba(99, 102, 241, ${intensity})`;
-                  
-                  return (
-                    <View 
-                      key={colIndex} 
-                      style={[
-                        styles.matrixCell, 
-                        {width: cellSize, height: cellSize, backgroundColor}
-                      ]}
-                    >
-                      {count > 0 && (
-                        <Text style={styles.matrixCellText}>{count}</Text>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      </ScrollView>
-    );
-  };
-
   const renderSummaryChart = (data: SummaryDataPoint[]) => {
     if (data.length === 0) {
       return (
@@ -1558,7 +1531,13 @@ const GraphScreen = () => {
                     />
                   )}
                   {chartType === 'bar' && renderBarChart(barChartData, graph)}
-                  {chartType === 'matrix' && renderMatrixChart(matrixData, graph)}
+                  {chartType === 'matrix' && (
+                    <MatrixGraph
+                      matrixData={matrixData}
+                      graph={graph}
+                      styles={styles}
+                    />
+                  )}
                   {chartType === 'summary' && renderSummaryChart(summaryData)}
                   {chartType === 'line' && graphData.length > 0 && (
                 <LineGraph
@@ -2807,30 +2786,6 @@ const styles = StyleSheet.create({
     color: theme.colors.textSecondary,
     textAlign: 'center',
     marginTop: 2,
-  },
-  matrixContainer: {
-    paddingVertical: theme.spacing.md,
-  },
-  matrixRow: {
-    flexDirection: 'row',
-  },
-  matrixCell: {
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: theme.spacing.xs,
-  },
-  matrixHeaderText: {
-    fontSize: 10,
-    color: theme.colors.text,
-    fontWeight: theme.typography.fontWeight.semibold,
-    textAlign: 'center',
-  },
-  matrixCellText: {
-    fontSize: 12,
-    color: '#FFFFFF',
-    fontWeight: theme.typography.fontWeight.bold,
   },
 });
 
