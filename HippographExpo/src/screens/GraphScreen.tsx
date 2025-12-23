@@ -510,6 +510,57 @@ const processSummaryData = (
   })).sort((a, b) => b.count - a.count); // Sort by count descending
 };
 
+// Generate graph name from data selections
+const generateGraphName = (
+  dataSelection1?: DataSelection,
+  dataSelection2?: DataSelection,
+  eventTypes?: EventType[],
+  fallbackIndex?: number
+): string => {
+  const parts: string[] = [];
+  
+  if (dataSelection1) {
+    // Format: "EventType: ValueConfig" or just "EventType" if no value config
+    if (dataSelection1.valueConfigId && eventTypes) {
+      const eventType = eventTypes.find(t => t.id === dataSelection1.eventTypeId);
+      const valueConfig = eventType?.valueConfigs?.find(c => c.id === dataSelection1.valueConfigId);
+      if (eventType && valueConfig) {
+        parts.push(`${eventType.name}: ${valueConfig.label}`);
+      } else {
+        // Fallback to label if event type not found
+        parts.push(dataSelection1.label);
+      }
+    } else {
+      // No value config, just event type name
+      parts.push(dataSelection1.label);
+    }
+  }
+  
+  if (dataSelection2) {
+    // Format: "EventType: ValueConfig" or just "EventType" if no value config
+    if (dataSelection2.valueConfigId && eventTypes) {
+      const eventType = eventTypes.find(t => t.id === dataSelection2.eventTypeId);
+      const valueConfig = eventType?.valueConfigs?.find(c => c.id === dataSelection2.valueConfigId);
+      if (eventType && valueConfig) {
+        parts.push(`${eventType.name}: ${valueConfig.label}`);
+      } else {
+        // Fallback to label if event type not found
+        parts.push(dataSelection2.label);
+      }
+    } else {
+      // No value config, just event type name
+      parts.push(dataSelection2.label);
+    }
+  }
+  
+  if (parts.length > 0) {
+    return parts.join(' vs. ');
+  }
+  
+  // Fallback to default name
+  return fallbackIndex !== undefined ? `Hippograph ${fallbackIndex}` : 'Hippograph';
+};
+
 const GraphScreen = () => {
   const [graphs, setGraphs] = useState<Graph[]>([]);
   const [selectedGraphId, setSelectedGraphId] = useState<string | null>(null);
@@ -628,7 +679,7 @@ const GraphScreen = () => {
       // Create new graph with new data selection system
       const newGraph: Graph = {
         id: Date.now().toString(),
-        name: `Hippograph ${graphs.length + 1}`,
+        name: generateGraphName(undefined, undefined, eventTypes, graphs.length + 1),
         dateRangePreset: '90days',
         dataSelection1: undefined,
         dataSelection2: undefined,
@@ -1060,7 +1111,13 @@ const GraphScreen = () => {
 
   const handleDataSelectionsChange = (selection1?: DataSelection, selection2?: DataSelection) => {
     if (!selectedGraph) return;
-    updateGraph({dataSelection1: selection1, dataSelection2: selection2});
+    // Generate new name based on selections
+    const newName = generateGraphName(selection1, selection2, eventTypes);
+    updateGraph({
+      dataSelection1: selection1,
+      dataSelection2: selection2,
+      name: newName,
+    });
   };
 
   const getPresetLabelForGraph = (g: Graph): string => {
