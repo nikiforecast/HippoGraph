@@ -1082,11 +1082,24 @@ const GraphScreen = () => {
           <View style={styles.verticalBarChartContainer}>
             {/* Y-axis labels */}
             <View style={[styles.yAxisContainer, {height: chartHeight}]}>
-              {yTicks.map((tick, index) => (
-                <Text key={index} style={styles.yAxisLabel}>
-                  {tick.toFixed(1)}{unitLabel ? ` ${unitLabel}` : ''}
-                </Text>
-              ))}
+              {yTicks.map((tick, index) => {
+                const positionFromBottom = (tick / maxAverage) * availableHeight;
+                return (
+                  <Text 
+                    key={index} 
+                    style={[
+                      styles.yAxisLabel,
+                      {
+                        position: 'absolute',
+                        bottom: xAxisHeight + positionFromBottom,
+                        transform: [{translateY: 5}], // Center the label on the grid line
+                      }
+                    ]}
+                  >
+                    {tick.toFixed(1)}{unitLabel ? ` ${unitLabel}` : ''}
+                  </Text>
+                );
+              })}
             </View>
             
             {/* Chart area */}
@@ -1115,10 +1128,10 @@ const GraphScreen = () => {
                   const valueLabelSpace = availableHeight - barHeight;
                   
                   return (
-                    <View key={index} style={styles.verticalBarWrapper}>
-                      <View style={[styles.verticalBarContainer, {height: availableHeight}]}>
+                    <View key={index} style={[styles.verticalBarWrapper, {height: availableHeight}]}>
+                      <View style={styles.verticalBarContainer}>
                         {valueLabelSpace > 0 && (
-                          <View style={[styles.verticalBarValueContainer, {height: valueLabelSpace}]}>
+                          <View style={[styles.verticalBarValueContainer, {height: valueLabelSpace, position: 'absolute', top: 0, left: 0, right: 0}]}>
                             <Text style={styles.verticalBarValue}>
                               {item.average.toFixed(1)}{unitLabel ? ` ${unitLabel}` : ''}
                             </Text>
@@ -1131,6 +1144,8 @@ const GraphScreen = () => {
                               height: barHeight,
                               width: barWidth,
                               backgroundColor: color,
+                              position: 'absolute',
+                              bottom: 0,
                             }
                           ]} 
                         />
@@ -2660,11 +2675,8 @@ const styles = StyleSheet.create({
   },
   yAxisContainer: {
     width: 60,
-    justifyContent: 'space-between',
     paddingRight: theme.spacing.sm,
-    paddingTop: 10,
-    paddingBottom: 60,
-    alignItems: 'flex-end',
+    position: 'relative',
   },
   yAxisLabel: {
     fontSize: 10,
@@ -2688,7 +2700,7 @@ const styles = StyleSheet.create({
   },
   verticalBarsContainer: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'stretch',
     paddingHorizontal: theme.spacing.xs,
     justifyContent: 'space-around',
     position: 'absolute',
@@ -2702,9 +2714,9 @@ const styles = StyleSheet.create({
   },
   verticalBarContainer: {
     width: '100%',
+    height: '100%',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    flexDirection: 'column',
+    position: 'relative',
   },
   verticalBarValueContainer: {
     width: '100%',
