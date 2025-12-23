@@ -193,7 +193,7 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
 
           <View style={styles.actions}>
             <Text variant="label" color="textSecondary">
-              Select 2 data sources to compare
+              Select up to 2 data sources
             </Text>
             <TouchableOpacity
               style={styles.actionButton}

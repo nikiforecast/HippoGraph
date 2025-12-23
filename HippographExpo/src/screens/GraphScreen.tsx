@@ -8,6 +8,7 @@ import {Event, EventType, Graph, DateRangePreset, DataSelection, UnitType, Speci
 import {EditIcon} from '../components/EditIcon';
 import EventTypeFilterModal from '../components/EventTypeFilterModal';
 import DataSelectionModal from '../components/DataSelectionModal';
+import LineGraph from '../components/LineGraph';
 import {getShortUnitLabel, SPECIFIC_UNITS} from '../constants/unitConstants';
 
 const screenWidth = Dimensions.get('window').width;
@@ -1467,119 +1468,15 @@ const GraphScreen = () => {
                   {chartType === 'bar' && renderBarChart(barChartData, graph)}
                   {chartType === 'matrix' && renderMatrixChart(matrixData, graph)}
                   {chartType === 'summary' && renderSummaryChart(summaryData)}
-                  {chartType === 'line' && graphData.length > 0 && (() => {
-                // Line graph rendering (simplified version of legacy)
-                const cardMargin = theme.spacing.md * 2;
-                const cardPadding = theme.spacing.md * 2; // Card padding="md"
-                const chartPadding = theme.spacing.xs * 2;
-                const availableWidth = screenWidth - cardMargin - cardPadding - chartPadding;
-                const itemWidth = Math.max(1, availableWidth / graphData.length);
-                
-                const unitValues = graphData
-                  .map(d => d.unitValue)
-                  .filter((v): v is number => v !== undefined && v !== null && v > 0);
-                
-                if (unitValues.length === 0) {
-                  return (
-                    <View style={styles.emptyChart}>
-                      <Text variant="body" color="textSecondary">No data for selected metric</Text>
-                    </View>
-                  );
-                }
-                
-                const maxUnitValue = Math.max(...unitValues, 1);
-                const chartWidth = availableWidth;
-                const chartHeight = 250;
-                const xAxisHeight = 30; // Space for x-axis labels
-                const totalHeight = chartHeight + xAxisHeight;
-                const barWidth = itemWidth;
-                const eventType = eventTypes.find(t => t.id === graph.dataSelection1!.eventTypeId);
-                const lineColor = eventType?.color || theme.colors.primary;
-                const is90DayView = graph.dateRangePreset === '90days';
-                
-                const points = graphData
-                  .map((point, index) => {
-                    if (point.unitValue === undefined || point.unitValue === null) return null;
-                    const x = (index + 0.5) * barWidth;
-                    const y = chartHeight - ((point.unitValue / maxUnitValue) * chartHeight);
-                    return {x, y, value: point.unitValue};
-                  })
-                  .filter((p): p is {x: number; y: number; value: number} => p !== null);
-                
-                return (
-                  <View style={[styles.chartContainer, {height: totalHeight}]}>
-                    <View style={[styles.lineGraphOverlay, {height: chartHeight}]} pointerEvents="none">
-                      {points.map((point, index) => {
-                        if (index === 0) return null;
-                        const prevPoint = points[index - 1];
-                        const dx = point.x - prevPoint.x;
-                        const dy = point.y - prevPoint.y;
-                        const length = Math.sqrt(dx * dx + dy * dy);
-                        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-                        
-                        return (
-                          <View
-                            key={`line-${index}`}
-                            style={[
-                              styles.lineGraphLine,
-                              {
-                                left: prevPoint.x,
-                                top: prevPoint.y,
-                                width: length,
-                                transform: [{rotate: `${angle}deg`}],
-                                backgroundColor: lineColor,
-                              },
-                            ]}
-                          />
-                        );
-                      })}
-                      {!is90DayView && points.map((point, index) => {
-                        const pointSize = 8;
-                        const pointRadius = pointSize / 2;
-                        
-                        return (
-                          <View
-                            key={`point-${index}`}
-                            style={[
-                              styles.lineGraphPoint,
-                              {
-                                left: point.x - pointRadius,
-                                top: point.y - pointRadius,
-                                width: pointSize,
-                                height: pointSize,
-                                borderRadius: pointRadius,
-                                backgroundColor: lineColor,
-                                borderWidth: 0,
-                              },
-                            ]}
-                          />
-                        );
-                      })}
-                    </View>
-                    {/* X-axis labels */}
-                    <View style={[styles.lineGraphXAxisLabels, {bottom: 0, height: xAxisHeight}]}>
-                      {graphData.map((point, index) => {
-                        if (point.dayLabel !== '') {
-                          const position = (index / (graphData.length - 1)) * 100;
-                          return (
-                            <Text 
-                              key={index} 
-                              variant="caption" 
-                              style={[
-                                styles.xAxisLabel,
-                                { left: `${position}%` },
-                                isToday(point.date) && styles.todayLabel
-                              ]}>
-                              {point.dayLabel}
-                            </Text>
-                          );
-                        }
-                        return null;
-                      })}
-                    </View>
-                  </View>
-                );
-              })()}
+                  {chartType === 'line' && graphData.length > 0 && (
+                <LineGraph
+                  graphData={graphData}
+                  dataSelection1={graph.dataSelection1!}
+                  eventTypes={eventTypes}
+                  dateRangePreset={graph.dateRangePreset}
+                  styles={styles}
+                />
+              )}
             </View>
           ) : isSelected && graphData.length > 0 && graph.dataSelection1 === undefined ? (() => {
             // Legacy chart rendering - only show if no dataSelection1 (legacy graph)
@@ -2276,12 +2173,19 @@ const styles = StyleSheet.create({
     width: '100%',
     overflow: 'hidden', // Prevent overflow
   },
+  lineGraphChartArea: {
+    position: 'relative',
+    overflow: 'hidden',
+    // flex: 1 removed - using explicit width/height instead
+  },
   lineGraphOverlay: {
     position: 'absolute',
-    top: theme.spacing.xs, // Match chart top padding
     left: theme.spacing.xs, // Match chart padding
-    right: theme.spacing.xs, // Match chart padding
-    // Height is set dynamically
+    // Height, top, and width are set dynamically
+  },
+  lineGraphXAxisContainer: {
+    position: 'relative',
+    // Width and height are set dynamically
   },
   lineGraphPoint: {
     position: 'absolute',
@@ -2376,11 +2280,14 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
   },
   lineGraphXAxisLabels: {
-    position: 'absolute',
-    left: theme.spacing.xs,
-    right: theme.spacing.xs,
-    bottom: 0,
-    height: 30,
+    position: 'relative',
+    height: 20,
+    width: '100%',
+  },
+  lineGraphXAxisTitleContainer: {
+    paddingTop: theme.spacing.xs,
+    paddingLeft: theme.spacing.xs,
+    alignItems: 'center',
   },
   xAxisLabelsBorder: {
     borderTopWidth: 1,
@@ -2712,6 +2619,10 @@ const styles = StyleSheet.create({
   },
   barChartContent: {
     flex: 1,
+  },
+  lineGraphContent: {
+    flex: 1,
+    flexDirection: 'row', // Place y-axis labels and chart area side by side for line graphs
   },
   yAxisTitleContainer: {
     width: 30,
