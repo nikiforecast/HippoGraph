@@ -260,38 +260,6 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                   {/* Value configs - shown when expanded */}
                   {isExpanded && (
                     <>
-                      {/* Event summary - always shown first */}
-                      <TouchableOpacity
-                        style={styles.valueConfigItem}
-                        onPress={() => {
-                          handleSelection(type, undefined); // undefined = event summary
-                        }}>
-                        <View style={styles.itemLeft}>
-                          <View
-                            style={[
-                              styles.checkbox,
-                              {borderColor: type.color},
-                              parentSelectionNumber && {
-                                backgroundColor: type.color,
-                                borderColor: type.color,
-                              },
-                            ]}>
-                            {parentSelectionNumber && (
-                              <Text style={styles.selectionNumber}>{parentSelectionNumber}</Text>
-                            )}
-                          </View>
-                          <View style={styles.configInfo}>
-                            <Text variant="body">Event summary</Text>
-                            <Text style={styles.dataTypeLabel}>Categorical</Text>
-                          </View>
-                        </View>
-                        <Ionicons 
-                          name="list" 
-                          size={16} 
-                          color={theme.colors.textSecondary} 
-                        />
-                      </TouchableOpacity>
-
                       {/* Other value configs */}
                       {hasValueConfigs && type.valueConfigs!.map(config => {
                     const configSelectionNumber = getSelectionNumber(type.id, config.id);
@@ -315,10 +283,10 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                             style={[
                               styles.checkbox,
                               {borderColor: type.color},
-                              configSelectionNumber && {
+                              configSelectionNumber !== undefined && configSelectionNumber !== null ? {
                                 backgroundColor: type.color,
                                 borderColor: type.color,
-                              },
+                              } : null,
                             ]}>
                             {configSelectionNumber && (
                               <Text style={styles.selectionNumber}>{configSelectionNumber}</Text>

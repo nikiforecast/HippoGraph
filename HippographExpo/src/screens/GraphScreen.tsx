@@ -381,6 +381,95 @@ const processMatrixData = (
   });
 };
 
+const processEventSummaryBarChartData = (
+  events: Event[],
+  selection: DataSelection,
+  eventTypes: EventType[]
+): BarChartDataPoint[] => {
+  // Filter events to only include those matching the selection
+  const filteredEvents = getEventsForSelection(events, selection);
+  
+  // Get all possible categories
+  const allPossibleCategories = getAllPossibleCategories(selection, eventTypes);
+  
+  const categoryMap: {[category: string]: {count: number; color?: string}} = {};
+  
+  filteredEvents.forEach(event => {
+    const categories = extractCategoricalValue(event, selection, eventTypes);
+    
+    categories.forEach(category => {
+      if (!categoryMap[category]) {
+        categoryMap[category] = {count: 0};
+        
+        // Try to get color from event type
+        const eventType = eventTypes.find(t => t.id === selection.eventTypeId);
+        if (eventType) {
+          categoryMap[category].color = eventType.color;
+        }
+      }
+      categoryMap[category].count += 1;
+    });
+  });
+  
+  // Helper function to sort categories
+  const sortCategories = (a: string, b: string): number => {
+    // Try to parse as numbers first
+    const aNum = parseFloat(a);
+    const bNum = parseFloat(b);
+    
+    if (!isNaN(aNum) && !isNaN(bNum)) {
+      return aNum - bNum; // Numeric sort
+    }
+    
+    // For levels, use predefined order
+    const levelOrder: {[key: string]: number} = {
+      'very_low': 1,
+      'low': 2,
+      'medium': 3,
+      'high': 4,
+      'very_high': 5,
+    };
+    
+    if (levelOrder[a] !== undefined && levelOrder[b] !== undefined) {
+      return levelOrder[a] - levelOrder[b];
+    }
+    
+    // For traffic lights, use predefined order
+    const trafficLightOrder: {[key: string]: number} = {
+      'red': 1,
+      'amber': 2,
+      'green': 3,
+    };
+    
+    if (trafficLightOrder[a] !== undefined && trafficLightOrder[b] !== undefined) {
+      return trafficLightOrder[a] - trafficLightOrder[b];
+    }
+    
+    // Default to alphabetical
+    return a.localeCompare(b);
+  };
+  
+  // Use all possible categories, sorted in order
+  const sortedCategories = allPossibleCategories.length > 0 
+    ? [...allPossibleCategories].sort(sortCategories)
+    : Object.keys(categoryMap).sort(sortCategories);
+  
+  // Get color from event type
+  const eventType = eventTypes.find(t => t.id === selection.eventTypeId);
+  const defaultColor = eventType?.color;
+  
+  // Convert to bar chart format with counts
+  return sortedCategories.map(category => {
+    const data = categoryMap[category] || {count: 0};
+    return {
+      category,
+      average: data.count, // Use count as the "average" value for bar chart
+      count: data.count,
+      color: data.color || defaultColor,
+    };
+  });
+};
+
 const processSummaryData = (
   events: Event[],
   selection: DataSelection,
@@ -655,10 +744,10 @@ const GraphScreen = () => {
           setChartType('line');
           dataCacheRef.current[selectedGraph.id] = processedData;
         } else {
-          // Summary chart
-          const summary = processSummaryData(events, dataSelection1, types);
-          setSummaryData(summary);
-          setChartType('summary');
+          // Event summary - show as bar chart with counts
+          const barData = processEventSummaryBarChartData(events, dataSelection1, types);
+          setBarChartData(barData);
+          setChartType('bar');
           dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
         }
       } else {
@@ -997,6 +1086,9 @@ const GraphScreen = () => {
       );
     }
 
+    // Check if this is an event summary (single categorical selection with no numeric)
+    const isEventSummary = !graph.dataSelection2 && graph.dataSelection1?.dataType === 'categorical';
+    
     // Get unit label for y-axis title
     let unitLabelForTitle = '';
     const numericSelection = (graph.dataSelection1?.dataType === 'numeric' ? graph.dataSelection1 : graph.dataSelection2) || 
@@ -1017,9 +1109,11 @@ const GraphScreen = () => {
       }
     }
     
-    const yAxisTitle = numericSelection?.label 
-      ? (unitLabelForTitle ? `${numericSelection.label} (${unitLabelForTitle})` : numericSelection.label)
-      : 'Value';
+    const yAxisTitle = isEventSummary 
+      ? 'Total counts'
+      : (numericSelection?.label 
+        ? (unitLabelForTitle ? `${numericSelection.label} (${unitLabelForTitle})` : numericSelection.label)
+        : 'Value');
     const xAxisTitle = categoricalSelection?.label || 'Category';
 
     const maxAverage = Math.max(...data.map(d => d.average), 1);
@@ -1039,7 +1133,9 @@ const GraphScreen = () => {
     const numTicks = 5;
     const yTicks: number[] = [];
     for (let i = numTicks; i >= 0; i--) {
-      yTicks.push((maxAverage / numTicks) * i);
+      const tickValue = (maxAverage / numTicks) * i;
+      // For event summaries (counts), round to whole numbers
+      yTicks.push(isEventSummary ? Math.round(tickValue) : tickValue);
     }
 
     return (
@@ -1070,7 +1166,7 @@ const GraphScreen = () => {
                       }
                     ]}
                   >
-                    {tick.toFixed(1)}
+                    {isEventSummary ? tick.toString() : tick.toFixed(1)}
                   </Text>
                 );
               })}
