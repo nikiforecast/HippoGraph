@@ -159,10 +159,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   matrixScrollView: {
-    flex: 1,
+    flexGrow: 0,
   },
   matrixContainer: {
-    paddingVertical: theme.spacing.md,
+    paddingTop: theme.spacing.md,
+    paddingBottom: 0,
   },
   matrixRow: {
     flexDirection: 'row',
