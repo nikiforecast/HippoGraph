@@ -89,13 +89,26 @@ export interface CorrelationData {
 
 export type DateRangePreset = '7days' | '30days' | '90days' | 'all' | 'custom';
 
+export interface DataSelection {
+  // Either eventTypeId (for parent selection) or both (for value config)
+  eventTypeId?: string;
+  valueConfigId?: string;
+  // Metadata for display
+  label: string; // e.g., "Run", "Sleep Rating", "Mood"
+  dataType: 'numeric' | 'categorical';
+}
+
 export interface Graph {
   id: string;
   name: string;
   dateRangePreset: DateRangePreset;
   customStartDate?: number; // timestamp
   customEndDate?: number; // timestamp
-  visibleEventTypeIds: string[]; // Array of event type IDs to show
+  // New dual selection system
+  dataSelection1?: DataSelection;
+  dataSelection2?: DataSelection;
+  // Legacy fields - keep for migration
+  visibleEventTypeIds?: string[]; // Array of event type IDs to show
   selectedUnitValue?: {eventTypeId: string; valueConfigId: string}; // Selected unit value to display as line graph
   createdAt: number; // timestamp
   updatedAt: number; // timestamp

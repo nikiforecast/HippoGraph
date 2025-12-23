@@ -4,9 +4,10 @@ import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType, Graph, DateRangePreset} from '../types';
+import {Event, EventType, Graph, DateRangePreset, DataSelection} from '../types';
 import {EditIcon} from '../components/EditIcon';
 import EventTypeFilterModal from '../components/EventTypeFilterModal';
+import DataSelectionModal from '../components/DataSelectionModal';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -19,14 +20,256 @@ interface DataPoint {
   unitValue?: number; // Average unit value for this day (for line graph)
 }
 
+// New data structures for different chart types
+interface ScatterDataPoint {
+  x: number;
+  y: number;
+  event: Event;
+  timestamp: number;
+}
+
+interface BarChartDataPoint {
+  category: string;
+  average: number;
+  count: number;
+  color?: string;
+}
+
+interface MatrixDataPoint {
+  category1: string;
+  category2: string;
+  count: number;
+}
+
+interface SummaryDataPoint {
+  category: string;
+  count: number;
+  percentage: number;
+  color?: string;
+}
+
+// Helper functions for data extraction
+const extractNumericValue = (event: Event, selection: DataSelection, eventTypes: EventType[]): number | null => {
+  if (!selection.valueConfigId) {
+    // Parent event type - no numeric value
+    return null;
+  }
+  
+  const eventType = eventTypes.find(t => t.id === event.typeId);
+  if (!eventType) return null;
+  
+  const valueConfig = eventType.valueConfigs?.find(c => c.id === selection.valueConfigId);
+  if (!valueConfig) return null;
+  
+  // Get value from event.values
+  if (event.values && event.values[selection.valueConfigId] !== undefined) {
+    const value = event.values[selection.valueConfigId];
+    if (typeof value === 'number') {
+      return value;
+    }
+  }
+  
+  return null;
+};
+
+const extractCategoricalValue = (event: Event, selection: DataSelection, eventTypes: EventType[]): string[] => {
+  if (!selection.valueConfigId) {
+    // Parent event type - return event type name
+    const eventType = eventTypes.find(t => t.id === event.typeId);
+    return eventType ? [eventType.name] : [];
+  }
+  
+  const eventType = eventTypes.find(t => t.id === event.typeId);
+  if (!eventType) return [];
+  
+  const valueConfig = eventType.valueConfigs?.find(c => c.id === selection.valueConfigId);
+  if (!valueConfig) return [];
+  
+  // Get value from event.values
+  if (event.values && event.values[selection.valueConfigId] !== undefined) {
+    const value = event.values[selection.valueConfigId];
+    
+    // Handle multi-select (array of strings)
+    if (Array.isArray(value)) {
+      return value;
+    }
+    
+    // Handle rating, traffic lights, single select
+    if (typeof value === 'string') {
+      return [value];
+    }
+    
+    if (typeof value === 'number') {
+      // For ratings, convert number to string
+      return [value.toString()];
+    }
+  }
+  
+  return [];
+};
+
+const getEventsForSelection = (events: Event[], selection: DataSelection): Event[] => {
+  if (!selection.valueConfigId) {
+    // Parent event type - filter by event type
+    return events.filter(e => e.typeId === selection.eventTypeId);
+  }
+  
+  // Value config - filter by event type and check if value exists
+  return events.filter(e => {
+    if (e.typeId !== selection.eventTypeId) return false;
+    if (!e.values) return false;
+    return e.values[selection.valueConfigId!] !== undefined;
+  });
+};
+
+// Data processing functions for different chart types
+const processScatterData = (
+  events: Event[],
+  selection1: DataSelection,
+  selection2: DataSelection,
+  eventTypes: EventType[]
+): ScatterDataPoint[] => {
+  const scatterPoints: ScatterDataPoint[] = [];
+  
+  // Find events that have both values
+  events.forEach(event => {
+    const xValue = extractNumericValue(event, selection1, eventTypes);
+    const yValue = extractNumericValue(event, selection2, eventTypes);
+    
+    if (xValue !== null && yValue !== null) {
+      scatterPoints.push({
+        x: xValue,
+        y: yValue,
+        event,
+        timestamp: event.timestamp,
+      });
+    }
+  });
+  
+  return scatterPoints;
+};
+
+const processBarChartData = (
+  events: Event[],
+  numericSelection: DataSelection,
+  categoricalSelection: DataSelection,
+  eventTypes: EventType[]
+): BarChartDataPoint[] => {
+  const categoryMap: {[category: string]: {sum: number; count: number; color?: string}} = {};
+  
+  // Collect all data points
+  events.forEach(event => {
+    const numericValue = extractNumericValue(event, numericSelection, eventTypes);
+    const categories = extractCategoricalValue(event, categoricalSelection, eventTypes);
+    
+    if (numericValue !== null && categories.length > 0) {
+      // For multi-select, each category gets the same numeric value
+      categories.forEach(category => {
+        if (!categoryMap[category]) {
+          categoryMap[category] = {sum: 0, count: 0};
+          
+          // Try to get color from event type
+          if (!categoricalSelection.valueConfigId) {
+            const eventType = eventTypes.find(t => t.id === event.typeId);
+            if (eventType) {
+              categoryMap[category].color = eventType.color;
+            }
+          }
+        }
+        categoryMap[category].sum += numericValue;
+        categoryMap[category].count += 1;
+      });
+    }
+  });
+  
+  // Convert to array and calculate averages
+  return Object.entries(categoryMap).map(([category, data]) => ({
+    category,
+    average: data.sum / data.count,
+    count: data.count,
+    color: data.color,
+  })).sort((a, b) => b.average - a.average); // Sort by average descending
+};
+
+const processMatrixData = (
+  events: Event[],
+  selection1: DataSelection,
+  selection2: DataSelection,
+  eventTypes: EventType[]
+): MatrixDataPoint[] => {
+  const matrixMap: {[key: string]: number} = {};
+  
+  events.forEach(event => {
+    const categories1 = extractCategoricalValue(event, selection1, eventTypes);
+    const categories2 = extractCategoricalValue(event, selection2, eventTypes);
+    
+    // Create matrix entries for all combinations
+    categories1.forEach(cat1 => {
+      categories2.forEach(cat2 => {
+        const key = `${cat1}|||${cat2}`;
+        matrixMap[key] = (matrixMap[key] || 0) + 1;
+      });
+    });
+  });
+  
+  // Convert to array
+  return Object.entries(matrixMap).map(([key, count]) => {
+    const [category1, category2] = key.split('|||');
+    return {category1, category2, count};
+  });
+};
+
+const processSummaryData = (
+  events: Event[],
+  selection: DataSelection,
+  eventTypes: EventType[]
+): SummaryDataPoint[] => {
+  const categoryMap: {[category: string]: {count: number; color?: string}} = {};
+  
+  events.forEach(event => {
+    const categories = extractCategoricalValue(event, selection, eventTypes);
+    
+    categories.forEach(category => {
+      if (!categoryMap[category]) {
+        categoryMap[category] = {count: 0};
+        
+        // Try to get color from event type
+        if (!selection.valueConfigId) {
+          const eventType = eventTypes.find(t => t.id === event.typeId);
+          if (eventType) {
+            categoryMap[category].color = eventType.color;
+          }
+        }
+      }
+      categoryMap[category].count += 1;
+    });
+  });
+  
+  const totalCount = Object.values(categoryMap).reduce((sum, data) => sum + data.count, 0);
+  
+  // Convert to array and calculate percentages
+  return Object.entries(categoryMap).map(([category, data]) => ({
+    category,
+    count: data.count,
+    percentage: totalCount > 0 ? (data.count / totalCount) * 100 : 0,
+    color: data.color,
+  })).sort((a, b) => b.count - a.count); // Sort by count descending
+};
+
 const GraphScreen = () => {
   const [graphs, setGraphs] = useState<Graph[]>([]);
   const [selectedGraphId, setSelectedGraphId] = useState<string | null>(null);
-  const [data, setData] = useState<DataPoint[]>([]);
+  const [data, setData] = useState<DataPoint[]>([]); // Legacy data for bar charts
+  const [scatterData, setScatterData] = useState<ScatterDataPoint[]>([]);
+  const [barChartData, setBarChartData] = useState<BarChartDataPoint[]>([]);
+  const [matrixData, setMatrixData] = useState<MatrixDataPoint[]>([]);
+  const [summaryData, setSummaryData] = useState<SummaryDataPoint[]>([]);
+  const [chartType, setChartType] = useState<'scatter' | 'bar' | 'matrix' | 'summary' | 'line' | 'legacy' | null>(null);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
   const [showPresetMenu, setShowPresetMenu] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showDataSelectionModal, setShowDataSelectionModal] = useState(false);
   const [showGraphSelector, setShowGraphSelector] = useState(false);
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -101,8 +344,15 @@ const GraphScreen = () => {
         setGraphs([defaultGraph]);
         setSelectedGraphId(defaultGraph.id);
       } else {
-        setGraphs(savedGraphs);
-        setSelectedGraphId(savedGraphs[0].id);
+        // Migrate old graphs to new structure if needed
+        const migratedGraphs = savedGraphs.map(graph => {
+          // If graph doesn't have dataSelection1 but has visibleEventTypeIds, it's a legacy graph
+          // No automatic migration - keep them as-is so they continue to work in legacy mode
+          // User can manually convert by using the data selection modal
+          return graph;
+        });
+        setGraphs(migratedGraphs);
+        setSelectedGraphId(migratedGraphs[0].id);
       }
     } catch (error) {
       console.error('Error loading graphs:', error);
@@ -120,19 +370,13 @@ const GraphScreen = () => {
 
   const createNewGraph = async () => {
     try {
-      // Get enabled event types (currently toggled on)
-      const enabledTypeIds = await StorageService.getEnabledEventTypes();
-      
-      // Use enabled types if available, otherwise use all event types
-      const defaultVisibleIds = enabledTypeIds && enabledTypeIds.length > 0 
-        ? enabledTypeIds 
-        : eventTypes.map(t => t.id);
-      
+      // Create new graph with new data selection system
       const newGraph: Graph = {
         id: Date.now().toString(),
         name: `Hippograph ${graphs.length + 1}`,
         dateRangePreset: '7days',
-        visibleEventTypeIds: defaultVisibleIds,
+        dataSelection1: undefined,
+        dataSelection2: undefined,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -140,6 +384,8 @@ const GraphScreen = () => {
       setGraphs(prev => [...prev, newGraph]);
       setSelectedGraphId(newGraph.id);
       setShowGraphSelector(false);
+      // Open data selection modal for the new graph
+      setTimeout(() => setShowDataSelectionModal(true), 300);
     } catch (error) {
       console.error('Error creating graph:', error);
     }
@@ -191,20 +437,70 @@ const GraphScreen = () => {
     if (!selectedGraph) return;
     
     try {
-      const events = await StorageService.getEvents();
+      const allEvents = await StorageService.getEvents();
       const types = await StorageService.getEventTypes();
       setEventTypes(types);
+      setTotalEvents(allEvents.length);
 
       // Get date range based on selection
       const days = getDaysForDateRange();
-      const processedData = processEventsData(events, days);
       
-      // Cache data for this graph
-      dataCacheRef.current[selectedGraph.id] = processedData;
-      
-      // Always set data, even if empty, to ensure component knows data was loaded
-      setData(processedData);
-      setTotalEvents(events.length);
+      // Filter events by date range
+      const startDate = days.length > 0 ? days[0].getTime() : 0;
+      const endDate = days.length > 0 ? days[days.length - 1].getTime() + 24 * 60 * 60 * 1000 : Date.now();
+      const events = allEvents.filter(e => e.timestamp >= startDate && e.timestamp < endDate);
+
+      const {dataSelection1, dataSelection2} = selectedGraph;
+
+      // Determine chart type and process data
+      if (dataSelection1 && dataSelection2) {
+        // Two selections
+        if (dataSelection1.dataType === 'numeric' && dataSelection2.dataType === 'numeric') {
+          // Scatter plot
+          const scatter = processScatterData(events, dataSelection1, dataSelection2, types);
+          setScatterData(scatter);
+          setChartType('scatter');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        } else if (
+          (dataSelection1.dataType === 'numeric' && dataSelection2.dataType === 'categorical') ||
+          (dataSelection1.dataType === 'categorical' && dataSelection2.dataType === 'numeric')
+        ) {
+          // Bar chart (numeric + categorical)
+          const numericSel = dataSelection1.dataType === 'numeric' ? dataSelection1 : dataSelection2;
+          const categoricalSel = dataSelection1.dataType === 'categorical' ? dataSelection1 : dataSelection2;
+          const bars = processBarChartData(events, numericSel, categoricalSel, types);
+          setBarChartData(bars);
+          setChartType('bar');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        } else {
+          // Matrix chart (2 categorical)
+          const matrix = processMatrixData(events, dataSelection1, dataSelection2, types);
+          setMatrixData(matrix);
+          setChartType('matrix');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        }
+      } else if (dataSelection1) {
+        // Single selection
+        if (dataSelection1.dataType === 'numeric') {
+          // Line graph
+          const processedData = processEventsData(events, days, dataSelection1, types);
+          setData(processedData);
+          setChartType('line');
+          dataCacheRef.current[selectedGraph.id] = processedData;
+        } else {
+          // Summary chart
+          const summary = processSummaryData(events, dataSelection1, types);
+          setSummaryData(summary);
+          setChartType('summary');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        }
+      } else {
+        // Legacy mode - use visibleEventTypeIds and selectedUnitValue
+        const processedData = processEventsData(events, days);
+        setData(processedData);
+        setChartType('legacy');
+        dataCacheRef.current[selectedGraph.id] = processedData;
+      }
     } catch (error) {
       console.error('Error loading graph data:', error);
     }
@@ -303,22 +599,30 @@ const GraphScreen = () => {
     return '';
   };
 
-  const processEventsData = (events: Event[], days: Date[]): DataPoint[] => {
+  const processEventsData = (events: Event[], days: Date[], dataSelection?: DataSelection, types?: EventType[]): DataPoint[] => {
     if (!selectedGraph) return [];
     
-    // Filter events by visible event types
-    const filteredEvents = selectedGraph.visibleEventTypeIds.length > 0 
-      ? events.filter(e => selectedGraph.visibleEventTypeIds.includes(e.typeId))
-      : events;
+    const eventTypesArray = types || eventTypes;
     
-    // Get selected unit value config if any
-    const selectedUnitValue = selectedGraph.selectedUnitValue;
-    const selectedEventType = selectedUnitValue 
-      ? eventTypes.find(t => t.id === selectedUnitValue.eventTypeId)
-      : null;
-    const selectedValueConfig = selectedUnitValue && selectedEventType
-      ? selectedEventType.valueConfigs?.find(c => c.id === selectedUnitValue.valueConfigId)
-      : null;
+    // Filter events by visible event types (legacy mode)
+    let filteredEvents = events;
+    if (!dataSelection && selectedGraph.visibleEventTypeIds && selectedGraph.visibleEventTypeIds.length > 0) {
+      filteredEvents = events.filter(e => selectedGraph.visibleEventTypeIds!.includes(e.typeId));
+    }
+    
+    // Get unit value info from either dataSelection (new) or selectedUnitValue (legacy)
+    let unitValueEventTypeId: string | undefined;
+    let unitValueConfigId: string | undefined;
+    
+    if (dataSelection && dataSelection.valueConfigId) {
+      // New mode - single numeric selection
+      unitValueEventTypeId = dataSelection.eventTypeId;
+      unitValueConfigId = dataSelection.valueConfigId;
+    } else if (selectedGraph.selectedUnitValue) {
+      // Legacy mode
+      unitValueEventTypeId = selectedGraph.selectedUnitValue.eventTypeId;
+      unitValueConfigId = selectedGraph.selectedUnitValue.valueConfigId;
+    }
     
     return days.map((day, index) => {
       const dayStart = day.getTime();
@@ -339,28 +643,28 @@ const GraphScreen = () => {
       // Note: Unit values are calculated from ALL events, not just visible ones
       // This allows the line graph to work independently of event type visibility
       let unitValue: number | undefined;
-      if (selectedUnitValue && selectedValueConfig) {
+      if (unitValueEventTypeId && unitValueConfigId) {
         // Filter ALL events for this day (not just visible ones)
         const allDayEvents = events.filter(
           e => e.timestamp >= dayStart && e.timestamp < dayEnd,
         );
         
         // Filter events matching the selected event type
-        const matchingEvents = allDayEvents.filter(e => e.typeId === selectedUnitValue.eventTypeId);
+        const matchingEvents = allDayEvents.filter(e => e.typeId === unitValueEventTypeId);
         
         if (matchingEvents.length > 0) {
           // Extract unit values from matching events
           const values: number[] = [];
           matchingEvents.forEach(event => {
-            if (event.values && event.values[selectedUnitValue.valueConfigId] !== undefined) {
-              const val = event.values[selectedUnitValue.valueConfigId];
+            if (event.values && event.values[unitValueConfigId!] !== undefined) {
+              const val = event.values[unitValueConfigId!];
               // Skip array values (multi-select), only handle single values
               if (Array.isArray(val)) return;
               const numVal = typeof val === 'string' ? parseFloat(val) : val;
               if (typeof numVal === 'number' && !isNaN(numVal) && numVal !== null && numVal !== undefined) {
                 values.push(numVal);
               }
-            } else if (event.typeId === selectedUnitValue.eventTypeId && event.value !== undefined) {
+            } else if (event.typeId === unitValueEventTypeId && event.value !== undefined) {
               // Legacy single value support
               const numVal = typeof event.value === 'string' ? parseFloat(event.value) : event.value;
               if (!isNaN(numVal) && numVal !== null && numVal !== undefined) {
@@ -403,7 +707,7 @@ const GraphScreen = () => {
   };
 
   const toggleEventTypeVisibility = (typeId: string) => {
-    if (!selectedGraph) return;
+    if (!selectedGraph || !selectedGraph.visibleEventTypeIds) return;
     
     // Toggle visibility independently of unit value selection
     const newVisible = selectedGraph.visibleEventTypeIds.includes(typeId)
@@ -480,6 +784,11 @@ const GraphScreen = () => {
     setIsEditingName(false);
   };
 
+  const handleDataSelectionsChange = (selection1?: DataSelection, selection2?: DataSelection) => {
+    if (!selectedGraph) return;
+    updateGraph({dataSelection1: selection1, dataSelection2: selection2});
+  };
+
   const getPresetLabelForGraph = (g: Graph): string => {
     switch (g.dateRangePreset) {
       case '7days':
@@ -494,6 +803,239 @@ const GraphScreen = () => {
     }
   };
 
+  const renderScatterPlot = (data: ScatterDataPoint[], graph: Graph) => {
+    if (data.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text variant="body" color="textSecondary">No matching events with both values</Text>
+        </View>
+      );
+    }
+
+    // Calculate ranges
+    const xValues = data.map(d => d.x);
+    const yValues = data.map(d => d.y);
+    const minX = Math.min(...xValues);
+    const maxX = Math.max(...xValues);
+    const minY = Math.min(...yValues);
+    const maxY = Math.max(...yValues);
+    
+    const xRange = maxX - minX || 1;
+    const yRange = maxY - minY || 1;
+    
+    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
+    const chartHeight = 250;
+    const padding = 40; // Space for axes
+    
+    const plotWidth = chartWidth - padding;
+    const plotHeight = chartHeight - padding;
+
+    return (
+      <View style={styles.chartContainer}>
+        <View style={[styles.scatterPlot, {width: chartWidth, height: chartHeight}]}>
+          {/* Y axis */}
+          <View style={[styles.scatterAxis, {left: padding, top: 0, height: plotHeight, width: 1}]} />
+          {/* X axis */}
+          <View style={[styles.scatterAxis, {left: padding, bottom: padding, width: plotWidth, height: 1}]} />
+          
+          {/* Data points */}
+          {data.map((point, index) => {
+            const x = padding + ((point.x - minX) / xRange) * plotWidth;
+            const y = plotHeight - ((point.y - minY) / yRange) * plotHeight;
+            const eventType = eventTypes.find(t => t.id === point.event.typeId);
+            const color = eventType?.color || theme.colors.primary;
+            
+            return (
+              <View
+                key={index}
+                style={[
+                  styles.scatterPoint,
+                  {
+                    left: x - 4,
+                    top: y - 4,
+                    backgroundColor: color,
+                  },
+                ]}
+              />
+            );
+          })}
+          
+          {/* Axis labels */}
+          <Text style={[styles.scatterAxisLabel, {left: padding + plotWidth / 2, bottom: 5}]}>
+            {graph.dataSelection1?.label}
+          </Text>
+          <Text style={[styles.scatterAxisLabel, {left: 5, top: plotHeight / 2, transform: [{rotate: '-90deg'}]}]}>
+            {graph.dataSelection2?.label}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
+  const renderBarChart = (data: BarChartDataPoint[], graph: Graph) => {
+    if (data.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text variant="body" color="textSecondary">No data for selected combination</Text>
+        </View>
+      );
+    }
+
+    const maxAverage = Math.max(...data.map(d => d.average), 1);
+    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
+    const barHeight = 40;
+    const maxBarWidth = chartWidth - 120; // Space for labels
+
+    return (
+      <ScrollView style={styles.chartContainer}>
+        <View style={styles.barChartContainer}>
+          {data.map((item, index) => {
+            const barWidth = (item.average / maxAverage) * maxBarWidth;
+            const color = item.color || theme.colors.primary;
+            
+            return (
+              <View key={index} style={styles.barChartRow}>
+                <Text style={styles.barChartLabel} numberOfLines={1}>
+                  {item.category}
+                </Text>
+                <View style={styles.barChartBarContainer}>
+                  <View 
+                    style={[
+                      styles.barChartBar, 
+                      {width: barWidth, backgroundColor: color}
+                    ]} 
+                  />
+                  <Text style={styles.barChartValue}>
+                    {item.average.toFixed(1)} ({item.count})
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+    );
+  };
+
+  const renderMatrixChart = (data: MatrixDataPoint[], graph: Graph) => {
+    if (data.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text variant="body" color="textSecondary">No overlapping data</Text>
+        </View>
+      );
+    }
+
+    // Get unique categories for each dimension
+    const categories1 = Array.from(new Set(data.map(d => d.category1))).sort();
+    const categories2 = Array.from(new Set(data.map(d => d.category2))).sort();
+    
+    const maxCount = Math.max(...data.map(d => d.count), 1);
+    
+    // Create a lookup map for quick access
+    const dataMap: {[key: string]: number} = {};
+    data.forEach(d => {
+      dataMap[`${d.category1}|||${d.category2}`] = d.count;
+    });
+
+    const cellSize = 60;
+
+    return (
+      <ScrollView horizontal style={styles.chartContainer}>
+        <ScrollView style={{maxHeight: 400}}>
+          <View style={styles.matrixContainer}>
+            {/* Header row */}
+            <View style={styles.matrixRow}>
+              <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]} />
+              {categories2.map((cat2, index) => (
+                <View key={index} style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
+                  <Text style={styles.matrixHeaderText} numberOfLines={2}>
+                    {cat2}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            
+            {/* Data rows */}
+            {categories1.map((cat1, rowIndex) => (
+              <View key={rowIndex} style={styles.matrixRow}>
+                <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
+                  <Text style={styles.matrixHeaderText} numberOfLines={2}>
+                    {cat1}
+                  </Text>
+                </View>
+                {categories2.map((cat2, colIndex) => {
+                  const count = dataMap[`${cat1}|||${cat2}`] || 0;
+                  const intensity = count / maxCount;
+                  const backgroundColor = `rgba(99, 102, 241, ${intensity})`;
+                  
+                  return (
+                    <View 
+                      key={colIndex} 
+                      style={[
+                        styles.matrixCell, 
+                        {width: cellSize, height: cellSize, backgroundColor}
+                      ]}
+                    >
+                      {count > 0 && (
+                        <Text style={styles.matrixCellText}>{count}</Text>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      </ScrollView>
+    );
+  };
+
+  const renderSummaryChart = (data: SummaryDataPoint[]) => {
+    if (data.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text variant="body" color="textSecondary">No data</Text>
+        </View>
+      );
+    }
+
+    const maxCount = Math.max(...data.map(d => d.count), 1);
+    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
+    const barHeight = 40;
+    const maxBarWidth = chartWidth - 150; // Space for labels and percentages
+
+    return (
+      <ScrollView style={styles.chartContainer}>
+        <View style={styles.barChartContainer}>
+          {data.map((item, index) => {
+            const barWidth = (item.count / maxCount) * maxBarWidth;
+            const color = item.color || theme.colors.primary;
+            
+            return (
+              <View key={index} style={styles.barChartRow}>
+                <Text style={styles.barChartLabel} numberOfLines={1}>
+                  {item.category}
+                </Text>
+                <View style={styles.barChartBarContainer}>
+                  <View 
+                    style={[
+                      styles.barChartBar, 
+                      {width: barWidth, backgroundColor: color}
+                    ]} 
+                  />
+                  <Text style={styles.barChartValue}>
+                    {item.count} ({item.percentage.toFixed(0)}%)
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+    );
+  };
+
   const renderGraphCard = (graph: Graph) => {
     const isSelected = graph.id === selectedGraphId;
     // Use cached data if available, otherwise use current data if selected, or empty array
@@ -504,7 +1046,9 @@ const GraphScreen = () => {
     const maxUnitValue = graph.selectedUnitValue && graphData.length > 0
       ? Math.max(...graphData.map(d => d.unitValue || 0).filter(v => v > 0), 1)
       : 0;
-    const visibleEventTypesArray = eventTypes.filter(t => graph.visibleEventTypeIds.includes(t.id));
+    const visibleEventTypesArray = graph.visibleEventTypeIds 
+      ? eventTypes.filter(t => graph.visibleEventTypeIds!.includes(t.id))
+      : [];
     const canNavigate = graph.dateRangePreset !== 'all';
     const currentOffset = dateOffsets[graph.id] || 0;
 
@@ -546,6 +1090,27 @@ const GraphScreen = () => {
               </TouchableOpacity>
             )}
           </View>
+
+          {/* Data Selection Info (for new system) */}
+          {graph.dataSelection1 && (
+            <View style={styles.dataSelectionInfo}>
+              <Text variant="caption" color="textSecondary" style={styles.dataSelectionLabel}>
+                Displaying:
+              </Text>
+              <View style={styles.dataSelectionTags}>
+                <View style={styles.dataSelectionTag}>
+                  <Text variant="caption" style={styles.dataSelectionTagNumber}>1</Text>
+                  <Text variant="caption" style={styles.dataSelectionTagText}>{graph.dataSelection1.label}</Text>
+                </View>
+                {graph.dataSelection2 && (
+                  <View style={styles.dataSelectionTag}>
+                    <Text variant="caption" style={styles.dataSelectionTagNumber}>2</Text>
+                    <Text variant="caption" style={styles.dataSelectionTagText}>{graph.dataSelection2.label}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
 
           {/* Date Range Selector and Filter - Inside Card */}
           <View style={styles.filterContainer}>
@@ -591,7 +1156,12 @@ const GraphScreen = () => {
               style={styles.typeFilterButton}
               onPress={() => {
                 if (isSelected) {
-                  setShowFilterModal(true);
+                  // Use new data selection modal if graph has dataSelection1, otherwise use legacy filter modal
+                  if (graph.dataSelection1 !== undefined) {
+                    setShowDataSelectionModal(true);
+                  } else {
+                    setShowFilterModal(true);
+                  }
                 }
               }}>
               <Ionicons 
@@ -599,7 +1169,7 @@ const GraphScreen = () => {
                 size={22} 
                 color={theme.colors.text} 
               />
-              {graph.visibleEventTypeIds.length < eventTypes.length && (
+              {graph.visibleEventTypeIds && graph.visibleEventTypeIds.length < eventTypes.length && (
                 <View style={styles.filterBadge}>
                   <Text style={styles.filterBadgeText}>{graph.visibleEventTypeIds.length}</Text>
                 </View>
@@ -608,7 +1178,140 @@ const GraphScreen = () => {
           </View>
 
           {/* Chart */}
-          {isSelected && graphData.length > 0 ? (() => {
+          {isSelected && graph.dataSelection1 !== undefined && !graph.dataSelection1 ? (
+            // Empty state for new graphs with no data selections
+            <View style={styles.emptyChart}>
+              <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                Select data to display
+              </Text>
+              <Button
+                title="Select data"
+                onPress={() => setShowDataSelectionModal(true)}
+                variant="primary"
+                size="medium"
+                style={{marginTop: theme.spacing.md}}
+              />
+            </View>
+          ) : isSelected && graph.dataSelection1 ? (
+            // New chart rendering based on data selections
+            <View>
+              {chartType === 'scatter' && renderScatterPlot(scatterData, graph)}
+              {chartType === 'bar' && renderBarChart(barChartData, graph)}
+              {chartType === 'matrix' && renderMatrixChart(matrixData, graph)}
+              {chartType === 'summary' && renderSummaryChart(summaryData)}
+              {chartType === 'line' && graphData.length > 0 && (() => {
+                // Line graph rendering (simplified version of legacy)
+                const cardMargin = theme.spacing.md * 2;
+                const cardPadding = theme.spacing.lg * 2;
+                const chartPadding = theme.spacing.xs * 2;
+                const availableWidth = screenWidth - cardMargin - cardPadding - chartPadding;
+                const itemWidth = Math.max(1, availableWidth / graphData.length);
+                
+                const unitValues = graphData
+                  .map(d => d.unitValue)
+                  .filter((v): v is number => v !== undefined && v !== null && v > 0);
+                
+                if (unitValues.length === 0) {
+                  return (
+                    <View style={styles.emptyChart}>
+                      <Text variant="body" color="textSecondary">No data for selected metric</Text>
+                    </View>
+                  );
+                }
+                
+                const maxUnitValue = Math.max(...unitValues, 1);
+                const chartWidth = availableWidth;
+                const chartHeight = 250;
+                const barWidth = itemWidth;
+                const eventType = eventTypes.find(t => t.id === graph.dataSelection1!.eventTypeId);
+                const lineColor = eventType?.color || theme.colors.primary;
+                const is90DayView = graph.dateRangePreset === '90days';
+                
+                const points = graphData
+                  .map((point, index) => {
+                    if (point.unitValue === undefined || point.unitValue === null) return null;
+                    const x = (index + 0.5) * barWidth;
+                    const y = chartHeight - ((point.unitValue / maxUnitValue) * chartHeight);
+                    return {x, y, value: point.unitValue};
+                  })
+                  .filter((p): p is {x: number; y: number; value: number} => p !== null);
+                
+                return (
+                  <View style={styles.chartContainer}>
+                    <View style={styles.lineGraphOverlay} pointerEvents="none">
+                      {points.map((point, index) => {
+                        if (index === 0) return null;
+                        const prevPoint = points[index - 1];
+                        const dx = point.x - prevPoint.x;
+                        const dy = point.y - prevPoint.y;
+                        const length = Math.sqrt(dx * dx + dy * dy);
+                        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+                        
+                        return (
+                          <View
+                            key={`line-${index}`}
+                            style={[
+                              styles.lineGraphLine,
+                              {
+                                left: prevPoint.x,
+                                top: prevPoint.y,
+                                width: length,
+                                transform: [{rotate: `${angle}deg`}],
+                                backgroundColor: lineColor,
+                              },
+                            ]}
+                          />
+                        );
+                      })}
+                      {!is90DayView && points.map((point, index) => {
+                        const pointSize = 8;
+                        const pointRadius = pointSize / 2;
+                        
+                        return (
+                          <View
+                            key={`point-${index}`}
+                            style={[
+                              styles.lineGraphPoint,
+                              {
+                                left: point.x - pointRadius,
+                                top: point.y - pointRadius,
+                                width: pointSize,
+                                height: pointSize,
+                                borderRadius: pointRadius,
+                                backgroundColor: lineColor,
+                                borderWidth: 0,
+                              },
+                            ]}
+                          />
+                        );
+                      })}
+                    </View>
+                    {/* X-axis labels */}
+                    <View style={styles.xAxisLabels}>
+                      {graphData.map((point, index) => {
+                        if (point.dayLabel !== '') {
+                          const position = (index / (graphData.length - 1)) * 100;
+                          return (
+                            <Text 
+                              key={index} 
+                              variant="caption" 
+                              style={[
+                                styles.xAxisLabel,
+                                { left: `${position}%` },
+                                isToday(point.date) && styles.todayLabel
+                              ]}>
+                              {point.dayLabel}
+                            </Text>
+                          );
+                        }
+                        return null;
+                      })}
+                    </View>
+                  </View>
+                );
+              })()}
+            </View>
+          ) : isSelected && graphData.length > 0 ? (() => {
             // Calculate available width once for the entire chart
             const cardMargin = theme.spacing.md * 2; // Left and right margins
             const cardPadding = theme.spacing.lg * 2; // Left and right padding
@@ -721,7 +1424,7 @@ const GraphScreen = () => {
                           // Only show events from visible event types
                           <View style={styles.eventCirclesContainer}>
                             {point.events
-                              .filter(event => graph.visibleEventTypeIds.includes(event.typeId))
+                              .filter(event => graph.visibleEventTypeIds?.includes(event.typeId) ?? true)
                               .map((event, eventIndex) => {
                                 const eventType = eventTypes.find(t => t.id === event.typeId);
                                 const circleColor = eventType?.color || theme.colors.primary;
@@ -749,13 +1452,13 @@ const GraphScreen = () => {
                           // Only show events from visible event types
                           <View style={styles.eventDotsContainer}>
                             {point.events
-                              .filter(event => graph.visibleEventTypeIds.includes(event.typeId))
+                              .filter(event => graph.visibleEventTypeIds?.includes(event.typeId) ?? true)
                               .map((event, eventIndex) => {
                                 const eventType = eventTypes.find(t => t.id === event.typeId);
                                 const circleColor = eventType?.color || theme.colors.primary;
                                 const dotSize = is90DayView ? 8 : 10; // Smaller for 90 days
                                 const spacing = is90DayView ? 2 : 3;
-                                const filteredEvents = point.events.filter(e => graph.visibleEventTypeIds.includes(e.typeId));
+                                const filteredEvents = point.events.filter(e => graph.visibleEventTypeIds?.includes(e.typeId) ?? true);
                                 return (
                                   <View
                                     key={event.id}
@@ -1077,8 +1780,20 @@ const GraphScreen = () => {
         </Modal>
       )}
 
-      {/* Event Type Filter Modal */}
+      {/* Data Selection Modal (for new chart system) */}
       {selectedGraph && (
+        <DataSelectionModal
+          visible={showDataSelectionModal}
+          eventTypes={eventTypes}
+          dataSelection1={selectedGraph.dataSelection1}
+          dataSelection2={selectedGraph.dataSelection2}
+          onClose={() => setShowDataSelectionModal(false)}
+          onSelectionsChange={handleDataSelectionsChange}
+        />
+      )}
+
+      {/* Event Type Filter Modal (for legacy system) */}
+      {selectedGraph && selectedGraph.visibleEventTypeIds && (
         <EventTypeFilterModal
           visible={showFilterModal}
           eventTypes={eventTypes}
@@ -1148,6 +1863,40 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surfaceElevated,
     paddingVertical: theme.spacing.sm,
     minHeight: undefined,
+  },
+  dataSelectionInfo: {
+    marginBottom: theme.spacing.md,
+  },
+  dataSelectionLabel: {
+    marginBottom: theme.spacing.xs,
+  },
+  dataSelectionTags: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+    flexWrap: 'wrap',
+  },
+  dataSelectionTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    gap: theme.spacing.xs,
+  },
+  dataSelectionTagNumber: {
+    backgroundColor: theme.colors.primary,
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.bold,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    textAlign: 'center',
+    lineHeight: 18,
+    fontSize: 12,
+  },
+  dataSelectionTagText: {
+    color: theme.colors.text,
   },
   filterContainer: {
     flexDirection: 'row',
@@ -1611,6 +2360,85 @@ const styles = StyleSheet.create({
   paginationDotActive: {
     width: 24,
     backgroundColor: theme.colors.primary,
+  },
+  // New chart type styles
+  emptyChart: {
+    paddingVertical: theme.spacing.xxl,
+    paddingHorizontal: theme.spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 200,
+  },
+  scatterPlot: {
+    position: 'relative',
+    marginVertical: theme.spacing.md,
+  },
+  scatterAxis: {
+    position: 'absolute',
+    backgroundColor: theme.colors.border,
+  },
+  scatterPoint: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  scatterAxisLabel: {
+    position: 'absolute',
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+  },
+  barChartContainer: {
+    paddingVertical: theme.spacing.md,
+  },
+  barChartRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: theme.spacing.md,
+  },
+  barChartLabel: {
+    width: 100,
+    fontSize: 12,
+    color: theme.colors.text,
+    marginRight: theme.spacing.sm,
+  },
+  barChartBarContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  barChartBar: {
+    height: 30,
+    borderRadius: theme.borderRadius.sm,
+  },
+  barChartValue: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginLeft: theme.spacing.sm,
+  },
+  matrixContainer: {
+    paddingVertical: theme.spacing.md,
+  },
+  matrixRow: {
+    flexDirection: 'row',
+  },
+  matrixCell: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: theme.spacing.xs,
+  },
+  matrixHeaderText: {
+    fontSize: 10,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+    textAlign: 'center',
+  },
+  matrixCellText: {
+    fontSize: 12,
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.bold,
   },
 });
 
