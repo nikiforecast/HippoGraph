@@ -49,3 +49,4 @@ Then manually handle the redirect (copy the code from the browser URL after Stra
 
 If you can get native modules working, `expo-auth-session` handles this automatically and generates the correct redirect URI format that Strava accepts.
 
+

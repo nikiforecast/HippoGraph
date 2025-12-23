@@ -69,3 +69,4 @@ If the build succeeds but you still see the error, the app might be running an o
 - Uninstall the app completely from simulator
 - Rebuild and reinstall
 
+

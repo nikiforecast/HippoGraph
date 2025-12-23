@@ -224,9 +224,12 @@ const processSummaryData = (
   selection: DataSelection,
   eventTypes: EventType[]
 ): SummaryDataPoint[] => {
+  // Filter events to only include those matching the selection
+  const filteredEvents = getEventsForSelection(events, selection);
+  
   const categoryMap: {[category: string]: {count: number; color?: string}} = {};
   
-  events.forEach(event => {
+  filteredEvents.forEach(event => {
     const categories = extractCategoricalValue(event, selection, eventTypes);
     
     categories.forEach(category => {
@@ -266,6 +269,7 @@ const GraphScreen = () => {
   const [summaryData, setSummaryData] = useState<SummaryDataPoint[]>([]);
   const [chartType, setChartType] = useState<'scatter' | 'bar' | 'matrix' | 'summary' | 'line' | 'legacy' | null>(null);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
+  const [events, setEvents] = useState<Event[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
   const [showPresetMenu, setShowPresetMenu] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -440,6 +444,7 @@ const GraphScreen = () => {
       const allEvents = await StorageService.getEvents();
       const types = await StorageService.getEventTypes();
       setEventTypes(types);
+      setEvents(allEvents);
       setTotalEvents(allEvents.length);
 
       // Get date range based on selection
@@ -495,11 +500,10 @@ const GraphScreen = () => {
           dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
         }
       } else {
-        // Legacy mode - use visibleEventTypeIds and selectedUnitValue
-        const processedData = processEventsData(events, days);
-        setData(processedData);
-        setChartType('legacy');
-        dataCacheRef.current[selectedGraph.id] = processedData;
+        // No data selections - show empty state instead of falling back to legacy mode
+        setChartType(null);
+        setData([]);
+        dataCacheRef.current[selectedGraph.id] = [];
       }
     } catch (error) {
       console.error('Error loading graph data:', error);
@@ -604,9 +608,13 @@ const GraphScreen = () => {
     
     const eventTypesArray = types || eventTypes;
     
-    // Filter events by visible event types (legacy mode)
+    // Filter events by selection (new mode) or visible event types (legacy mode)
     let filteredEvents = events;
-    if (!dataSelection && selectedGraph.visibleEventTypeIds && selectedGraph.visibleEventTypeIds.length > 0) {
+    if (dataSelection) {
+      // New mode - filter events matching the data selection
+      filteredEvents = getEventsForSelection(events, dataSelection);
+    } else if (selectedGraph.visibleEventTypeIds && selectedGraph.visibleEventTypeIds.length > 0) {
+      // Legacy mode - filter by visible event types
       filteredEvents = events.filter(e => selectedGraph.visibleEventTypeIds!.includes(e.typeId));
     }
     
@@ -1178,7 +1186,7 @@ const GraphScreen = () => {
           </View>
 
           {/* Chart */}
-          {isSelected && graph.dataSelection1 !== undefined && !graph.dataSelection1 ? (
+          {isSelected && graph.dataSelection1 === undefined ? (
             // Empty state for new graphs with no data selections
             <View style={styles.emptyChart}>
               <Text variant="body" color="textSecondary" style={styles.emptyText}>
@@ -1195,11 +1203,11 @@ const GraphScreen = () => {
           ) : isSelected && graph.dataSelection1 ? (
             // New chart rendering based on data selections
             <View>
-              {chartType === 'scatter' && renderScatterPlot(scatterData, graph)}
-              {chartType === 'bar' && renderBarChart(barChartData, graph)}
-              {chartType === 'matrix' && renderMatrixChart(matrixData, graph)}
-              {chartType === 'summary' && renderSummaryChart(summaryData)}
-              {chartType === 'line' && graphData.length > 0 && (() => {
+                  {chartType === 'scatter' && renderScatterPlot(scatterData, graph)}
+                  {chartType === 'bar' && renderBarChart(barChartData, graph)}
+                  {chartType === 'matrix' && renderMatrixChart(matrixData, graph)}
+                  {chartType === 'summary' && renderSummaryChart(summaryData)}
+                  {chartType === 'line' && graphData.length > 0 && (() => {
                 // Line graph rendering (simplified version of legacy)
                 const cardMargin = theme.spacing.md * 2;
                 const cardPadding = theme.spacing.lg * 2;
@@ -1311,7 +1319,8 @@ const GraphScreen = () => {
                 );
               })()}
             </View>
-          ) : isSelected && graphData.length > 0 ? (() => {
+          ) : isSelected && graphData.length > 0 && graph.dataSelection1 === undefined ? (() => {
+            // Legacy chart rendering - only show if no dataSelection1 (legacy graph)
             // Calculate available width once for the entire chart
             const cardMargin = theme.spacing.md * 2; // Left and right margins
             const cardPadding = theme.spacing.lg * 2; // Left and right padding
@@ -1785,6 +1794,7 @@ const GraphScreen = () => {
         <DataSelectionModal
           visible={showDataSelectionModal}
           eventTypes={eventTypes}
+          events={events}
           dataSelection1={selectedGraph.dataSelection1}
           dataSelection2={selectedGraph.dataSelection2}
           onClose={() => setShowDataSelectionModal(false)}

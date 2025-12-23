@@ -56,3 +56,4 @@ echo "   npx expo run:ios"
 echo ""
 echo "   Make sure the app that launches says 'Hippograph', not 'Expo Go'!"
 
+

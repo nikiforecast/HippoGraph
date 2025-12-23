@@ -56,3 +56,4 @@ After rebuilding, try connecting to Strava:
 3. Tap "Connect Strava"
 4. The authentication flow should work without errors
 
+

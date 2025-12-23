@@ -71,3 +71,4 @@ echo "1. Make sure you're using the 'Hippograph' app (not Expo Go)"
 echo "2. Kill the app completely and restart it"
 echo "3. Check that the build completed without errors"
 
+

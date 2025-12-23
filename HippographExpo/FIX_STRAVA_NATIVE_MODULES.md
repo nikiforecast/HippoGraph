@@ -99,3 +99,4 @@ After building, try connecting to Strava. If you still see the error, check:
 
 **The fix:** Build and use a development build with `npx expo run:ios`, not Expo Go. Native modules require native code that only exists in development builds.
 
+

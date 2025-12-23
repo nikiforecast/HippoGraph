@@ -1,12 +1,13 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useMemo} from 'react';
 import {View, StyleSheet, Modal, TouchableOpacity, ScrollView} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {Text, theme} from '../design-system';
-import {EventType, DataSelection, ValueConfig} from '../types';
+import {EventType, DataSelection, ValueConfig, Event} from '../types';
 
 interface DataSelectionModalProps {
   visible: boolean;
   eventTypes: EventType[];
+  events?: Event[];
   dataSelection1?: DataSelection;
   dataSelection2?: DataSelection;
   onClose: () => void;
@@ -16,12 +17,46 @@ interface DataSelectionModalProps {
 const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
   visible,
   eventTypes,
+  events,
   dataSelection1,
   dataSelection2,
   onClose,
   onSelectionsChange,
 }) => {
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
+
+  // Filter event types to only show those that have events logged
+  const filteredEventTypes = useMemo(() => {
+    // If events prop is not provided (undefined or null), show all types (for backward compatibility)
+    if (events === undefined || events === null) {
+      return eventTypes;
+    }
+    
+    // Events prop is provided - filter to only show event types that have logged events
+    if (!Array.isArray(events)) {
+      return [];
+    }
+    
+    // If events array is empty, return empty array (no event types to show)
+    if (events.length === 0) {
+      return [];
+    }
+    
+    // Get unique event type IDs that have events
+    const eventTypeIdsWithEvents = new Set(events.map(event => event.typeId));
+    
+    // Filter to only show event types that have at least one event
+    const filtered = eventTypes.filter(type => eventTypeIdsWithEvents.has(type.id));
+    
+    return filtered;
+  }, [eventTypes, events]);
+
+  // Check if we should show empty state (events prop provided but no events logged)
+  const showEmptyState = useMemo(() => {
+    const hasEventsProp = events !== undefined && events !== null;
+    const eventsIsEmpty = Array.isArray(events) && events.length === 0;
+    return hasEventsProp && (eventsIsEmpty || filteredEventTypes.length === 0);
+  }, [events, filteredEventTypes.length]);
 
   useEffect(() => {
     // Auto-expand event type when modal opens if a selection exists
@@ -168,59 +203,97 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
           </View>
 
           <ScrollView style={styles.list}>
-            {eventTypes.map(type => {
+            {(() => {
+              // Explicit check: if events prop provided and filtered list is empty, show empty state
+              const hasEventsProp = events !== undefined && events !== null;
+              const shouldShowEmpty = showEmptyState || (hasEventsProp && filteredEventTypes.length === 0);
+              
+              if (shouldShowEmpty) {
+                return (
+                  <View style={styles.emptyState}>
+                    <Text variant="body" color="textSecondary" style={styles.emptyStateText}>
+                      No events recorded yet
+                    </Text>
+                    <Text variant="body" color="textSecondary" style={styles.emptyStateSubtext}>
+                      Record some events to filter them here
+                    </Text>
+                  </View>
+                );
+              }
+              
+              // Event types - filtered to only show those with events
+              return filteredEventTypes.map(type => {
               const hasValueConfigs = type.valueConfigs && type.valueConfigs.length > 0;
               const isExpanded = expandedEventTypeId === type.id;
-              const parentSelectionNumber = getSelectionNumber(type.id);
+              const parentSelectionNumber = getSelectionNumber(type.id); // Check for event summary selection (no valueConfigId)
               
               return (
                 <View key={type.id}>
-                  {/* Event type header - expandable if it has value configs */}
+                  {/* Event type header - only expands/collapses, no selection */}
                   <View style={styles.item}>
                     <TouchableOpacity
                       style={styles.itemLeft}
                       onPress={() => {
-                        // Select parent event type (categorical)
-                        handleSelection(type);
+                        // Toggle expand/collapse
+                        setExpandedEventTypeId(isExpanded ? null : type.id);
                       }}>
-                      <View
-                        style={[
-                          styles.checkbox,
-                          {borderColor: type.color},
-                          parentSelectionNumber && {
-                            backgroundColor: type.color,
-                            borderColor: type.color,
-                          },
-                        ]}>
-                        {parentSelectionNumber && (
-                          <Text style={styles.selectionNumber}>{parentSelectionNumber}</Text>
-                        )}
-                      </View>
                       {type.icon && (
                         <Text style={styles.emoji}>{type.icon}</Text>
                       )}
                       <View style={styles.typeInfo}>
                         <Text variant="body">{type.name}</Text>
-                        <Text style={styles.dataTypeLabel}>Categorical</Text>
                       </View>
                     </TouchableOpacity>
-                    {hasValueConfigs && (
-                      <TouchableOpacity
-                        onPress={() => {
-                          setExpandedEventTypeId(isExpanded ? null : type.id);
-                        }}
-                        style={styles.expandButton}>
-                        <Ionicons 
-                          name={isExpanded ? "chevron-up" : "chevron-down"} 
-                          size={20} 
-                          color={theme.colors.textSecondary} 
-                        />
-                      </TouchableOpacity>
-                    )}
+                    <TouchableOpacity
+                      onPress={() => {
+                        setExpandedEventTypeId(isExpanded ? null : type.id);
+                      }}
+                      style={styles.expandButton}>
+                      <Ionicons 
+                        name={isExpanded ? "chevron-up" : "chevron-down"} 
+                        size={20} 
+                        color={theme.colors.textSecondary} 
+                      />
+                    </TouchableOpacity>
                   </View>
 
                   {/* Value configs - shown when expanded */}
-                  {isExpanded && hasValueConfigs && type.valueConfigs!.map(config => {
+                  {isExpanded && (
+                    <>
+                      {/* Event summary - always shown first */}
+                      <TouchableOpacity
+                        style={styles.valueConfigItem}
+                        onPress={() => {
+                          handleSelection(type, undefined); // undefined = event summary
+                        }}>
+                        <View style={styles.itemLeft}>
+                          <View
+                            style={[
+                              styles.checkbox,
+                              {borderColor: type.color},
+                              parentSelectionNumber && {
+                                backgroundColor: type.color,
+                                borderColor: type.color,
+                              },
+                            ]}>
+                            {parentSelectionNumber && (
+                              <Text style={styles.selectionNumber}>{parentSelectionNumber}</Text>
+                            )}
+                          </View>
+                          <View style={styles.configInfo}>
+                            <Text variant="body">Event summary</Text>
+                            <Text style={styles.dataTypeLabel}>Categorical</Text>
+                          </View>
+                        </View>
+                        <Ionicons 
+                          name="list" 
+                          size={16} 
+                          color={theme.colors.textSecondary} 
+                        />
+                      </TouchableOpacity>
+
+                      {/* Other value configs */}
+                      {hasValueConfigs && type.valueConfigs!.map(config => {
                     const configSelectionNumber = getSelectionNumber(type.id, config.id);
                     const configIsNumeric = isNumeric(config);
                     const configIsCategorical = isCategorical(config);
@@ -275,9 +348,12 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                       </TouchableOpacity>
                     );
                   })}
+                    </>
+                  )}
                 </View>
               );
-            })}
+            });
+            })()}
           </ScrollView>
         </View>
       </View>
@@ -389,6 +465,19 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
+  },
+  emptyState: {
+    padding: theme.spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyStateText: {
+    textAlign: 'center',
+    marginBottom: theme.spacing.sm,
+  },
+  emptyStateSubtext: {
+    textAlign: 'center',
+    fontSize: 14,
   },
 });
 

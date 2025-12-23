@@ -47,3 +47,4 @@ If you need to use Xcode directly:
 
 **Just use `npx expo run:ios` from terminal** - it's simpler and handles everything automatically. You don't need to manually manage Xcode for Expo projects.
 
+

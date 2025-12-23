@@ -566,10 +566,6 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       // Get valid event type IDs
       const validEventTypeIds = new Set(eventTypes.map(et => et.id));
       
-      // #region agent log
-      fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'SettingsScreen.tsx:580',message:'CSV import started',data:{totalRows:rows.length,validEventTypeIds:Array.from(validEventTypeIds)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,C'})}).catch(()=>{});
-      // #endregion
-      
       // Validate and import events
       let imported = 0;
       let errors = 0;
@@ -587,9 +583,6 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
           
           // Validate event type ID
           if (!row.eventTypeId || !validEventTypeIds.has(row.eventTypeId)) {
-            // #region agent log
-            fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'SettingsScreen.tsx:605',message:'Row rejected - invalid typeId',data:{rowIndex:i,eventTypeId:row.eventTypeId,hasTypeId:!!row.eventTypeId,isValid:validEventTypeIds.has(row.eventTypeId)},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'A,C'})}).catch(()=>{});
-            // #endregion
             console.warn('Skipping row - invalid eventTypeId:', row.eventTypeId);
             if (row.eventTypeId && !invalidTypeIds.includes(row.eventTypeId)) {
               invalidTypeIds.push(row.eventTypeId);
@@ -608,9 +601,6 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
           
           console.log('Importing event:', event.id, event.typeId, new Date(event.timestamp).toLocaleString());
           await StorageService.addEvent(event);
-          // #region agent log
-          fetch('http://127.0.0.1:7243/ingest/4b07504c-5d8f-47b9-9099-eb50a0bb998a',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'SettingsScreen.tsx:620',message:'Event imported successfully',data:{eventId:event.id,typeId:event.typeId,timestamp:event.timestamp,hasValues:!!event.values},timestamp:Date.now(),sessionId:'debug-session',hypothesisId:'C,D'})}).catch(()=>{});
-          // #endregion
           imported++;
           
           // Small delay to ensure unique IDs
