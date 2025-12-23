@@ -1314,12 +1314,21 @@ const GraphScreen = () => {
     const barWidth = Math.max(20, (chartWidth / data.length) - 20); // Bar width with spacing
     
     // Generate y-axis tick values (from max to min, top to bottom)
-    const numTicks = 5;
-    const yTicks: number[] = [];
-    for (let i = numTicks; i >= 0; i--) {
-      const tickValue = (maxAverage / numTicks) * i;
-      // For event summaries (counts), round to whole numbers
-      yTicks.push(isEventSummary ? Math.round(tickValue) : tickValue);
+    // For event summaries, ensure we show all whole numbers from 0 to maxAverage
+    let yTicks: number[] = [];
+    if (isEventSummary) {
+      // For counts, show all whole numbers from 0 to maxAverage (rounded up)
+      const maxCount = Math.ceil(maxAverage);
+      for (let i = maxCount; i >= 0; i--) {
+        yTicks.push(i);
+      }
+    } else {
+      // For numeric values, use evenly spaced ticks
+      const numTicks = 5;
+      for (let i = numTicks; i >= 0; i--) {
+        const tickValue = (maxAverage / numTicks) * i;
+        yTicks.push(tickValue);
+      }
     }
 
     return (
