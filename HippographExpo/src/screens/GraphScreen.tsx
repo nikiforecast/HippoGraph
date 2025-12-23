@@ -4,10 +4,11 @@ import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
 import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType, Graph, DateRangePreset, DataSelection} from '../types';
+import {Event, EventType, Graph, DateRangePreset, DataSelection, UnitType, SpecificUnit} from '../types';
 import {EditIcon} from '../components/EditIcon';
 import EventTypeFilterModal from '../components/EventTypeFilterModal';
 import DataSelectionModal from '../components/DataSelectionModal';
+import {getShortUnitLabel} from '../constants/unitConstants';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -48,6 +49,32 @@ interface SummaryDataPoint {
   color?: string;
 }
 
+// Helper function to convert values from base unit to display unit
+const convertToDisplayUnit = (value: number, unitType: UnitType | undefined, specificUnit: SpecificUnit | undefined): number => {
+  if (!unitType || !specificUnit) return value;
+  
+  if (unitType === 'distance') {
+    // Distance is stored in cm, convert to display unit
+    if (specificUnit === 'km') return value / 100000;
+    else if (specificUnit === 'metres') return value / 100;
+    else if (specificUnit === 'inches') return value / 2.54;
+    else if (specificUnit === 'feet') return value / 30.48;
+    else if (specificUnit === 'miles') return value / 160934.4;
+    return value; // cm, return as-is
+  } else if (unitType === 'weight') {
+    // Weight is stored in kg, convert to display unit
+    if (specificUnit === 'pounds') return value * 2.20462;
+    return value; // kg, return as-is
+  } else if (unitType === 'volume') {
+    // Volume is stored in ml, convert to display unit
+    if (specificUnit === 'litres') return value / 1000;
+    return value; // ml, return as-is
+  }
+  
+  // For other unit types (duration, measurements, height, speed), values are already in the correct unit
+  return value;
+};
+
 // Helper functions for data extraction
 const extractNumericValue = (event: Event, selection: DataSelection, eventTypes: EventType[]): number | null => {
   if (!selection.valueConfigId) {
@@ -65,7 +92,8 @@ const extractNumericValue = (event: Event, selection: DataSelection, eventTypes:
   if (event.values && event.values[selection.valueConfigId] !== undefined) {
     const value = event.values[selection.valueConfigId];
     if (typeof value === 'number') {
-      return value;
+      // Convert from base unit to display unit
+      return convertToDisplayUnit(value, valueConfig.unitType, valueConfig.specificUnit);
     }
   }
   
@@ -149,46 +177,178 @@ const processScatterData = (
   return scatterPoints;
 };
 
+const getAllPossibleCategories = (categoricalSelection: DataSelection, eventTypes: EventType[]): string[] => {
+  if (!categoricalSelection.valueConfigId) {
+    // Parent event type - return empty array (can't determine all possible categories)
+    return [];
+  }
+  
+  const eventType = eventTypes.find(t => t.id === categoricalSelection.eventTypeId);
+  if (!eventType) return [];
+  
+  const valueConfig = eventType.valueConfigs?.find(c => c.id === categoricalSelection.valueConfigId);
+  if (!valueConfig) return [];
+  
+  // Get all possible categories based on value config type
+  if (valueConfig.valueType === 'rating') {
+    if (valueConfig.ratingSubType === 'stars') {
+      return ['1', '2', '3', '4', '5'];
+    } else if (valueConfig.ratingSubType === 'numbers') {
+      return ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    } else if (valueConfig.ratingSubType === 'levels') {
+      return ['very_low', 'low', 'medium', 'high', 'very_high'];
+    }
+  } else if (valueConfig.valueType === 'traffic_lights') {
+    return ['red', 'amber', 'green'];
+  } else if (valueConfig.valueType === 'custom' && valueConfig.customValueConfig?.options) {
+    return valueConfig.customValueConfig.options.map(opt => opt.label);
+  }
+  
+  return [];
+};
+
 const processBarChartData = (
   events: Event[],
   numericSelection: DataSelection,
   categoricalSelection: DataSelection,
   eventTypes: EventType[]
 ): BarChartDataPoint[] => {
-  const categoryMap: {[category: string]: {sum: number; count: number; color?: string}} = {};
+  // Get all possible categories
+  const allPossibleCategories = getAllPossibleCategories(categoricalSelection, eventTypes);
   
-  // Collect all data points
-  events.forEach(event => {
-    const numericValue = extractNumericValue(event, numericSelection, eventTypes);
-    const categories = extractCategoricalValue(event, categoricalSelection, eventTypes);
+  // Filter events to only those matching numeric or categorical selections
+  const relevantEvents = events.filter(event => {
+    // Check if event matches numeric selection
+    const matchesNumeric = numericSelection.eventTypeId === event.typeId && 
+      extractNumericValue(event, numericSelection, eventTypes) !== null;
     
-    if (numericValue !== null && categories.length > 0) {
-      // For multi-select, each category gets the same numeric value
-      categories.forEach(category => {
-        if (!categoryMap[category]) {
-          categoryMap[category] = {sum: 0, count: 0};
-          
-          // Try to get color from event type
-          if (!categoricalSelection.valueConfigId) {
-            const eventType = eventTypes.find(t => t.id === event.typeId);
-            if (eventType) {
-              categoryMap[category].color = eventType.color;
-            }
-          }
+    // Check if event matches categorical selection  
+    const matchesCategorical = categoricalSelection.eventTypeId === event.typeId &&
+      extractCategoricalValue(event, categoricalSelection, eventTypes).length > 0;
+    
+    return matchesNumeric || matchesCategorical;
+  });
+  
+  // Group events by day (timestamp normalized to start of day)
+  const eventsByDay: {[dayKey: string]: Event[]} = {};
+  
+  relevantEvents.forEach(event => {
+    const dayStart = new Date(event.timestamp);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayKey = dayStart.getTime().toString();
+    
+    if (!eventsByDay[dayKey]) {
+      eventsByDay[dayKey] = [];
+    }
+    eventsByDay[dayKey].push(event);
+  });
+  
+  // For each category, store daily averages
+  const categoryDailyAverages: {[category: string]: number[]} = {};
+  const categoryColors: {[category: string]: string} = {};
+  
+  // Initialize all possible categories with empty arrays
+  allPossibleCategories.forEach(category => {
+    categoryDailyAverages[category] = [];
+  });
+  
+  // Get color from categorical event type
+  const categoricalEventType = eventTypes.find(t => t.id === categoricalSelection.eventTypeId);
+  const defaultColor = categoricalEventType?.color;
+  
+  // Process each day
+  Object.values(eventsByDay).forEach(dayEvents => {
+    // Get all numeric values from events matching numeric selection (can be from different event types)
+    const numericValues: number[] = [];
+    dayEvents.forEach(event => {
+      const numericValue = extractNumericValue(event, numericSelection, eventTypes);
+      if (numericValue !== null) {
+        numericValues.push(numericValue);
+      }
+    });
+    
+    // Get all categorical values from events matching categorical selection (can be from different event types)
+    const categoricalValues = new Set<string>();
+    dayEvents.forEach(event => {
+      const categories = extractCategoricalValue(event, categoricalSelection, eventTypes);
+      categories.forEach(cat => categoricalValues.add(cat));
+    });
+    
+    // Only process days where BOTH numeric and categorical values exist
+    if (numericValues.length > 0 && categoricalValues.size > 0) {
+      // Calculate daily average of numeric values for this day
+      const dailyAverage = numericValues.reduce((sum, val) => sum + val, 0) / numericValues.length;
+      
+      // Add this daily average to each category found on this day
+      categoricalValues.forEach(category => {
+        if (!categoryDailyAverages[category]) {
+          categoryDailyAverages[category] = [];
         }
-        categoryMap[category].sum += numericValue;
-        categoryMap[category].count += 1;
+        categoryDailyAverages[category].push(dailyAverage);
+        
+        // Set color if not already set
+        if (!categoryColors[category] && defaultColor) {
+          categoryColors[category] = defaultColor;
+        }
       });
     }
   });
   
-  // Convert to array and calculate averages
-  return Object.entries(categoryMap).map(([category, data]) => ({
-    category,
-    average: data.sum / data.count,
-    count: data.count,
-    color: data.color,
-  })).sort((a, b) => b.average - a.average); // Sort by average descending
+  // Helper function to sort categories
+  const sortCategories = (a: string, b: string): number => {
+    // Try to parse as numbers first
+    const aNum = parseFloat(a);
+    const bNum = parseFloat(b);
+    
+    if (!isNaN(aNum) && !isNaN(bNum)) {
+      return aNum - bNum; // Numeric sort
+    }
+    
+    // For levels, use predefined order
+    const levelOrder: {[key: string]: number} = {
+      'very_low': 1,
+      'low': 2,
+      'medium': 3,
+      'high': 4,
+      'very_high': 5,
+    };
+    
+    if (levelOrder[a] !== undefined && levelOrder[b] !== undefined) {
+      return levelOrder[a] - levelOrder[b];
+    }
+    
+    // For traffic lights, use predefined order
+    const trafficLightOrder: {[key: string]: number} = {
+      'red': 1,
+      'amber': 2,
+      'green': 3,
+    };
+    
+    if (trafficLightOrder[a] !== undefined && trafficLightOrder[b] !== undefined) {
+      return trafficLightOrder[a] - trafficLightOrder[b];
+    }
+    
+    // Default to alphabetical
+    return a.localeCompare(b);
+  };
+  
+  // Use all possible categories, sorted in order
+  const sortedCategories = allPossibleCategories.length > 0 
+    ? [...allPossibleCategories].sort(sortCategories)
+    : Object.keys(categoryDailyAverages).sort(sortCategories);
+  
+  // Calculate average of daily averages for each category (including empty ones)
+  return sortedCategories.map(category => {
+    const dailyAverages = categoryDailyAverages[category] || [];
+    return {
+      category,
+      average: dailyAverages.length > 0 
+        ? dailyAverages.reduce((sum, val) => sum + val, 0) / dailyAverages.length 
+        : 0,
+      count: dailyAverages.length, // Number of days with this category
+      color: categoryColors[category] || defaultColor,
+    };
+  });
 };
 
 const processMatrixData = (
@@ -889,39 +1049,106 @@ const GraphScreen = () => {
       );
     }
 
+    // Get unit label for y-axis
+    let unitLabel = '';
+    const numericSelection = (graph.dataSelection1?.dataType === 'numeric' ? graph.dataSelection1 : graph.dataSelection2) || 
+                            (graph.dataSelection2?.dataType === 'numeric' ? graph.dataSelection2 : graph.dataSelection1);
+    
+    if (numericSelection?.valueConfigId) {
+      const eventType = eventTypes.find(t => t.id === numericSelection.eventTypeId);
+      const valueConfig = eventType?.valueConfigs?.find(c => c.id === numericSelection.valueConfigId);
+      if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
+        unitLabel = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
+      }
+    }
+
     const maxAverage = Math.max(...data.map(d => d.average), 1);
-    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
-    const barHeight = 40;
-    const maxBarWidth = chartWidth - 120; // Space for labels
+    const xAxisHeight = 60; // Space for category labels
+    const chartHeight = 280; // Reduced to fit without scrolling
+    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2 - 60; // Space for y-axis labels
+    const availableHeight = chartHeight - xAxisHeight; // Height available for bars (220px)
+    const barWidth = Math.max(20, (chartWidth / data.length) - 10); // Bar width with spacing
+    
+    // Generate y-axis tick values (from max to min, top to bottom)
+    const numTicks = 5;
+    const yTicks: number[] = [];
+    for (let i = numTicks; i >= 0; i--) {
+      yTicks.push((maxAverage / numTicks) * i);
+    }
 
     return (
-      <ScrollView style={styles.chartContainer}>
-        <View style={styles.barChartContainer}>
-          {data.map((item, index) => {
-            const barWidth = (item.average / maxAverage) * maxBarWidth;
-            const color = item.color || theme.colors.primary;
-            
-            return (
-              <View key={index} style={styles.barChartRow}>
-                <Text style={styles.barChartLabel} numberOfLines={1}>
-                  {item.category}
+      <View style={styles.chartContainer}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={styles.verticalBarChartContainer}>
+            {/* Y-axis labels */}
+            <View style={[styles.yAxisContainer, {height: chartHeight}]}>
+              {yTicks.map((tick, index) => (
+                <Text key={index} style={styles.yAxisLabel}>
+                  {tick.toFixed(1)}{unitLabel ? ` ${unitLabel}` : ''}
                 </Text>
-                <View style={styles.barChartBarContainer}>
-                  <View 
-                    style={[
-                      styles.barChartBar, 
-                      {width: barWidth, backgroundColor: color}
-                    ]} 
-                  />
-                  <Text style={styles.barChartValue}>
-                    {item.average.toFixed(1)} ({item.count})
-                  </Text>
-                </View>
+              ))}
+            </View>
+            
+            {/* Chart area */}
+            <View style={[styles.verticalBarChartArea, {height: chartHeight}]}>
+              {/* Y-axis grid lines */}
+              <View style={[styles.yAxisGrid, {bottom: xAxisHeight, height: availableHeight}]}>
+                {yTicks.map((tick, index) => {
+                  const positionFromBottom = (tick / maxAverage) * availableHeight;
+                  return (
+                    <View 
+                      key={index} 
+                      style={[
+                        styles.gridLine,
+                        {bottom: positionFromBottom}
+                      ]} 
+                    />
+                  );
+                })}
               </View>
-            );
-          })}
-        </View>
-      </ScrollView>
+              
+              {/* Bars */}
+              <View style={[styles.verticalBarsContainer, {height: availableHeight, bottom: xAxisHeight}]}>
+                {data.map((item, index) => {
+                  const barHeight = (item.average / maxAverage) * availableHeight;
+                  const color = item.color || theme.colors.primary;
+                  const valueLabelSpace = availableHeight - barHeight;
+                  
+                  return (
+                    <View key={index} style={styles.verticalBarWrapper}>
+                      <View style={[styles.verticalBarContainer, {height: availableHeight}]}>
+                        {valueLabelSpace > 0 && (
+                          <View style={[styles.verticalBarValueContainer, {height: valueLabelSpace}]}>
+                            <Text style={styles.verticalBarValue}>
+                              {item.average.toFixed(1)}{unitLabel ? ` ${unitLabel}` : ''}
+                            </Text>
+                          </View>
+                        )}
+                        <View 
+                          style={[
+                            styles.verticalBar, 
+                            {
+                              height: barHeight,
+                              width: barWidth,
+                              backgroundColor: color,
+                            }
+                          ]} 
+                        />
+                      </View>
+                      <Text style={styles.verticalBarLabel} numberOfLines={2}>
+                        {item.category}
+                      </Text>
+                      <Text style={styles.verticalBarCount}>
+                        ({item.count})
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
     );
   };
 
@@ -2426,6 +2653,87 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: theme.colors.textSecondary,
     marginLeft: theme.spacing.sm,
+  },
+  verticalBarChartContainer: {
+    flexDirection: 'row',
+    minWidth: screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2,
+  },
+  yAxisContainer: {
+    width: 60,
+    justifyContent: 'space-between',
+    paddingRight: theme.spacing.sm,
+    paddingTop: 10,
+    paddingBottom: 60,
+    alignItems: 'flex-end',
+  },
+  yAxisLabel: {
+    fontSize: 10,
+    color: theme.colors.textSecondary,
+  },
+  verticalBarChartArea: {
+    flex: 1,
+    position: 'relative',
+  },
+  yAxisGrid: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
+  gridLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: theme.colors.border,
+  },
+  verticalBarsContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingHorizontal: theme.spacing.xs,
+    justifyContent: 'space-around',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
+  verticalBarWrapper: {
+    flex: 1,
+    alignItems: 'center',
+    marginHorizontal: theme.spacing.xs,
+  },
+  verticalBarContainer: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexDirection: 'column',
+  },
+  verticalBarValueContainer: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 4,
+  },
+  verticalBar: {
+    borderRadius: theme.borderRadius.sm,
+    marginTop: 0,
+  },
+  verticalBarValue: {
+    fontSize: 10,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+    textAlign: 'center',
+  },
+  verticalBarLabel: {
+    fontSize: 10,
+    color: theme.colors.text,
+    textAlign: 'center',
+    marginTop: theme.spacing.xs,
+    width: '100%',
+  },
+  verticalBarCount: {
+    fontSize: 9,
+    color: theme.colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 2,
   },
   matrixContainer: {
     paddingVertical: theme.spacing.md,

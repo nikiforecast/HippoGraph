@@ -172,7 +172,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
               if (eventCount >= 3) {
                 // Show count badge for 3+ events
                 return (
-                  <View style={styles.countBadge}>
+              <View style={styles.countBadge}>
                     <Text style={styles.countText}>{eventCount}</Text>
                   </View>
                 );
@@ -196,7 +196,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 });
               }
             })()}
-          </View>
+              </View>
         )}
       </TouchableOpacity>
     );
@@ -311,7 +311,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                   const label = `${String(hour).padStart(2, '0')}:00`;
                   
                   return (
-                    <View
+        <View 
                       key={hour}
                       style={[styles.timeLabel, {top: yPosition}]}>
                       <Text style={styles.timeLabelText}>{label}</Text>
@@ -327,50 +327,50 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
             {/* Day headers */}
             <View style={styles.weeklyDayHeadersRow}>
               {weekDays.map((date, dayIndex) => {
-                const dateString = formatDateString(date);
-                const isToday = dateString === todayString;
-                const dayNumber = date.getDate();
-                const hasEvents = markedDates[dateString];
-                
-                return (
-                  <TouchableOpacity
+            const dateString = formatDateString(date);
+            const isToday = dateString === todayString;
+            const dayNumber = date.getDate();
+            const hasEvents = markedDates[dateString];
+            
+            return (
+              <TouchableOpacity
                     key={dayIndex}
-                    style={[
-                      styles.weeklyDayHeaderColumn,
+                style={[
+                  styles.weeklyDayHeaderColumn,
                       {width: weeklyColumnWidth},
                       dayIndex === 0 && styles.weeklyDayHeaderFirstColumn,
                       dayIndex < 6 && styles.weeklyDayHeaderBorder,
-                    ]}
-                    onPress={() => {
-                      if (hasEvents) {
-                        onDayPress(dateString);
-                      }
-                    }}>
-                    <Text variant="caption" color="textSecondary" style={styles.weeklyDayName}>
+                ]}
+                onPress={() => {
+                  if (hasEvents) {
+                    onDayPress(dateString);
+                  }
+                }}>
+                <Text variant="caption" color="textSecondary" style={styles.weeklyDayName}>
                       {DAYS_OF_WEEK[dayIndex]}
-                    </Text>
-                    <View
-                      style={[
-                        styles.weeklyDayNumberCircle,
-                        isToday && styles.weeklyDayNumberCircleToday,
-                      ]}>
-                      <Text
-                        style={[
-                          styles.weeklyDayNumberText,
-                          isToday && styles.weeklyDayNumberTextToday,
-                        ]}>
-                        {dayNumber}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                </Text>
+                <View
+                  style={[
+                    styles.weeklyDayNumberCircle,
+                    isToday && styles.weeklyDayNumberCircleToday,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.weeklyDayNumberText,
+                      isToday && styles.weeklyDayNumberTextToday,
+                    ]}>
+                    {dayNumber}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
             {/* Events grid - scrollable */}
-            <ScrollView 
+        <ScrollView 
               ref={eventsScrollRef}
-              style={styles.weeklyGridScrollContainer}
+          style={styles.weeklyGridScrollContainer}
               contentContainerStyle={[styles.weeklyGridScrollContent, {minHeight: weeklyGridHeight, paddingBottom: 120}]}
               showsVerticalScrollIndicator={true}
               scrollEventThrottle={1}
@@ -389,7 +389,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 }
               }}>
               <View style={[styles.weeklyGrid, {height: weeklyGridHeight, minHeight: weeklyGridHeight}]}>
-              {weekDays.map((date, dayIndex) => {
+            {weekDays.map((date, dayIndex) => {
               const dateString = formatDateString(date);
               const dayEvents = markedDates[dateString]?.events || [];
               const isToday = dateString === todayString;
@@ -450,9 +450,9 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                               width: 40,
                               height: 40,
                               borderRadius: 20,
-                              backgroundColor: isFuture ? 'transparent' : eventTypeColor,
-                              borderWidth: isFuture ? 2 : 0,
-                              borderColor: isFuture ? eventTypeColor : 'transparent',
+                                backgroundColor: isFuture ? 'transparent' : eventTypeColor,
+                                borderWidth: isFuture ? 2 : 0,
+                                borderColor: isFuture ? eventTypeColor : 'transparent',
                               alignItems: 'center',
                               justifyContent: 'center',
                               zIndex: 10,
@@ -467,7 +467,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 </View>
               );
             })}
-              </View>
+            </View>
             </ScrollView>
           </View>
         </View>

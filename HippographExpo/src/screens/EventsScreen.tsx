@@ -49,7 +49,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     const interval = setInterval(async () => {
       const allEvents = await StorageService.getEvents();
       if (allEvents.length !== lastEventCountRef.current) {
-        loadData();
+    loadData();
       }
     }, 2000);
 
@@ -604,19 +604,19 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     // Create marked dates object with all events
     Object.keys(eventsByDate).forEach(dateString => {
       const dayEvents = eventsByDate[dateString];
-      const eventCount = dayEvents.length;
-      
-      marked[dateString] = {
-        marked: true,
-        dotColor: theme.colors.primary,
-        customStyles: {
-          container: {
-            backgroundColor: 'transparent',
+        const eventCount = dayEvents.length;
+        
+        marked[dateString] = {
+          marked: true,
+          dotColor: theme.colors.primary,
+          customStyles: {
+            container: {
+              backgroundColor: 'transparent',
+            },
+            text: {
+              color: theme.colors.text,
+            },
           },
-          text: {
-            color: theme.colors.text,
-          },
-        },
         count: eventCount >= 3 ? eventCount : undefined,
         events: dayEvents, // Include ALL events for rendering
       };
@@ -798,20 +798,20 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     return (
       <GestureDetector gesture={swipeGesture}>
         <View style={styles.calendarContainer}>
-          <CalendarGrid
-            currentDate={currentCalendarDate}
-            markedDates={markedDates}
-            onDayPress={setSelectedDate}
-            selectedDate={selectedDate}
-            onPrevMonth={handlePrevMonth}
-            onNextMonth={handleNextMonth}
-            viewMode={calendarViewMode}
-            onPrevWeek={handlePrevWeek}
-            onNextWeek={handleNextWeek}
-            getEventTypeName={getEventTypeName}
-            getEventTypeEmoji={getEventTypeEmoji}
-            getEventTypeColor={getEventTypeColor}
-            formatTime={formatTime}
+            <CalendarGrid
+              currentDate={currentCalendarDate}
+              markedDates={markedDates}
+              onDayPress={setSelectedDate}
+              selectedDate={selectedDate}
+              onPrevMonth={handlePrevMonth}
+              onNextMonth={handleNextMonth}
+              viewMode={calendarViewMode}
+              onPrevWeek={handlePrevWeek}
+              onNextWeek={handleNextWeek}
+              getEventTypeName={getEventTypeName}
+              getEventTypeEmoji={getEventTypeEmoji}
+              getEventTypeColor={getEventTypeColor}
+              formatTime={formatTime}
             onToggleViewMode={() => {
               setCalendarViewMode(calendarViewMode === 'monthly' ? 'weekly' : 'monthly');
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
