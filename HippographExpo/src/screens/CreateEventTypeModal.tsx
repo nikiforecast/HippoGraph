@@ -10,6 +10,7 @@ import {
   Keyboard,
   Dimensions,
   Platform,
+  InteractionManager,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
@@ -153,8 +154,10 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [selectedRatingSubTypes, setSelectedRatingSubTypes] = useState<Set<RatingSubType>>(new Set());
   
   // Refs
-  const scrollViewRef = useRef<ScrollView>(null);
+  const bottomModalRef = useRef<BottomModalRef>(null);
   const colorScaleAnims = useRef(COLORS.map(() => new Animated.Value(1))).current;
+  const optionInputRefs = useRef<Map<string, TextInput>>(new Map());
+  const optionInputLayouts = useRef<Map<string, {y: number, height: number}>>(new Map());
 
 
   // Load event types and set next color when modal opens for new event type
@@ -614,6 +617,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
   return (
     <BottomModal
+        ref={bottomModalRef}
         visible={visible}
         onClose={handleModalClose}
         title={isAddingValue ? (editingValueId ? 'Edit value' : 'Add value') : (eventType ? 'Edit event type' : 'Create event type')}
@@ -635,8 +639,10 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
             (() => {
               const hasValidName = newOptionLabel.trim() !== '';
               const needsOptions = customValueSelectionType === 'single' || customValueSelectionType === 'multi';
-              const hasValidOptions = customValueOptions.filter(o => o.label.trim() !== '').length > 0;
-              const shouldShowButton = hasValidName && (!needsOptions || hasValidOptions);
+              const validOptionsCount = customValueOptions.filter(o => o.label.trim() !== '').length;
+              // Require at least 2 options for single/multi select types
+              const hasEnoughOptions = !needsOptions || validOptionsCount >= 2;
+              const shouldShowButton = hasValidName && hasEnoughOptions;
               
               return shouldShowButton ? (
                 <View style={styles.doneButtonContainer}>
@@ -652,8 +658,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       if (customValueSelectionType === 'single' || customValueSelectionType === 'multi') {
                         const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
                         
-                        if (validOptions.length === 0) {
-                          Alert.alert('Error', 'Please add at least one option');
+                        if (validOptions.length < 2) {
+                          Alert.alert('Error', 'Please add at least two options');
                           return;
                         }
                         
@@ -751,12 +757,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       }>
       {isAddingValue ? (
         // Add Value View  
-        <ScrollView 
-          ref={scrollViewRef} 
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          contentContainerStyle={{paddingBottom: theme.spacing.lg}}>
+        // Note: We don't use our own ScrollView here - BottomModal already provides one
+        // The layout measurements from onLayout are relative to BottomModal's ScrollView content
+        <View>
           {navigationStack.length === 0 ? (
             // Main menu
             <View style={[styles.listContainer, styles.mainMenuContainer]}>
@@ -1231,7 +1234,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   const isDragging = draggedOptionId === option.id;
                   
                   return (
-                  <View key={option.id} style={[styles.optionInputRow, isDragging && styles.optionInputRowDragging]}>
+                  <View 
+                    key={option.id} 
+                    style={[styles.optionInputRow, isDragging && styles.optionInputRowDragging]}
+                    onLayout={(event) => {
+                      const {y, height} = event.nativeEvent.layout;
+                      optionInputLayouts.current.set(option.id, {y, height});
+                    }}>
                     {/* Drag handle */}
                     <LongPressGestureHandler
                       minDurationMs={300}
@@ -1275,6 +1284,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       </PanGestureHandler>
                     </LongPressGestureHandler>
                     <TextInput
+                      ref={(ref) => {
+                        if (ref) {
+                          optionInputRefs.current.set(option.id, ref);
+                        } else {
+                          optionInputRefs.current.delete(option.id);
+                        }
+                      }}
                       style={[styles.input, styles.optionInput]}
                       value={option.label}
                       onChangeText={(text) => {
@@ -1287,17 +1303,80 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       returnKeyType="done"
                       autoFocus={option.id === focusedOptionId}
                       onFocus={() => {
-                        // Scroll to bottom when any input is focused
-                        setTimeout(() => {
-                          scrollViewRef.current?.scrollToEnd({ animated: true });
-                        }, 300);
+                        // Scroll to show input with enough space above the Done button
+                        // Use requestAnimationFrame to ensure layout is complete, then scroll
+                        requestAnimationFrame(() => {
+                          requestAnimationFrame(() => {
+                            const layout = optionInputLayouts.current.get(option.id);
+                            if (layout && bottomModalRef.current) {
+                              // Scroll to show the input with padding (100px for button + 20px extra)
+                              const targetY = Math.max(0, layout.y - 120);
+                              bottomModalRef.current.scrollTo({ y: targetY, animated: true });
+                            } else {
+                              // Fallback to scrollToEnd if layout not available
+                              bottomModalRef.current?.scrollToEnd({ animated: true });
+                            }
+                          });
+                        });
                         if (option.id === focusedOptionId) {
                           setFocusedOptionId(null);
                         }
                       }}
-                      onBlur={() => Keyboard.dismiss()}
-                      onSubmitEditing={() => Keyboard.dismiss()}
-                      blurOnSubmit={true}
+                      onBlur={() => {
+                        // Don't dismiss keyboard immediately - let onSubmitEditing handle navigation
+                      }}
+                      onSubmitEditing={() => {
+                        // Focus on the next option field
+                        const nextIndex = index + 1;
+                        if (nextIndex < customValueOptions.length) {
+                          // Focus on next existing option
+                          const nextOption = customValueOptions[nextIndex];
+                          const nextInputRef = optionInputRefs.current.get(nextOption.id);
+                          const nextLayout = optionInputLayouts.current.get(nextOption.id);
+                          // Focus the next input
+                          nextInputRef?.focus();
+                          
+                          // Scroll to the specific position of the next input
+                          // Use the layout measurement we collected from onLayout on the View wrapper
+                          if (bottomModalRef.current) {
+                            if (nextLayout) {
+                              // Scroll to the input's position with padding for the Done button
+                              // The layout.y is relative to BottomModal's ScrollView content
+                              const targetY = Math.max(0, nextLayout.y - 120);
+                              
+                              // Scroll immediately (non-animated for instant positioning)
+                              bottomModalRef.current.scrollTo({ y: targetY, animated: false });
+                              
+                              // Then scroll again with animation after a short delay
+                              setTimeout(() => {
+                                if (bottomModalRef.current) {
+                                  bottomModalRef.current.scrollTo({ y: targetY, animated: true });
+                                }
+                              }, 50);
+                            } else {
+                              // Fallback: scroll to end if layout not available
+                              bottomModalRef.current.scrollToEnd({ animated: true });
+                            }
+                          }
+                        } else {
+                          // Add a new option and focus on it
+                          const newOption: CustomValueOption = {
+                            id: Date.now().toString() + Math.random(),
+                            label: '',
+                          };
+                          setCustomValueOptions(prev => [...prev, newOption]);
+                          setFocusedOptionId(newOption.id);
+                          
+                          // Scroll to the bottom after a delay to ensure the new input is rendered
+                          // The paddingBottom is already adjusted to account for the button
+                          setTimeout(() => {
+                            bottomModalRef.current?.scrollToEnd({ animated: true });
+                            const newInputRef = optionInputRefs.current.get(newOption.id);
+                            newInputRef?.focus();
+                          }, 100);
+                        }
+                      }}
+                      blurOnSubmit={false}
                     />
                     <TouchableOpacity
                       style={styles.deleteOptionButton}
@@ -1325,7 +1404,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                     
                     // Scroll to the bottom after a delay to ensure the new input is rendered and keyboard is showing
                     setTimeout(() => {
-                      scrollViewRef.current?.scrollToEnd({ animated: true });
+                      bottomModalRef.current?.scrollToEnd({ animated: true });
                     }, 400);
                   }}
                   variant="dashed"
@@ -1337,7 +1416,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
               )}
             </View>
           ) : null}
-        </ScrollView>
+        </View>
       ) : (
         // Create Event Type Form
         <>
