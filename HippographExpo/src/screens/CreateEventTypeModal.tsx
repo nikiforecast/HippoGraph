@@ -143,7 +143,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [focusedOptionId, setFocusedOptionId] = useState<string | null>(null);
   const [selectionTypeExpanded, setSelectionTypeExpanded] = useState(false);
   const [draggedOptionId, setDraggedOptionId] = useState<string | null>(null);
-  const [dragStartY, setDragStartY] = useState(0);
+  const [dragStartIndex, setDragStartIndex] = useState<number | null>(null);
+  const [lastDragOverIndex, setLastDragOverIndex] = useState<number | null>(null);
+  const lastReorderTime = useRef<number>(0);
   const [draggedValueConfigId, setDraggedValueConfigId] = useState<string | null>(null);
   const [valueConfigDragStartY, setValueConfigDragStartY] = useState(0);
   
@@ -158,6 +160,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const colorScaleAnims = useRef(COLORS.map(() => new Animated.Value(1))).current;
   const optionInputRefs = useRef<Map<string, TextInput>>(new Map());
   const optionInputLayouts = useRef<Map<string, {y: number, height: number}>>(new Map());
+  const dragY = useRef(new Animated.Value(0)).current;
+  const longPressTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
 
   // Load event types and set next color when modal opens for new event type
@@ -1233,56 +1237,159 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 {customValueOptions.map((option, index) => {
                   const isDragging = draggedOptionId === option.id;
                   
+                  const dragAnimatedStyle = isDragging ? {
+                    transform: [{
+                      translateY: dragY,
+                    }],
+                    zIndex: 1000,
+                    elevation: 1000,
+                  } : {};
+                  
                   return (
-                  <View 
+                  <Animated.View 
                     key={option.id} 
-                    style={[styles.optionInputRow, isDragging && styles.optionInputRowDragging]}
+                    style={[
+                      styles.optionInputRow, 
+                      isDragging && styles.optionInputRowDragging,
+                      dragAnimatedStyle,
+                    ]}
                     onLayout={(event) => {
                       const {y, height} = event.nativeEvent.layout;
                       optionInputLayouts.current.set(option.id, {y, height});
                     }}>
                     {/* Drag handle */}
-                    <LongPressGestureHandler
-                      minDurationMs={300}
-                      onActivated={() => {
-                        setDraggedOptionId(option.id);
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      }}>
-                      <PanGestureHandler
-                        onGestureEvent={(event) => {
-                          if (isDragging && draggedOptionId === option.id) {
-                            const currentY = event.nativeEvent.translationY + dragStartY;
-                            const itemHeight = 60;
-                            const newIndex = Math.round(currentY / itemHeight);
-                            const clampedIndex = Math.max(0, Math.min(customValueOptions.length - 1, index + newIndex));
+                    <PanGestureHandler
+                      enabled={draggedOptionId === option.id || draggedOptionId === null}
+                      minPointers={1}
+                      onGestureEvent={(event) => {
+                        if (draggedOptionId === option.id && dragStartIndex !== null) {
+                          const translationY = event.nativeEvent.translationY;
+                          dragY.setValue(translationY);
+                          
+                          // Throttle reordering to reduce flickering (only check every 100ms)
+                          const now = Date.now();
+                          if (now - lastReorderTime.current < 100) {
+                            return;
+                          }
+                          lastReorderTime.current = now;
+                          
+                          const draggedLayout = optionInputLayouts.current.get(option.id);
+                          
+                          if (draggedLayout) {
+                            // Calculate the current Y position of the dragged item center
+                            const draggedCenterY = draggedLayout.y + draggedLayout.height / 2 + translationY;
+                            const currentIndex = customValueOptions.findIndex(o => o.id === option.id);
                             
-                            if (clampedIndex !== index && clampedIndex >= 0 && clampedIndex < customValueOptions.length) {
-                              setCustomValueOptions(prev => {
-                                const newOptions = [...prev];
-                                const [movedItem] = newOptions.splice(index, 1);
-                                newOptions.splice(clampedIndex, 0, movedItem);
-                                return newOptions;
-                              });
+                            // Find target index by checking which item's center we're closest to
+                            let targetIndex = currentIndex;
+                            let minDistance = Infinity;
+                            
+                            for (let i = 0; i < customValueOptions.length; i++) {
+                              if (i === currentIndex) continue;
+                              
+                              const optLayout = optionInputLayouts.current.get(customValueOptions[i].id);
+                              if (optLayout) {
+                                const optCenterY = optLayout.y + optLayout.height / 2;
+                                const distance = Math.abs(draggedCenterY - optCenterY);
+                                
+                                // If we're closer to this item's center than previous best
+                                if (distance < minDistance) {
+                                  minDistance = distance;
+                                  // If dragged center is above this item's center, insert before
+                                  // Otherwise insert after
+                                  targetIndex = draggedCenterY < optCenterY ? i : i + 1;
+                                }
+                              }
+                            }
+                            
+                            // Clamp target index
+                            targetIndex = Math.max(0, Math.min(customValueOptions.length - 1, targetIndex));
+                            
+                            // Only update if we've moved to a different position
+                            // Use a threshold to prevent flickering when near boundaries
+                            if (targetIndex !== currentIndex && targetIndex !== lastDragOverIndex) {
+                              // Additional check: only reorder if we've moved at least half an item height
+                              const currentLayout = optionInputLayouts.current.get(customValueOptions[currentIndex].id);
+                              const targetLayout = optionInputLayouts.current.get(customValueOptions[targetIndex]?.id);
+                              
+                              if (currentLayout && (targetLayout || targetIndex === 0 || targetIndex === customValueOptions.length - 1)) {
+                                const threshold = currentLayout.height / 2;
+                                const actualTranslation = Math.abs(translationY);
+                                
+                                if (actualTranslation > threshold || Math.abs(targetIndex - currentIndex) > 1) {
+                                  setLastDragOverIndex(targetIndex);
+                                  setCustomValueOptions(prev => {
+                                    const newOptions = [...prev];
+                                    const [movedItem] = newOptions.splice(currentIndex, 1);
+                                    newOptions.splice(targetIndex, 0, movedItem);
+                                    return newOptions;
+                                  });
+                                  // Update dragStartIndex to the new position
+                                  setDragStartIndex(targetIndex);
+                                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                }
+                              }
                             }
                           }
-                        }}
-                        onHandlerStateChange={(event) => {
-                          if (event.nativeEvent.state === 5) { // END
-                            setDraggedOptionId(null);
-                            setDragStartY(0);
-                          } else if (event.nativeEvent.state === 2 && draggedOptionId === option.id) { // ACTIVE
-                            setDragStartY(event.nativeEvent.translationY);
+                        }
+                      }}
+                      onHandlerStateChange={(event) => {
+                        const state = event.nativeEvent.state;
+                        if (state === 2) { // ACTIVE - gesture started
+                          // Check if this is a long press (we'll use a timeout instead of LongPressGestureHandler)
+                          if (draggedOptionId === null) {
+                            // Clear any existing timer for this option
+                            const existingTimer = longPressTimers.current.get(option.id);
+                            if (existingTimer) {
+                              clearTimeout(existingTimer);
+                            }
+                            
+                            // Start long press timer
+                            const longPressTimer = setTimeout(() => {
+                              Keyboard.dismiss();
+                              setDraggedOptionId(option.id);
+                              setDragStartIndex(index);
+                              setLastDragOverIndex(null);
+                              longPressTimers.current.delete(option.id);
+                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                            }, 200);
+                            
+                            // Store timer in ref
+                            longPressTimers.current.set(option.id, longPressTimer);
                           }
-                        }}>
-                        <View style={styles.dragHandle}>
-                          <Ionicons 
-                            name="reorder-three-outline" 
-                            size={24} 
-                            color={theme.colors.textSecondary} 
-                          />
-                        </View>
-                      </PanGestureHandler>
-                    </LongPressGestureHandler>
+                        } else if (state === 5) { // END
+                          // Clear long press timer if it exists
+                          const timer = longPressTimers.current.get(option.id);
+                          if (timer) {
+                            clearTimeout(timer);
+                            longPressTimers.current.delete(option.id);
+                          }
+                          
+                          if (draggedOptionId === option.id) {
+                            // Reset drag state
+                            dragY.setValue(0);
+                            setDraggedOptionId(null);
+                            setDragStartIndex(null);
+                            setLastDragOverIndex(null);
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                          }
+                        } else if (state === 1 || state === 3) { // FAILED or CANCELLED
+                          // Clear long press timer if gesture fails
+                          const timer = longPressTimers.current.get(option.id);
+                          if (timer) {
+                            clearTimeout(timer);
+                            longPressTimers.current.delete(option.id);
+                          }
+                        }
+                      }}>
+                      <View style={styles.dragHandle}>
+                        <Ionicons 
+                          name="reorder-three-outline" 
+                          size={24} 
+                          color={isDragging ? theme.colors.primary : theme.colors.textSecondary} 
+                        />
+                      </View>
+                    </PanGestureHandler>
                     <TextInput
                       ref={(ref) => {
                         if (ref) {
@@ -1386,7 +1493,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       }}>
                       <Ionicons name="close-circle" size={24} color={theme.colors.textTertiary} />
                     </TouchableOpacity>
-                  </View>
+                  </Animated.View>
                   );
                 })}
                 
