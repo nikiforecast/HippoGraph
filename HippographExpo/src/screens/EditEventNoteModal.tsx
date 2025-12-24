@@ -334,6 +334,10 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                 // Round to whole number for cups to match VolumePicker
                 const cups = Math.round(numValue / 236.588);
                 displayValue = cups.toString();
+              } else if (unit === 'unit') {
+                // Round to whole number for units
+                const units = Math.round(numValue);
+                displayValue = units.toString();
               }
               loadedVolumes[config.id] = {
                 value: displayValue,
@@ -845,6 +849,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                   valueInMl = numValue * 1000;
                 } else if (unit === 'cup') {
                   valueInMl = numValue * 236.588;
+                } else if (unit === 'unit') {
+                  // Unit is stored as-is (whole number)
+                  valueInMl = Math.round(numValue);
                 }
                 values![config.id] = valueInMl;
               }

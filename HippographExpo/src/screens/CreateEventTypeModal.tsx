@@ -90,6 +90,7 @@ const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: string}[]> =
     {value: 'ml', label: 'Millilitres (ml)'},
     {value: 'litres', label: 'Litres (L)'},
     {value: 'cup', label: 'Cups (cup)'},
+    {value: 'unit', label: 'Alcohol units (unit)'},
   ],
   duration: [
     {value: 'seconds', label: 'Seconds'},
@@ -780,9 +781,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
                 <View style={styles.listItemRight}>
                   {(() => {
-                    // Show checkmark if there are any non-duration unit types selected
-                    const nonDurationUnits = Array.from(selectedUnitTypes).filter(ut => ut !== 'duration');
-                    return nonDurationUnits.length > 0 && (
+                    // Show checkmark if there are any non-duration, non-speed unit types selected
+                    const nonTimeUnits = Array.from(selectedUnitTypes).filter(ut => ut !== 'duration' && ut !== 'speed');
+                    return nonTimeUnits.length > 0 && (
                       <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
                         <Text style={styles.listItemCheckmarkSmall}>✓</Text>
                       </View>
@@ -811,6 +812,77 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   )}
                   <Text style={styles.listItemChevron}>›</Text>
                 </View>
+              </TouchableOpacity>
+
+              {/* Time - with chevron for navigation */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => setNavigationStack(['time'])}>
+                <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>⏱️</Text>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Time</Text>
+                    <Text style={styles.listItemSubtitle}>Duration, Pace</Text>
+                  </View>
+                </View>
+                <View style={styles.listItemRight}>
+                  {(() => {
+                    // Show checkmark if duration or pace is selected
+                    const hasDuration = selectedUnitTypes.has('duration');
+                    const hasPace = selectedUnitTypes.has('speed');
+                    return (hasDuration || hasPace) && (
+                      <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
+                        <Text style={styles.listItemCheckmarkSmall}>✓</Text>
+                      </View>
+                    );
+                  })()}
+                  <Text style={styles.listItemChevron}>›</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Custom Values - with chevron for navigation */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => {
+                  setNavigationStack(['custom']);
+                  setSelectionTypeExpanded(false);
+                }}>
+                <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>✍️</Text>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Custom values</Text>
+                    <Text style={styles.listItemSubtitle}>Create your own options</Text>
+                  </View>
+                </View>
+                <View style={styles.listItemRight}>
+                  <Text style={styles.listItemChevron}>›</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Free text - always selected (required) */}
+              <TouchableOpacity
+                style={styles.listItem}
+                disabled>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Free text (required)</Text>
+                    <Text style={styles.listItemSubtitle}>Add a note to any recorded event</Text>
+                  </View>
+                </View>
+                <View style={[styles.listItemCheckbox, styles.listItemCheckboxDisabled]}>
+                  <Text style={styles.listItemCheckmarkDisabled}>✓</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : navigationStack[0] === 'time' && navigationStack.length === 1 ? (
+            // Time options selection (Duration, Pace)
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack([])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
 
               {/* Duration - selectable */}
@@ -867,37 +939,99 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
               </TouchableOpacity>
 
-              {/* Custom Values - with chevron for navigation */}
+              {/* Pace - navigate to specific units */}
               <TouchableOpacity
                 style={styles.listItem}
                 onPress={() => {
-                  setNavigationStack(['custom']);
-                  setSelectionTypeExpanded(false);
+                  // Navigate to pace units selection
+                  setNavigationStack(['time', 'pace']);
+                  setNewUnitType('speed');
+                  // Set default specific unit for pace
+                  if (SPECIFIC_UNITS['speed'] && SPECIFIC_UNITS['speed'].length > 0) {
+                    setNewSpecificUnit(SPECIFIC_UNITS['speed'][0].value);
+                  }
                 }}>
                 <View style={styles.listItemLeft}>
-                  <Text style={styles.listItemIcon}>✍️</Text>
+                  <Text style={styles.listItemIcon}>🐢</Text>
                   <View style={styles.listItemTextContainer}>
-                    <Text style={styles.listItemTitle}>Custom values</Text>
-                    <Text style={styles.listItemSubtitle}>Create your own options</Text>
+                    <Text style={styles.listItemTitle}>Pace</Text>
+                    <Text style={styles.listItemSubtitle}>Minutes per km or mile</Text>
                   </View>
                 </View>
-                <Text style={styles.listItemChevron}>›</Text>
+                <View style={styles.listItemRight}>
+                  <Text style={styles.listItemChevron}>›</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : navigationStack[0] === 'time' && navigationStack.length === 2 && navigationStack[1] === 'pace' ? (
+            // Pace specific unit selection
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack(['time'])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
 
-              {/* Free text - always selected (required) */}
-              <TouchableOpacity
-                style={styles.listItem}
-                disabled>
-                <View style={styles.listItemLeft}>
-                  <View style={styles.listItemTextContainer}>
-                    <Text style={styles.listItemTitle}>Free text (required)</Text>
-                    <Text style={styles.listItemSubtitle}>Add a note to any recorded event</Text>
-                  </View>
-                </View>
-                <View style={[styles.listItemCheckbox, styles.listItemCheckboxDisabled]}>
-                  <Text style={styles.listItemCheckmarkDisabled}>✓</Text>
-                </View>
-              </TouchableOpacity>
+              {SPECIFIC_UNITS['speed']?.map(su => {
+                const isSelected = editingValueId && newSpecificUnit === su.value;
+                
+                return (
+                  <TouchableOpacity
+                    key={su.value}
+                    style={styles.listItem}
+                    onPress={() => {
+                      // Create or update value config with the specific pace unit and close
+                      const label = generateValueLabel('units', 'speed', su.value);
+                      
+                      if (editingValueId) {
+                        // In edit mode, update the existing config
+                        const updatedConfig: ValueConfig = {
+                          id: editingValueId,
+                          label,
+                          valueType: 'units',
+                          unitType: 'speed',
+                          specificUnit: su.value,
+                        };
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === editingValueId ? updatedConfig : vc
+                        ));
+                      } else {
+                        setValueConfigs(prev => {
+                          const newConfig: ValueConfig = {
+                            id: Date.now().toString() + Math.random(),
+                            label,
+                            valueType: 'units',
+                            unitType: 'speed',
+                            specificUnit: su.value,
+                            showInList: prev.length < 3, // First 3 are visible by default
+                          };
+                          return [...prev, newConfig];
+                        });
+                      }
+                      
+                      // Close modal
+                      handleCancelAddValue();
+                    }}>
+                    <View style={styles.listItemLeft}>
+                      <View style={styles.listItemTextContainer}>
+                        <Text style={styles.listItemTitle}>{su.label}</Text>
+                      </View>
+                    </View>
+                    <View style={[
+                      styles.listItemCheckbox,
+                      isSelected && styles.listItemCheckboxSelected
+                    ]}>
+                      {isSelected ? (
+                        <Text style={styles.listItemCheckmark}>✓</Text>
+                      ) : (
+                        <View style={styles.listItemCheckboxCircle} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           ) : navigationStack[0] === 'units' && navigationStack.length === 1 ? (
             // Unit types selection (Volume, Measurements, Distance, Weight, Height)
@@ -910,7 +1044,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
 
-              {UNIT_TYPES.map(ut => (
+              {UNIT_TYPES.filter(ut => ut.value !== 'speed').map(ut => (
                 <TouchableOpacity
                   key={ut.value}
                   style={styles.listItem}
@@ -2459,4 +2593,5 @@ const styles = StyleSheet.create({
 });
 
 export default CreateEventTypeModal;
+
 

@@ -79,6 +79,7 @@ const convertToDisplayUnit = (value: number, unitType: UnitType | undefined, spe
     // Volume is stored in ml, convert to display unit
     if (specificUnit === 'litres') return value / 1000;
     if (specificUnit === 'cup') return value / 236.588;
+    if (specificUnit === 'unit') return value; // unit, return as-is (stored as whole number)
     return value; // ml, return as-is
   }
   

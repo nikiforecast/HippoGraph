@@ -18,7 +18,7 @@ export interface CustomValueConfig {
 }
 
 // Specific units for each unit type
-export type VolumeUnit = 'ml' | 'litres' | 'cup';
+export type VolumeUnit = 'ml' | 'litres' | 'cup' | 'unit';
 export type DurationUnit = 'seconds' | 'minutes' | 'hours';
 export type DistanceUnit = 'km' | 'miles';
 export type WeightUnit = 'kg' | 'pounds';
