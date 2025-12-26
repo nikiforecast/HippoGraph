@@ -510,7 +510,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingLeft: theme.spacing.xl + theme.spacing.md,
+    paddingLeft: theme.spacing.md,
     paddingRight: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
     borderBottomWidth: 1,

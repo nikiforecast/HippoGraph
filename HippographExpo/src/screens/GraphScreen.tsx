@@ -2,6 +2,7 @@ import React, {useState, useEffect, useRef} from 'react';
 import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal, TextInput, FlatList, Alert} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
+import LottieView from 'lottie-react-native';
 import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType, Graph, DateRangePreset, DataSelection, UnitType, SpecificUnit} from '../types';
@@ -705,6 +706,7 @@ const GraphScreen = () => {
   const nameInputRef = useRef<TextInput>(null);
   const flatListRef = useRef<FlatList>(null);
   const dataCacheRef = useRef<{[graphId: string]: DataPoint[]}>({}); // Cache data per graph
+  const cogAnimationRefs = useRef<Map<string, LottieView | null>>(new Map());
 
   const selectedGraph = graphs.find(g => g.id === selectedGraphId);
   const selectedGraphIndex = graphs.findIndex(g => g.id === selectedGraphId);
@@ -1562,6 +1564,11 @@ const GraphScreen = () => {
               style={styles.typeFilterButton}
               onPress={() => {
                 if (isSelected) {
+                  // Play cog animation
+                  const animationRef = cogAnimationRefs.current.get(graph.id);
+                  if (animationRef) {
+                    animationRef.play();
+                  }
                   // Use new data selection modal for new graphs (with or without dataSelection1)
                   // Only use legacy filter modal if graph has visibleEventTypeIds (legacy graph)
                   if (graph.visibleEventTypeIds) {
@@ -1571,10 +1578,18 @@ const GraphScreen = () => {
                   }
                 }
               }}>
-              <Ionicons 
-                name="funnel-outline" 
-                size={22} 
-                color={theme.colors.text} 
+              <LottieView
+                ref={(ref) => {
+                  if (ref) {
+                    cogAnimationRefs.current.set(graph.id, ref);
+                  } else {
+                    cogAnimationRefs.current.delete(graph.id);
+                  }
+                }}
+                source={require('../../assets/animations/gear-spin.json')}
+                loop={false}
+                autoPlay={false}
+                style={styles.cogAnimation}
               />
               {graph.visibleEventTypeIds && graph.visibleEventTypeIds.length < eventTypes.length && (
                 <View style={styles.filterBadge}>
@@ -2330,6 +2345,10 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
     borderRadius: theme.borderRadius.md,
     minWidth: 48,
+  },
+  cogAnimation: {
+    width: 22,
+    height: 22,
   },
   filterBadge: {
     position: 'absolute',

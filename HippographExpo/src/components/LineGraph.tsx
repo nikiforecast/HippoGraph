@@ -183,7 +183,9 @@ const LineGraph: React.FC<LineGraphProps> = ({
         formatYLabel={(value) => {
           const numValue = parseFloat(value);
           if (isTimeOfDay) {
-            return numValue.toFixed(0);
+            // Format as 24-hour time (HH:00)
+            const hours = Math.floor(numValue);
+            return `${hours.toString().padStart(2, '0')}:00`;
           }
           return numValue.toFixed(1);
         }}
