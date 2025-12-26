@@ -893,8 +893,8 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
             style={styles.filterButton}
             activeOpacity={0.7}>
             <Ionicons 
-              name="funnel-outline" 
-              size={24} 
+              name="funnel" 
+              size={18} 
               color={theme.colors.text} 
             />
             {(() => {
