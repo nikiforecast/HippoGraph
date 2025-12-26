@@ -14,6 +14,7 @@ interface EventTypeFilterModalProps {
   showUnitValueSelection?: boolean;
   selectedUnitValue?: {eventTypeId: string; valueConfigId: string} | undefined;
   onUnitValueChange?: (unitValue: {eventTypeId: string; valueConfigId: string} | undefined) => void;
+  title?: string; // Optional: custom title for the modal
 }
 
 const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
@@ -26,6 +27,7 @@ const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
   showUnitValueSelection = false,
   selectedUnitValue,
   onUnitValueChange,
+  title = 'Filter event types',
 }) => {
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
 
@@ -96,7 +98,7 @@ const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
         />
         <View style={styles.container}>
           <View style={styles.header}>
-            <Text variant="subheading">Filter event types</Text>
+            <Text variant="subheading">{title}</Text>
             <TouchableOpacity onPress={onClose}>
               <Text style={styles.close}>✕</Text>
             </TouchableOpacity>

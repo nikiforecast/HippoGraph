@@ -2176,6 +2176,7 @@ const GraphScreen = () => {
           onUnitValueChange={(unitValue) => {
             updateGraph({selectedUnitValue: unitValue});
           }}
+          title="Select event types"
         />
       )}
 
