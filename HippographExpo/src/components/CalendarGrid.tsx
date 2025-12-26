@@ -23,7 +23,6 @@ interface CalendarGridProps {
   getEventTypeColor?: (typeId: string) => string;
   formatTime?: (timestamp: number) => string;
   onToggleViewMode?: () => void;
-  onOpenFilter?: () => void;
 }
 
 const DAYS_OF_WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -50,7 +49,6 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   getEventTypeColor,
   formatTime,
   onToggleViewMode,
-  onOpenFilter,
 }) => {
   // State to track the actual available height for the weekly grid
   const [weeklyGridHeight, setWeeklyGridHeight] = useState(screenHeight * 1.5);
@@ -286,17 +284,6 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
               />
             </TouchableOpacity>
           )}
-          {onOpenFilter && (
-            <TouchableOpacity
-              onPress={onOpenFilter}
-              style={styles.iconButton}>
-              <Ionicons 
-                name="funnel-outline" 
-                size={22} 
-                color={theme.colors.text} 
-              />
-            </TouchableOpacity>
-          )}
         </View>
 
         {/* Combined day headers and events grid */}
@@ -517,17 +504,6 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
             style={styles.iconButton}>
             <Ionicons 
               name={viewMode === 'monthly' ? 'calendar-outline' : 'calendar'} 
-              size={22} 
-              color={theme.colors.text} 
-            />
-          </TouchableOpacity>
-        )}
-        {onOpenFilter && (
-          <TouchableOpacity
-            onPress={onOpenFilter}
-            style={styles.iconButton}>
-            <Ionicons 
-              name="funnel-outline" 
               size={22} 
               color={theme.colors.text} 
             />

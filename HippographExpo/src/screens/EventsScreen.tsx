@@ -864,10 +864,6 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
               setCalendarViewMode(calendarViewMode === 'monthly' ? 'weekly' : 'monthly');
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             }}
-            onOpenFilter={() => {
-              setShowFilterModal(true);
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            }}
           />
         
           {Object.keys(markedDates).length === 0 && (
@@ -888,19 +884,55 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
         <View>
           <Text variant="heading">Events</Text>
         </View>
-        <TouchableOpacity
-          onPress={handleSettingsPress}
-          style={styles.settingsButton}
-          activeOpacity={0.7}>
-          <LottieView
-            ref={cogAnimationRef}
-            source={require('../../assets/animations/gear-spin.json')}
-            loop={false}
-            autoPlay={false}
-            style={styles.cogAnimation}
-            pointerEvents="none"
-          />
-        </TouchableOpacity>
+        <View style={styles.headerButtons}>
+          <TouchableOpacity
+            onPress={() => {
+              setShowFilterModal(true);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+            style={styles.filterButton}
+            activeOpacity={0.7}>
+            <Ionicons 
+              name="funnel-outline" 
+              size={24} 
+              color={theme.colors.text} 
+            />
+            {(() => {
+              // Only count event types that have events (same as filter modal)
+              const eventTypeIdsWithEvents = new Set(events.map(event => event.typeId));
+              const filterableEventTypes = eventTypes.filter(type => eventTypeIdsWithEvents.has(type.id));
+              
+              // Only count visible event types that are filterable (have events)
+              const visibleFilterableCount = visibleEventTypeIds.filter(id => 
+                filterableEventTypes.some(type => type.id === id)
+              ).length;
+              
+              // Show count when filters are active (not all filterable event types are visible)
+              const isFiltered = visibleFilterableCount < filterableEventTypes.length;
+              if (isFiltered && visibleFilterableCount > 0) {
+                return (
+                  <View style={styles.filterBadge}>
+                    <Text style={styles.filterBadgeText}>{visibleFilterableCount}</Text>
+                  </View>
+                );
+              }
+              return null;
+            })()}
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleSettingsPress}
+            style={styles.settingsButton}
+            activeOpacity={0.7}>
+            <LottieView
+              ref={cogAnimationRef}
+              source={require('../../assets/animations/gear-spin.json')}
+              loop={false}
+              autoPlay={false}
+              style={styles.cogAnimation}
+              pointerEvents="none"
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Tabs for List/Calendar view */}
@@ -1077,6 +1109,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 1000,
     elevation: 10,
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+  },
+  filterButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    position: 'relative',
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: theme.colors.primary,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    borderWidth: 2,
+    borderColor: theme.colors.surface,
+  },
+  filterBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: 'bold',
+    lineHeight: 12,
   },
   settingsButton: {
     width: 40,
