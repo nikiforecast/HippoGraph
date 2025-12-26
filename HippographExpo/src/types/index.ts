@@ -6,6 +6,7 @@ export type UnitType = 'volume' | 'duration' | 'distance' | 'weight' | 'height' 
 export interface CustomValueOption {
   id: string;
   label: string;
+  emoji?: string; // Optional emoji for the option
 }
 
 // Custom value selection type

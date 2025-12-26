@@ -44,6 +44,7 @@ export const CustomValueInput: React.FC<CustomValueInputProps> = ({
             <SelectOption
               key={option.id}
               label={option.label}
+              emoji={option.emoji}
               selected={isSelected}
               onPress={() => {
                 if (selectionType === 'multi') {

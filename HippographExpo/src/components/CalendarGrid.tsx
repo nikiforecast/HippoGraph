@@ -19,6 +19,7 @@ interface CalendarGridProps {
   onNextWeek?: () => void;
   getEventTypeName?: (typeId: string) => string;
   getEventTypeEmoji?: (typeId: string) => string;
+  getEventEmoji?: (event: Event) => string; // Function to get emoji from event (checks custom value options first)
   getEventTypeColor?: (typeId: string) => string;
   formatTime?: (timestamp: number) => string;
   onToggleViewMode?: () => void;
@@ -45,6 +46,7 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
   onNextWeek,
   getEventTypeName,
   getEventTypeEmoji,
+  getEventEmoji,
   getEventTypeColor,
   formatTime,
   onToggleViewMode,
@@ -180,7 +182,10 @@ const CalendarGrid: React.FC<CalendarGridProps> = ({
                 // Show up to 2 event circles
                 return sortedEvents.slice(0, 2).map((event, index) => {
                   const eventColor = getEventTypeColor ? getEventTypeColor(event.typeId) : theme.colors.primary;
-                  const eventEmoji = getEventTypeEmoji ? getEventTypeEmoji(event.typeId) : '📝';
+                  // Use getEventEmoji if provided (checks custom value options), otherwise fall back to getEventTypeEmoji
+                  const eventEmoji = getEventEmoji 
+                    ? getEventEmoji(event)
+                    : (getEventTypeEmoji ? getEventTypeEmoji(event.typeId) : '📝');
                   
                   return (
                     <View 

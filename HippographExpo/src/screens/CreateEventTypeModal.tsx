@@ -1524,6 +1524,28 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         />
                       </View>
                     </PanGestureHandler>
+                    <View style={styles.optionEmojiWrapper}>
+                      <TextInput
+                        style={styles.optionEmojiInput}
+                        value={option.emoji || ''}
+                        onChangeText={(text) => {
+                          setCustomValueOptions(prev => prev.map(o => 
+                            o.id === option.id ? {...o, emoji: text} : o
+                          ));
+                        }}
+                        placeholder=""
+                        maxLength={10}
+                        keyboardType="default"
+                        returnKeyType="next"
+                        onSubmitEditing={() => {
+                          const inputRef = optionInputRefs.current.get(option.id);
+                          inputRef?.focus();
+                        }}
+                      />
+                      {!option.emoji && (
+                        <Text style={styles.optionEmojiPlaceholder} pointerEvents="none">😊</Text>
+                      )}
+                    </View>
                     <TextInput
                       ref={(ref) => {
                         if (ref) {
@@ -2471,6 +2493,41 @@ const styles = StyleSheet.create({
   },
   deleteOptionButton: {
     padding: theme.spacing.xs,
+  },
+  optionEmojiWrapper: {
+    position: 'relative',
+    width: 48,
+    height: 48,
+  },
+  optionEmojiInput: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    fontSize: 24,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.surface,
+    height: 48,
+    width: 48,
+    textAlign: 'center',
+    lineHeight: 32,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  optionEmojiPlaceholder: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    fontSize: 24,
+    textAlign: 'center',
+    lineHeight: 32,
+    paddingTop: 8,
+    paddingBottom: 8,
+    opacity: 0.3,
+    pointerEvents: 'none',
   },
   dragHandle: {
     padding: theme.spacing.xs,

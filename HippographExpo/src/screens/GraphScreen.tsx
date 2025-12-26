@@ -1748,7 +1748,40 @@ const GraphScreen = () => {
                               .map((event, eventIndex) => {
                                 const eventType = eventTypes.find(t => t.id === event.typeId);
                                 const circleColor = eventType?.color || theme.colors.primary;
-                                const emoji = eventType?.icon || '●';
+                                // Get emoji from event's selected custom value option, or fall back to event type emoji
+                                let emoji = eventType?.icon || '●';
+                                if (eventType && event.values) {
+                                  // Check if event has any custom value configs with selected options that have emojis
+                                  if (eventType.valueConfigs) {
+                                    for (const config of eventType.valueConfigs) {
+                                      if (config.valueType === 'custom' && config.customValueConfig) {
+                                        const value = event.values[config.id];
+                                        if (value) {
+                                          if (config.customValueConfig.selectionType === 'single') {
+                                            // Single select: value is option ID
+                                            const option = config.customValueConfig.options?.find(
+                                              opt => opt.id === value.toString()
+                                            );
+                                            if (option?.emoji) {
+                                              emoji = option.emoji;
+                                              break;
+                                            }
+                                          } else if (config.customValueConfig.selectionType === 'multi') {
+                                            // Multi select: value is comma-separated option IDs
+                                            const selectedIds = value.toString().split(',').filter(v => v.trim());
+                                            const firstOption = selectedIds
+                                              .map(id => config.customValueConfig?.options?.find(opt => opt.id === id))
+                                              .find(opt => opt?.emoji);
+                                            if (firstOption?.emoji) {
+                                              emoji = firstOption.emoji;
+                                              break;
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
                                 const isFuture = event.timestamp > Date.now();
                                 return (
                                   <View

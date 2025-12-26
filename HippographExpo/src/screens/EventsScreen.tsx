@@ -233,6 +233,46 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
     return eventType?.icon || '📝';
   };
 
+  // Get emoji from event's selected custom value option, or fall back to event type emoji
+  const getEventEmoji = (event: Event) => {
+    const eventType = eventTypes.find(et => et.id === event.typeId);
+    if (!eventType || !event.values) {
+      return eventType?.icon || '📝';
+    }
+
+    // Check if event has any custom value configs with selected options that have emojis
+    if (eventType.valueConfigs) {
+      for (const config of eventType.valueConfigs) {
+        if (config.valueType === 'custom' && config.customValueConfig) {
+          const value = event.values[config.id];
+          if (value) {
+            if (config.customValueConfig.selectionType === 'single') {
+              // Single select: value is option ID
+              const option = config.customValueConfig.options?.find(
+                opt => opt.id === value.toString()
+              );
+              if (option?.emoji) {
+                return option.emoji;
+              }
+            } else if (config.customValueConfig.selectionType === 'multi') {
+              // Multi select: value is comma-separated option IDs
+              const selectedIds = value.toString().split(',').filter(v => v.trim());
+              const firstOption = selectedIds
+                .map(id => config.customValueConfig?.options?.find(opt => opt.id === id))
+                .find(opt => opt?.emoji);
+              if (firstOption?.emoji) {
+                return firstOption.emoji;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Fall back to event type emoji
+    return eventType?.icon || '📝';
+  };
+
   const formatDuration = (totalMinutes: number): string => {
     const hours = Math.floor(totalMinutes / 60);
     const minutes = Math.floor(totalMinutes % 60);
@@ -691,7 +731,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                     ]}
                     onPress={() => handleEditNote(item)}>
                     <View style={styles.eventRow}>
-                      <Text style={styles.emoji}>{getEventTypeEmoji(item.typeId)}</Text>
+                      <Text style={styles.emoji}>{getEventEmoji(item)}</Text>
                       <View style={styles.eventContent}>
                         <View style={styles.eventHeader}>
                           <View style={styles.eventHeaderRow}>
@@ -817,6 +857,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
               onNextWeek={handleNextWeek}
               getEventTypeName={getEventTypeName}
               getEventTypeEmoji={getEventTypeEmoji}
+              getEventEmoji={getEventEmoji}
               getEventTypeColor={getEventTypeColor}
               formatTime={formatTime}
             onToggleViewMode={() => {
@@ -930,7 +971,7 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
                     ]}
                     onPress={() => handleEditNote(item)}>
                     <View style={styles.eventRow}>
-                      <Text style={styles.emoji}>{getEventTypeEmoji(item.typeId)}</Text>
+                      <Text style={styles.emoji}>{getEventEmoji(item)}</Text>
                       <View style={styles.eventContent}>
                         <View style={styles.eventHeader}>
                           <View style={styles.eventHeaderRow}>
