@@ -118,6 +118,7 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
             <View style={{position: 'absolute', left: 0, top: 0, bottom: xAxisLabelHeight, width: yAxisLabelWidth}}>
               {yTicks.map((tick, index) => {
                 const yPosition = plotHeight - ((tick - minY) / yRange) * plotHeight;
+                const isYTimeOfDay = graph.dataSelection2?.valueConfigId === TIME_OF_DAY_CONFIG_ID;
                 return (
                   <Text
                     key={index}
@@ -131,7 +132,11 @@ const ScatterGraph: React.FC<ScatterGraphProps> = ({
                       }
                     ]}
                   >
-                    {tick.toFixed(1)}
+                    {isYTimeOfDay ? (() => {
+                      // Format as 24-hour time (HH:00)
+                      const hours = Math.floor(tick);
+                      return `${hours.toString().padStart(2, '0')}:00`;
+                    })() : tick.toFixed(1)}
                   </Text>
                 );
               })}

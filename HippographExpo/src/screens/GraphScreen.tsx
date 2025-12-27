@@ -1277,12 +1277,20 @@ const GraphScreen = () => {
     const categoricalSelection = (graph.dataSelection1?.dataType === 'categorical' ? graph.dataSelection1 : graph.dataSelection2) ||
                                  (graph.dataSelection2?.dataType === 'categorical' ? graph.dataSelection2 : graph.dataSelection1);
     
+    // Check if numeric selection is time of day
+    const isTimeOfDay = numericSelection?.valueConfigId === TIME_OF_DAY_CONFIG_ID;
+    
     if (numericSelection?.valueConfigId) {
-      const eventType = eventTypes.find(t => t.id === numericSelection.eventTypeId);
-      const valueConfig = eventType?.valueConfigs?.find(c => c.id === numericSelection.valueConfigId);
-      if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
-        // Get the short unit label (e.g., "km" instead of "Kilometres (km)")
-        unitLabelForTitle = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
+      if (isTimeOfDay) {
+        // Special handling for time of day - show "hours"
+        unitLabelForTitle = 'hours';
+      } else {
+        const eventType = eventTypes.find(t => t.id === numericSelection.eventTypeId);
+        const valueConfig = eventType?.valueConfigs?.find(c => c.id === numericSelection.valueConfigId);
+        if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
+          // Get the short unit label (e.g., "km" instead of "Kilometres (km)")
+          unitLabelForTitle = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
+        }
       }
     }
     
@@ -1293,7 +1301,8 @@ const GraphScreen = () => {
         : 'Value');
     const xAxisTitle = categoricalSelection?.label || 'Category';
 
-    const maxAverage = Math.max(...data.map(d => d.average), 1);
+    // For time of day, always use 0-24 hour range
+    const maxAverage = isTimeOfDay ? 24 : Math.max(...data.map(d => d.average), 1);
     const xAxisHeight = 30; // Space for category labels (reduced since we only show 2 letters)
     const chartHeight = 280; // Reduced to fit without scrolling
     // Calculate available width: screen width - wrapper padding - card margins - card padding - y-axis width
@@ -1314,6 +1323,13 @@ const GraphScreen = () => {
       const maxCount = Math.ceil(maxAverage);
       for (let i = maxCount; i >= 0; i--) {
         yTicks.push(i);
+      }
+    } else if (isTimeOfDay) {
+      // For time of day, show evenly spaced ticks from 0 to 24
+      const numTicks = 12; // Show every 2 hours (0, 2, 4, ..., 24)
+      for (let i = numTicks; i >= 0; i--) {
+        const tickValue = (24 / numTicks) * i;
+        yTicks.push(tickValue);
       }
     } else {
       // For numeric values, use evenly spaced ticks
@@ -1340,6 +1356,16 @@ const GraphScreen = () => {
             <View style={[styles.yAxisContainer, {height: chartHeight}]}>
               {yTicks.map((tick, index) => {
                 const positionFromBottom = (tick / maxAverage) * availableHeight;
+                let labelText: string;
+                if (isEventSummary) {
+                  labelText = tick.toString();
+                } else if (isTimeOfDay) {
+                  // Format as 24-hour time (HH:00)
+                  const hours = Math.floor(tick);
+                  labelText = `${hours.toString().padStart(2, '0')}:00`;
+                } else {
+                  labelText = tick.toFixed(1);
+                }
                 return (
                   <Text 
                     key={index} 
@@ -1352,7 +1378,7 @@ const GraphScreen = () => {
                       }
                     ]}
                   >
-                    {isEventSummary ? tick.toString() : tick.toFixed(1)}
+                    {labelText}
                   </Text>
                 );
               })}

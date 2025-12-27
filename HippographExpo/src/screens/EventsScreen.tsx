@@ -1164,7 +1164,7 @@ const styles = StyleSheet.create({
   },
   eventsSection: {
     flex: 1,
-    paddingHorizontal: theme.spacing.md,
+    paddingHorizontal: theme.spacing.sm,
   },
   eventsSectionCalendar: {
     flex: 1,
@@ -1180,9 +1180,9 @@ const styles = StyleSheet.create({
   },
   dayHeader: {
     paddingHorizontal: 0,
-    paddingVertical: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
     backgroundColor: theme.colors.surface,
-    marginBottom: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
   },
   dayHeaderCalendar: {
     paddingHorizontal: theme.spacing.md,
