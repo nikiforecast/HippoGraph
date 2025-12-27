@@ -143,6 +143,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [newOptionLabel, setNewOptionLabel] = useState<string>('');
   const [focusedOptionId, setFocusedOptionId] = useState<string | null>(null);
   const [selectionTypeExpanded, setSelectionTypeExpanded] = useState(false);
+  const [isRequired, setIsRequired] = useState<boolean>(false);
   const [draggedOptionId, setDraggedOptionId] = useState<string | null>(null);
   const [dragStartIndex, setDragStartIndex] = useState<number | null>(null);
   const [lastDragOverIndex, setLastDragOverIndex] = useState<number | null>(null);
@@ -352,6 +353,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setEditingValueId(config.id);
     
     // Pre-populate fields based on value type
+    setIsRequired(config.required || false);
     if (config.valueType === 'custom') {
       // Handle custom value editing
       setNewOptionLabel(config.label);
@@ -414,6 +416,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           label,
           valueType: 'rating',
           ratingSubType: ratingSubType,
+          required: existingConfig?.required || false,
         };
       } else {
         // For units and other types
@@ -424,6 +427,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           valueType: newValueType,
           unitType: newValueType === 'units' ? newUnitType : undefined,
           specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
+          required: existingConfig?.required || false,
         };
       }
       
@@ -458,6 +462,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
             valueType: 'units',
             unitType: unitType,
             specificUnit: defaultSpecificUnit,
+            required: false,
           });
         });
       }
@@ -478,6 +483,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
             label,
             valueType: 'rating',
             ratingSubType: ratingSubType,
+            required: false,
           });
         });
       }
@@ -489,6 +495,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           id: `${baseTimestamp}_${counter++}_traffic_lights`,
           label,
           valueType: 'traffic_lights' as ValueType,
+          required: false,
         });
       }
 
@@ -563,6 +570,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setCustomValueSelectionType('single');
     setCustomValueOptions([]);
     setFocusedOptionId(null);
+    setIsRequired(false);
   };
 
 
@@ -676,6 +684,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                             selectionType: customValueSelectionType,
                             options: validOptions,
                           },
+                          required: isRequired,
                         };
 
                         console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
@@ -702,6 +711,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           customValueConfig: {
                             selectionType: customValueSelectionType,
                           },
+                          required: isRequired,
                         };
 
                         console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
@@ -891,12 +901,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 onPress={() => {
                   if (editingValueId) {
                     // In edit mode, update the existing config
+                    const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                     const updatedConfig: ValueConfig = {
                       id: editingValueId,
                       label: generateValueLabel('units', 'duration', 'minutes'),
                       valueType: 'units',
                       unitType: 'duration',
                       specificUnit: 'minutes',
+                      required: existingConfig?.required || false,
                     };
                     setValueConfigs(prev => prev.map(vc => 
                       vc.id === editingValueId ? updatedConfig : vc
@@ -912,6 +924,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         unitType: 'duration',
                         specificUnit: 'minutes',
                         showInList: prev.length < 3, // First 3 are visible by default
+                        required: false,
                       };
                       return [...prev, newConfig];
                     });
@@ -987,12 +1000,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       
                       if (editingValueId) {
                         // In edit mode, update the existing config
+                        const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                         const updatedConfig: ValueConfig = {
                           id: editingValueId,
                           label,
                           valueType: 'units',
                           unitType: 'speed',
                           specificUnit: su.value,
+                          required: existingConfig?.required || false,
                         };
                         setValueConfigs(prev => prev.map(vc => 
                           vc.id === editingValueId ? updatedConfig : vc
@@ -1006,6 +1021,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                             unitType: 'speed',
                             specificUnit: su.value,
                             showInList: prev.length < 3, // First 3 are visible by default
+                            required: false,
                           };
                           return [...prev, newConfig];
                         });
@@ -1101,11 +1117,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       
                       if (editingValueId) {
                         // In edit mode, update the existing config
+                        const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                         const updatedConfig: ValueConfig = {
                           id: editingValueId,
                           label,
                           valueType: 'rating',
                           ratingSubType: subtype.value,
+                          required: existingConfig?.required || false,
                         };
                         setValueConfigs(prev => prev.map(vc => 
                           vc.id === editingValueId ? updatedConfig : vc
@@ -1118,6 +1136,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                             valueType: 'rating',
                             ratingSubType: subtype.value,
                             showInList: prev.length < 3, // First 3 are visible by default
+                            required: false,
                           };
                           return [...prev, newConfig];
                         });
@@ -1151,10 +1170,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 onPress={() => {
                   if (editingValueId) {
                     // In edit mode, update the existing config
+                    const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                     const updatedConfig: ValueConfig = {
                       id: editingValueId,
                       label: generateValueLabel('traffic_lights'),
                       valueType: 'traffic_lights',
+                      required: existingConfig?.required || false,
                     };
                     setValueConfigs(prev => prev.map(vc => 
                       vc.id === editingValueId ? updatedConfig : vc
@@ -1168,6 +1189,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         label,
                         valueType: 'traffic_lights',
                         showInList: prev.length < 3, // First 3 are visible by default
+                        required: false,
                       };
                       return [...prev, newConfig];
                     });
@@ -1220,12 +1242,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       
                       if (editingValueId) {
                         // In edit mode, update the existing config
+                        const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                         const updatedConfig: ValueConfig = {
                           id: editingValueId,
                           label,
                           valueType: 'units',
                           unitType: unitType,
                           specificUnit: su.value,
+                          required: existingConfig?.required || false,
                         };
                         setValueConfigs(prev => prev.map(vc => 
                           vc.id === editingValueId ? updatedConfig : vc
@@ -1239,6 +1263,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                             unitType: unitType,
                             specificUnit: su.value,
                             showInList: prev.length < 3, // First 3 are visible by default
+                            required: false,
                           };
                           return [...prev, newConfig];
                         });
@@ -1298,6 +1323,33 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                   onSubmitEditing={() => Keyboard.dismiss()}
                   blurOnSubmit={true}
                 />
+              </View>
+
+              {/* Required Toggle */}
+              <View style={styles.customValueSection}>
+                <TouchableOpacity
+                  style={styles.toggleRow}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setIsRequired(!isRequired);
+                  }}
+                  activeOpacity={0.7}>
+                  <View style={styles.toggleRowLeft}>
+                    <Text variant="label" style={styles.toggleLabel}>
+                      Required
+                    </Text>
+                   
+                  </View>
+                  <View style={[
+                    styles.toggle,
+                    isRequired && styles.toggleActive
+                  ]}>
+                    <View style={[
+                      styles.toggleThumb,
+                      isRequired && styles.toggleThumbActive
+                    ]} />
+                  </View>
+                </TouchableOpacity>
               </View>
 
               {/* Selection Type */}
@@ -2646,6 +2698,43 @@ const styles = StyleSheet.create({
   },
   speedNoteText: {
     lineHeight: 20,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: theme.spacing.sm,
+  },
+  toggleRowLeft: {
+    flex: 1,
+    marginRight: theme.spacing.md,
+  },
+  toggleLabel: {
+    marginBottom: theme.spacing.xs,
+  },
+  toggleDescription: {
+    fontSize: theme.typography.fontSize.sm,
+  },
+  toggle: {
+    width: 50,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: theme.colors.border,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  toggleActive: {
+    backgroundColor: theme.colors.primary,
+  },
+  toggleThumb: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    alignSelf: 'flex-start',
+  },
+  toggleThumbActive: {
+    alignSelf: 'flex-end',
   },
 });
 
