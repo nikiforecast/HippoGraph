@@ -31,6 +31,7 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
   const [showingFiltersFor, setShowingFiltersFor] = useState<'selection1' | 'selection2' | null>(null);
   const [editingFilter, setEditingFilter] = useState<number | null>(null);
+  const [showFilterMenu, setShowFilterMenu] = useState(false);
 
   // Filter event types to only show those that have events logged
   const filteredEventTypes = useMemo(() => {
@@ -76,8 +77,16 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
       setExpandedEventTypeId(null);
       setShowingFiltersFor(null);
       setEditingFilter(null);
+      setShowFilterMenu(false);
     }
   }, [visible, dataSelection1, dataSelection2]);
+
+  useEffect(() => {
+    // Close menu when showing filters
+    if (showingFiltersFor) {
+      setShowFilterMenu(false);
+    }
+  }, [showingFiltersFor]);
 
   const isNumeric = (valueConfig: ValueConfig): boolean => {
     return valueConfig.valueType === 'units' || valueConfig.unitType !== undefined;
@@ -553,39 +562,64 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {/* Add filters buttons */}
+              {/* Add filters button */}
               {(dataSelection1 || dataSelection2) && (
                 <View style={styles.filtersButtonSection}>
-                  {dataSelection1 && dataSelection1.eventTypeId && (
-                    <TouchableOpacity
-                      style={styles.addFiltersButton}
-                      onPress={() => setShowingFiltersFor('selection1')}>
-                      <Ionicons name="filter" size={20} color={theme.colors.primary} />
-                      <Text variant="label" color="primary">
-                        {dataSelection1.filters && dataSelection1.filters.length > 0
-                          ? `Filters (${dataSelection1.filters.length})`
-                          : 'Add filters'}
-                      </Text>
-                      {dataSelection1.filters && dataSelection1.filters.length > 0 && (
-                        <Ionicons name="checkmark-circle" size={16} color={theme.colors.primary} />
-                      )}
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    style={styles.addFiltersButton}
+                    onPress={() => {
+                      // If only one selection exists, go directly to its filters
+                      if (dataSelection1 && dataSelection1.eventTypeId && !dataSelection2) {
+                        setShowingFiltersFor('selection1');
+                      } else if (dataSelection2 && dataSelection2.eventTypeId && !dataSelection1) {
+                        setShowingFiltersFor('selection2');
+                      } else {
+                        // Multiple selections - show menu
+                        setShowFilterMenu(true);
+                      }
+                    }}>
+                    <Ionicons name="filter" size={20} color={theme.colors.primary} />
+                    <Text variant="label" color="primary">Add filters</Text>
+                    {(dataSelection1?.filters && dataSelection1.filters.length > 0) || 
+                     (dataSelection2?.filters && dataSelection2.filters.length > 0) ? (
+                      <Ionicons name="checkmark-circle" size={16} color={theme.colors.primary} />
+                    ) : null}
+                  </TouchableOpacity>
                   
-                  {dataSelection2 && dataSelection2.eventTypeId && (
-                    <TouchableOpacity
-                      style={styles.addFiltersButton}
-                      onPress={() => setShowingFiltersFor('selection2')}>
-                      <Ionicons name="filter" size={20} color={theme.colors.primary} />
-                      <Text variant="label" color="primary">
-                        {dataSelection2.filters && dataSelection2.filters.length > 0
-                          ? `Filters (${dataSelection2.filters.length})`
-                          : 'Add filters'}
-                      </Text>
-                      {dataSelection2.filters && dataSelection2.filters.length > 0 && (
-                        <Ionicons name="checkmark-circle" size={16} color={theme.colors.primary} />
+                  {/* Filter selection menu */}
+                  {showFilterMenu && (dataSelection1 || dataSelection2) && (
+                    <View style={styles.filterMenu}>
+                      {dataSelection1 && dataSelection1.eventTypeId && (
+                        <TouchableOpacity
+                          style={styles.filterMenuItem}
+                          onPress={() => {
+                            setShowingFiltersFor('selection1');
+                            setShowFilterMenu(false);
+                          }}>
+                          <Text variant="body">{dataSelection1.label}</Text>
+                          {dataSelection1.filters && dataSelection1.filters.length > 0 && (
+                            <Text variant="body" color="textSecondary">
+                              ({dataSelection1.filters.length} filter{dataSelection1.filters.length !== 1 ? 's' : ''})
+                            </Text>
+                          )}
+                        </TouchableOpacity>
                       )}
-                    </TouchableOpacity>
+                      {dataSelection2 && dataSelection2.eventTypeId && (
+                        <TouchableOpacity
+                          style={styles.filterMenuItem}
+                          onPress={() => {
+                            setShowingFiltersFor('selection2');
+                            setShowFilterMenu(false);
+                          }}>
+                          <Text variant="body">{dataSelection2.label}</Text>
+                          {dataSelection2.filters && dataSelection2.filters.length > 0 && (
+                            <Text variant="body" color="textSecondary">
+                              ({dataSelection2.filters.length} filter{dataSelection2.filters.length !== 1 ? 's' : ''})
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   )}
                 </View>
               )}
@@ -928,6 +962,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
     gap: theme.spacing.sm,
+    position: 'relative',
   },
   addFiltersButton: {
     flexDirection: 'row',
@@ -939,6 +974,23 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
+  },
+  filterMenu: {
+    marginTop: theme.spacing.sm,
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    overflow: 'hidden',
+  },
+  filterMenuItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
   },
   filtersSection: {
     padding: theme.spacing.lg,
