@@ -767,7 +767,7 @@ const GraphScreen = () => {
         const defaultGraph: Graph = {
           id: Date.now().toString(),
           name: 'My first Hippograph',
-          dateRangePreset: '90days',
+          dateRangePreset: 'all',
           visibleEventTypeIds: defaultVisibleIds,
           createdAt: Date.now(),
           updatedAt: Date.now(),
@@ -806,7 +806,7 @@ const GraphScreen = () => {
       const newGraph: Graph = {
         id: Date.now().toString(),
         name: generateGraphName(undefined, undefined, eventTypes, graphs.length + 1),
-        dateRangePreset: '90days',
+        dateRangePreset: 'all',
         dataSelection1: undefined,
         dataSelection2: undefined,
         createdAt: Date.now(),
