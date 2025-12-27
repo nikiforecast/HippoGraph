@@ -55,6 +55,23 @@ const getAllPossibleCategories = (categoricalSelection: DataSelection, eventType
   return [];
 };
 
+// Helper function to format day of week to 2 characters
+const formatDayOfWeek = (category: string, isDayOfWeek: boolean): string => {
+  if (!isDayOfWeek) return category;
+  
+  const dayMap: {[key: string]: string} = {
+    'Monday': 'Mo',
+    'Tuesday': 'Tu',
+    'Wednesday': 'We',
+    'Thursday': 'Th',
+    'Friday': 'Fr',
+    'Saturday': 'Sa',
+    'Sunday': 'Su',
+  };
+  
+  return dayMap[category] || category;
+};
+
 // Helper function to sort categories
 const sortCategories = (a: string, b: string): number => {
   // Try to parse as numbers first
@@ -144,11 +161,11 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
   });
 
   // Calculate dimensions to fit in card - making it slightly wider
-  const wrapperPadding = theme.spacing.md * 2; // Left and right padding from wrapper
-  const cardMargin = theme.spacing.md * 2; // Left and right margins from card
-  const cardPadding = theme.spacing.md * 2; // Left and right padding from card
+  const wrapperPadding = theme.spacing.md * 1.5; // Left and right padding from wrapper (reduced)
+  const cardMargin = theme.spacing.md * 1.5; // Left and right margins from card (reduced)
+  const cardPadding = theme.spacing.md * 1.5; // Left and right padding from card (reduced)
   const yAxisTitleWidth = 30; // Width for y-axis title
-  const spacingBuffer = theme.spacing.xs; // Small spacing buffer
+  const spacingBuffer = theme.spacing.xs * 0.5; // Reduced spacing buffer for wider matrix
   const availableWidth = screenWidth - wrapperPadding - cardMargin - cardPadding - yAxisTitleWidth - spacingBuffer;
   
   // Increased max cell size and reduced spacing for wider cells
@@ -159,6 +176,10 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
   // Get axis titles
   const yAxisTitle = graph.dataSelection1?.label || '';
   const xAxisTitle = graph.dataSelection2?.label || '';
+  
+  // Check if selections are day of week
+  const isSelection1DayOfWeek = graph.dataSelection1?.valueConfigId === DAY_OF_WEEK_CONFIG_ID;
+  const isSelection2DayOfWeek = graph.dataSelection2?.valueConfigId === DAY_OF_WEEK_CONFIG_ID;
 
   return (
     <View style={graphStyles.chartContainer}>
@@ -193,7 +214,7 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
                         isLastRow && styles.matrixCellLastRow
                       ]}>
                         <Text style={styles.matrixHeaderText} numberOfLines={2}>
-                          {cat1}
+                          {formatDayOfWeek(cat1, isSelection1DayOfWeek)}
                         </Text>
                       </View>
                     {categories2.map((cat2, colIndex) => {
@@ -236,7 +257,7 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
                           isLastColumn && styles.matrixCellLastColumn
                         ]}>
                         <Text style={styles.matrixHeaderText} numberOfLines={2}>
-                          {cat2}
+                          {formatDayOfWeek(cat2, isSelection2DayOfWeek)}
                         </Text>
                       </View>
                     );
