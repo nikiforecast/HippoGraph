@@ -1,5 +1,7 @@
 import React, {useState, useEffect, useMemo} from 'react';
-import {View, StyleSheet, Modal, TouchableOpacity, ScrollView} from 'react-native';
+import {View, StyleSheet, Modal, TouchableOpacity, ScrollView, Animated} from 'react-native';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
+import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {Ionicons} from '@expo/vector-icons';
 import {Text, theme, Input} from '../design-system';
 import {EventType, DataSelection, ValueConfig, Event, FilterCondition, FilterOperator} from '../types';
@@ -31,7 +33,6 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
   const [showingFiltersFor, setShowingFiltersFor] = useState<'selection1' | 'selection2' | null>(null);
   const [editingFilter, setEditingFilter] = useState<number | null>(null);
-  const [showFilterMenu, setShowFilterMenu] = useState(false);
 
   // Filter event types to only show those that have events logged
   const filteredEventTypes = useMemo(() => {
@@ -77,16 +78,8 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
       setExpandedEventTypeId(null);
       setShowingFiltersFor(null);
       setEditingFilter(null);
-      setShowFilterMenu(false);
     }
   }, [visible, dataSelection1, dataSelection2]);
-
-  useEffect(() => {
-    // Close menu when showing filters
-    if (showingFiltersFor) {
-      setShowFilterMenu(false);
-    }
-  }, [showingFiltersFor]);
 
   const isNumeric = (valueConfig: ValueConfig): boolean => {
     return valueConfig.valueType === 'units' || valueConfig.unitType !== undefined;
@@ -226,6 +219,34 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
     
     const updatedFilters = currentSelection.filters.filter((_, i) => i !== index);
     handleFiltersChange(showingFiltersFor!, updatedFilters.length > 0 ? updatedFilters : undefined);
+  };
+
+  const renderRightActions = (
+    progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>,
+    filterIndex: number,
+  ) => {
+    const trans = dragX.interpolate({
+      inputRange: [-100, 0],
+      outputRange: [0, 100],
+      extrapolate: 'clamp',
+    });
+
+    return (
+      <Animated.View
+        style={[
+          styles.deleteButtonContainer,
+          {
+            transform: [{translateX: trans}],
+          },
+        ]}>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={() => handleDeleteFilter(filterIndex)}>
+          <Text style={styles.deleteButtonText}>Delete</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    );
   };
 
   // Handle modal close - if we're showing filters, go back to data selection first
@@ -373,17 +394,49 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
             ) : (
               <>
                 <Text variant="subheading">Select data to display</Text>
-                <TouchableOpacity onPress={handleModalClose}>
-                  <Text style={styles.close}>✕</Text>
-                </TouchableOpacity>
+                <View style={styles.headerRight}>
+                  {(dataSelection1 || dataSelection2) && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        // Go to filters for the first available selection
+                        if (dataSelection1 && dataSelection1.eventTypeId) {
+                          setShowingFiltersFor('selection1');
+                        } else if (dataSelection2 && dataSelection2.eventTypeId) {
+                          setShowingFiltersFor('selection2');
+                        }
+                      }}
+                      style={styles.filterHeaderButton}>
+                      <Ionicons 
+                        name="funnel" 
+                        size={24} 
+                        color={(dataSelection1?.filters && dataSelection1.filters.length > 0) || 
+                               (dataSelection2?.filters && dataSelection2.filters.length > 0) 
+                               ? theme.colors.primary 
+                               : theme.colors.textSecondary} 
+                      />
+                      {((dataSelection1?.filters && dataSelection1.filters.length > 0) || 
+                        (dataSelection2?.filters && dataSelection2.filters.length > 0)) && (
+                        <View style={styles.filterBadge}>
+                          <Text style={styles.filterBadgeText}>
+                            {(dataSelection1?.filters?.length || 0) + (dataSelection2?.filters?.length || 0)}
+                          </Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity onPress={handleModalClose}>
+                    <Text style={styles.close}>✕</Text>
+                  </TouchableOpacity>
+                </View>
               </>
             )}
           </View>
 
           {showingFiltersFor ? (
             // Filters view
-            <ScrollView style={styles.content}>
-              <View style={styles.filtersSection}>
+            <GestureHandlerRootView style={styles.content}>
+              <ScrollView style={styles.content}>
+                <View style={styles.filtersSection}>
                 <View style={styles.filtersHeader}>
                   <Text variant="body" color="textSecondary">
                     Add conditions to filter events
@@ -410,10 +463,9 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                           const possibleValues = currentSelection ? getAllPossibleValues(currentSelection.eventTypeId!, filter.valueConfigId) : [];
                           const isEditing = editingFilter === index;
                           
-                          return (
-                            <View key={index} style={styles.filterItem}>
-                              {isEditing ? (
-                                <View style={styles.filterEdit}>
+                          const filterContent = isEditing ? (
+                            <View style={styles.filterItem}>
+                              <View style={styles.filterEdit}>
                                   <View style={styles.filterRow}>
                                     <Text variant="label" style={styles.filterLabel}>If</Text>
                                     <TouchableOpacity
@@ -512,33 +564,45 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                                     />
                                   )}
                                   
-                                  <View style={styles.filterActions}>
-                                    <TouchableOpacity
-                                      onPress={() => setEditingFilter(null)}
-                                      style={styles.filterActionButton}>
-                                      <Text variant="label" color="primary">Done</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                      onPress={() => handleDeleteFilter(index)}
-                                      style={styles.filterActionButton}>
-                                      <Text variant="label" color="error">Delete</Text>
-                                    </TouchableOpacity>
-                                  </View>
-                                </View>
-                              ) : (
-                                <View style={styles.filterDisplay}>
-                                  <Text variant="body" style={styles.filterDisplayText}>
-                                    If {selectedConfigInfo?.label || 'Value'} {getOperatorLabel(filter.operator)}{' '}
-                                    {Array.isArray(filter.value) ? filter.value.join(', ') : filter.value}
-                                  </Text>
+                                <View style={styles.filterActions}>
                                   <TouchableOpacity
-                                    onPress={() => setEditingFilter(index)}
-                                    style={styles.filterEditButton}>
-                                    <Ionicons name="pencil" size={16} color={theme.colors.textSecondary} />
+                                    onPress={() => setEditingFilter(null)}
+                                    style={styles.filterActionButton}>
+                                    <Text variant="label" color="primary">Done</Text>
                                   </TouchableOpacity>
                                 </View>
-                              )}
+                              </View>
                             </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.filterItem}
+                              activeOpacity={0.7}
+                              onPress={() => setEditingFilter(index)}>
+                              <View style={styles.filterDisplay}>
+                                <Text variant="body" style={styles.filterDisplayText}>
+                                  If {selectedConfigInfo?.label || 'Value'} {getOperatorLabel(filter.operator)}{' '}
+                                  {Array.isArray(filter.value) ? filter.value.join(', ') : filter.value}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+                          );
+
+                          // Only wrap in Swipeable when not editing
+                          if (isEditing) {
+                            return <View key={index}>{filterContent}</View>;
+                          }
+
+                          return (
+                            <Swipeable
+                              key={index}
+                              renderRightActions={(progress, dragX) =>
+                                renderRightActions(progress, dragX, index)
+                              }
+                              overshootRight={false}
+                              friction={1.5}
+                              rightThreshold={40}>
+                              {filterContent}
+                            </Swipeable>
                           );
                         })}
                       </View>
@@ -546,8 +610,9 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                   }
                   return null;
                 })()}
-              </View>
-            </ScrollView>
+                </View>
+              </ScrollView>
+            </GestureHandlerRootView>
           ) : (
             // Data selection view
             <>
@@ -561,68 +626,6 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                   <Text variant="label" color="primary">Clear all</Text>
                 </TouchableOpacity>
               </View>
-
-              {/* Add filters button */}
-              {(dataSelection1 || dataSelection2) && (
-                <View style={styles.filtersButtonSection}>
-                  <TouchableOpacity
-                    style={styles.addFiltersButton}
-                    onPress={() => {
-                      // If only one selection exists, go directly to its filters
-                      if (dataSelection1 && dataSelection1.eventTypeId && !dataSelection2) {
-                        setShowingFiltersFor('selection1');
-                      } else if (dataSelection2 && dataSelection2.eventTypeId && !dataSelection1) {
-                        setShowingFiltersFor('selection2');
-                      } else {
-                        // Multiple selections - show menu
-                        setShowFilterMenu(true);
-                      }
-                    }}>
-                    <Ionicons name="filter" size={20} color={theme.colors.primary} />
-                    <Text variant="label" color="primary">Add filters</Text>
-                    {(dataSelection1?.filters && dataSelection1.filters.length > 0) || 
-                     (dataSelection2?.filters && dataSelection2.filters.length > 0) ? (
-                      <Ionicons name="checkmark-circle" size={16} color={theme.colors.primary} />
-                    ) : null}
-                  </TouchableOpacity>
-                  
-                  {/* Filter selection menu */}
-                  {showFilterMenu && (dataSelection1 || dataSelection2) && (
-                    <View style={styles.filterMenu}>
-                      {dataSelection1 && dataSelection1.eventTypeId && (
-                        <TouchableOpacity
-                          style={styles.filterMenuItem}
-                          onPress={() => {
-                            setShowingFiltersFor('selection1');
-                            setShowFilterMenu(false);
-                          }}>
-                          <Text variant="body">{dataSelection1.label}</Text>
-                          {dataSelection1.filters && dataSelection1.filters.length > 0 && (
-                            <Text variant="body" color="textSecondary">
-                              ({dataSelection1.filters.length} filter{dataSelection1.filters.length !== 1 ? 's' : ''})
-                            </Text>
-                          )}
-                        </TouchableOpacity>
-                      )}
-                      {dataSelection2 && dataSelection2.eventTypeId && (
-                        <TouchableOpacity
-                          style={styles.filterMenuItem}
-                          onPress={() => {
-                            setShowingFiltersFor('selection2');
-                            setShowFilterMenu(false);
-                          }}>
-                          <Text variant="body">{dataSelection2.label}</Text>
-                          {dataSelection2.filters && dataSelection2.filters.length > 0 && (
-                            <Text variant="body" color="textSecondary">
-                              ({dataSelection2.filters.length} filter{dataSelection2.filters.length !== 1 ? 's' : ''})
-                            </Text>
-                          )}
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  )}
-                </View>
-              )}
 
               <ScrollView style={styles.list} nestedScrollEnabled={true}>
             {(() => {
@@ -853,6 +856,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: theme.spacing.lg,
   },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+  },
+  filterHeaderButton: {
+    position: 'relative',
+    padding: theme.spacing.xs,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: theme.colors.primary,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: '#1a237e', // Dark blue border
+  },
+  filterBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: theme.typography.fontWeight.bold,
+    textAlign: 'center',
+    lineHeight: 12,
+  },
   backButton: {
     padding: theme.spacing.xs,
     marginRight: theme.spacing.sm,
@@ -957,41 +990,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 14,
   },
-  filtersButtonSection: {
-    padding: theme.spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    gap: theme.spacing.sm,
-    position: 'relative',
-  },
-  addFiltersButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.md,
-    paddingHorizontal: theme.spacing.md,
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  filterMenu: {
-    marginTop: theme.spacing.sm,
-    backgroundColor: theme.colors.surfaceElevated,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    overflow: 'hidden',
-  },
-  filterMenuItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: theme.spacing.md,
-    paddingHorizontal: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
   filtersSection: {
     padding: theme.spacing.lg,
   },
@@ -1094,6 +1092,27 @@ const styles = StyleSheet.create({
   },
   filterEditButton: {
     padding: theme.spacing.xs,
+  },
+  deleteButtonContainer: {
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    marginBottom: theme.spacing.sm,
+    marginRight: theme.spacing.md,
+    marginLeft: theme.spacing.sm,
+  },
+  deleteButton: {
+    backgroundColor: theme.colors.error || '#FF3B30',
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: 100,
+    height: '100%',
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+  },
+  deleteButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: theme.typography.fontSize.md,
   },
 });
 
