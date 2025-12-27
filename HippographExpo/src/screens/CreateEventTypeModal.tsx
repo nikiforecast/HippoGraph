@@ -1804,13 +1804,6 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                       setDraggedValueConfigId(config.id);
                     }}>
-                    <View style={styles.valueConfigDragHandle}>
-                      <Ionicons 
-                        name="reorder-three-outline" 
-                        size={20} 
-                        color={theme.colors.textSecondary} 
-                      />
-                    </View>
                     <View style={styles.valueConfigInfo}>
                       <Text style={styles.valueConfigLabel}>{getDisplayLabel(config)}</Text>
                       {(() => {
