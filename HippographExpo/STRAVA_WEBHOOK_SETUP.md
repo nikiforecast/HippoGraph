@@ -223,3 +223,4 @@ console.log(`Synced ${syncResult.synced} new activities`);
 3. Implement push notifications or polling mechanism
 4. Test with real Strava activities
 
+

@@ -1,4 +1,4 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {View, StyleSheet, TextInput, Text} from 'react-native';
 import {theme} from '../../design-system';
 
@@ -24,6 +24,8 @@ export const DurationInput: React.FC<DurationInputProps> = ({
   const [hoursValue, setHoursValue] = useState(hours || '');
   const [minutesValue, setMinutesValue] = useState(minutes || '');
   const [secondsValue, setSecondsValue] = useState(seconds || '');
+  const minutesInputRef = useRef<TextInput>(null);
+  const secondsInputRef = useRef<TextInput>(null);
 
   // Sync with props
   useEffect(() => {
@@ -42,12 +44,22 @@ export const DurationInput: React.FC<DurationInputProps> = ({
     const cleaned = text.replace(/[^0-9]/g, '').slice(0, 2); // Max 2 digits (0-59)
     setMinutesValue(cleaned);
     onMinutesChange(cleaned);
+    
+    // Auto-focus seconds field when 2 digits are entered
+    if (cleaned.length === 2) {
+      secondsInputRef.current?.focus();
+    }
   };
 
   const handleSecondsChange = (text: string) => {
     const cleaned = text.replace(/[^0-9]/g, '').slice(0, 2); // Max 2 digits (0-59)
     setSecondsValue(cleaned);
     onSecondsChange(cleaned);
+    
+    // Blur seconds field when 2 digits are entered to move to next input
+    if (cleaned.length === 2) {
+      secondsInputRef.current?.blur();
+    }
   };
 
   return (
@@ -73,6 +85,7 @@ export const DurationInput: React.FC<DurationInputProps> = ({
         <Text style={styles.separator}>:</Text>
         <View style={styles.inputGroup}>
           <TextInput
+            ref={minutesInputRef}
             style={styles.input}
             value={minutesValue}
             onChangeText={handleMinutesChange}
@@ -91,6 +104,7 @@ export const DurationInput: React.FC<DurationInputProps> = ({
         <Text style={styles.separator}>:</Text>
         <View style={styles.inputGroup}>
           <TextInput
+            ref={secondsInputRef}
             style={styles.input}
             value={secondsValue}
             onChangeText={handleSecondsChange}

@@ -1,4 +1,4 @@
-import React, {useEffect, useState, useRef, ReactNode} from 'react';
+import React, {useEffect, useState, useRef, ReactNode, forwardRef, useImperativeHandle} from 'react';
 import {
   Modal,
   View,
@@ -25,6 +25,11 @@ interface BottomModalProps {
   headerRight?: ReactNode;
 }
 
+export interface BottomModalRef {
+  scrollTo: (options: {y: number; animated?: boolean}) => void;
+  scrollToEnd: (options?: {animated?: boolean}) => void;
+}
+
 /**
  * BottomModal - A standardized bottom sheet modal component
  * 
@@ -35,7 +40,7 @@ interface BottomModalProps {
  * - Scrollable content
  * - Backdrop dismiss
  */
-export const BottomModal: React.FC<BottomModalProps> = ({
+export const BottomModal = forwardRef<BottomModalRef, BottomModalProps>(({
   visible,
   onClose,
   title,
@@ -44,12 +49,22 @@ export const BottomModal: React.FC<BottomModalProps> = ({
   footer,
   maxHeight = '85%',
   headerRight,
-}) => {
+}, ref) => {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isClosing, setIsClosing] = useState(false);
   const insets = useSafeAreaInsets();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(300)).current;
+  const scrollViewRef = useRef<ScrollView>(null);
+  
+  useImperativeHandle(ref, () => ({
+    scrollTo: (options: {y: number; animated?: boolean}) => {
+      scrollViewRef.current?.scrollTo({ y: options.y, animated: options.animated !== false });
+    },
+    scrollToEnd: (options?: {animated?: boolean}) => {
+      scrollViewRef.current?.scrollToEnd({ animated: options?.animated !== false });
+    },
+  }));
 
 
   // Animation for modal opening
@@ -162,6 +177,7 @@ export const BottomModal: React.FC<BottomModalProps> = ({
           </View>
 
           <ScrollView
+            ref={scrollViewRef}
             style={styles.scrollView}
             contentContainerStyle={[
               styles.scrollContent,
@@ -181,7 +197,7 @@ export const BottomModal: React.FC<BottomModalProps> = ({
       </Animated.View>
     </Modal>
   );
-};
+});
 
 const styles = StyleSheet.create({
   overlay: {

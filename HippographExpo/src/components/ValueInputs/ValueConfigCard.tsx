@@ -30,6 +30,8 @@ interface ValueConfigCardProps {
   // Input mode (picker vs keyboard)
   inputMode?: 'picker' | 'keyboard';
   onInputModeToggle?: () => void;
+  // Error state
+  error?: boolean;
   // Value change handlers
   onDurationChange: (field: 'hours' | 'minutes' | 'seconds', value: string) => void;
   onUnitValueChange: (value: string) => void;
@@ -53,6 +55,7 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
   textValue,
   inputMode = 'picker',
   onInputModeToggle,
+  error = false,
   onDurationChange,
   onUnitValueChange,
   onRatingValueChange,
@@ -273,7 +276,10 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
 
   return (
     <View style={styles.valueConfigCardWrapper}>
-      <Card padding="md" style={styles.valueConfigCard}>
+      <Card padding="md" style={[
+        styles.valueConfigCard,
+        error && styles.valueConfigCardError
+      ]}>
         <View style={styles.valueConfigCardHeader}>
           <Text variant="label" style={styles.unitTypeLabel}>
             {getLabel()}
@@ -322,6 +328,13 @@ export const ValueConfigCard: React.FC<ValueConfigCardProps> = ({
         <View style={styles.valueConfigInput}>
           {renderValueInput()}
         </View>
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text variant="body" color="error" style={styles.errorText}>
+              This field is required
+            </Text>
+          </View>
+        )}
       </Card>
     </View>
   );
@@ -336,6 +349,9 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     borderWidth: 1,
     borderColor: theme.colors.border,
+  },
+  valueConfigCardError: {
+    borderColor: theme.colors.error || '#FF3B30',
   },
   valueConfigCardHeader: {
     flexDirection: 'row',
@@ -355,6 +371,12 @@ const styles = StyleSheet.create({
   },
   valueConfigInput: {
     // No marginTop - spacing comes from valueConfigCardHeader marginBottom
+  },
+  errorContainer: {
+    marginTop: theme.spacing.xs,
+  },
+  errorText: {
+    fontSize: theme.typography.fontSize.sm,
   },
   valueInput: {
     borderWidth: 1,

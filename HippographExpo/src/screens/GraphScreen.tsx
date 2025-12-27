@@ -2,11 +2,26 @@ import React, {useState, useEffect, useRef} from 'react';
 import {View, StyleSheet, Dimensions, ScrollView, TouchableOpacity, Modal, TextInput, FlatList, Alert} from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
+import LottieView from 'lottie-react-native';
 import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
-import {Event, EventType, Graph, DateRangePreset} from '../types';
+import {Event, EventType, Graph, DateRangePreset, DataSelection, UnitType, SpecificUnit} from '../types';
 import {EditIcon} from '../components/EditIcon';
+import {PlusIcon} from '../components/PlusIcon';
+import {DeleteIcon} from '../components/DeleteIcon';
 import EventTypeFilterModal from '../components/EventTypeFilterModal';
+import DataSelectionModal from '../components/DataSelectionModal';
+import LineGraph from '../components/LineGraph';
+import ScatterGraph from '../components/ScatterGraph';
+import MatrixGraph from '../components/MatrixGraph';
+import {getShortUnitLabel, SPECIFIC_UNITS} from '../constants/unitConstants';
+import {
+  DAY_OF_WEEK_CONFIG_ID,
+  TIME_OF_DAY_CONFIG_ID,
+  getDayOfWeek,
+  getTimeOfDay,
+  getAllDaysOfWeek,
+} from '../constants/specialValueConfigs';
 
 const screenWidth = Dimensions.get('window').width;
 
@@ -19,14 +34,673 @@ interface DataPoint {
   unitValue?: number; // Average unit value for this day (for line graph)
 }
 
+// New data structures for different chart types
+interface ScatterDataPoint {
+  x: number;
+  y: number;
+  event: Event;
+  timestamp: number;
+}
+
+interface BarChartDataPoint {
+  category: string;
+  average: number;
+  count: number;
+  color?: string;
+}
+
+interface MatrixDataPoint {
+  category1: string;
+  category2: string;
+  count: number;
+}
+
+interface SummaryDataPoint {
+  category: string;
+  count: number;
+  percentage: number;
+  color?: string;
+}
+
+// Helper function to convert values from base unit to display unit
+const convertToDisplayUnit = (value: number, unitType: UnitType | undefined, specificUnit: SpecificUnit | undefined): number => {
+  if (!unitType || !specificUnit) return value;
+  
+  if (unitType === 'distance') {
+    // Distance is stored in cm, convert to display unit
+    if (specificUnit === 'km') return value / 100000;
+    else if (specificUnit === 'metres') return value / 100;
+    else if (specificUnit === 'inches') return value / 2.54;
+    else if (specificUnit === 'feet') return value / 30.48;
+    else if (specificUnit === 'miles') return value / 160934.4;
+    return value; // cm, return as-is
+  } else if (unitType === 'weight') {
+    // Weight is stored in kg, convert to display unit
+    if (specificUnit === 'pounds') return value * 2.20462;
+    return value; // kg, return as-is
+  } else if (unitType === 'volume') {
+    // Volume is stored in ml, convert to display unit
+    if (specificUnit === 'litres') return value / 1000;
+    if (specificUnit === 'cup') return value / 236.588;
+    if (specificUnit === 'unit') return value; // unit, return as-is (stored as whole number)
+    return value; // ml, return as-is
+  }
+  
+  // For other unit types (duration, measurements, height, speed), values are already in the correct unit
+  return value;
+};
+
+// Helper functions for data extraction
+const extractNumericValue = (event: Event, selection: DataSelection, eventTypes: EventType[]): number | null => {
+  if (!selection.valueConfigId) {
+    // Parent event type - no numeric value
+    return null;
+  }
+  
+  // Handle special time of day config
+  if (selection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
+    return getTimeOfDay(event.timestamp);
+  }
+  
+  const eventType = eventTypes.find(t => t.id === event.typeId);
+  if (!eventType) return null;
+  
+  const valueConfig = eventType.valueConfigs?.find(c => c.id === selection.valueConfigId);
+  if (!valueConfig) return null;
+  
+  // Get value from event.values
+  if (event.values && event.values[selection.valueConfigId] !== undefined) {
+    const value = event.values[selection.valueConfigId];
+    if (typeof value === 'number') {
+      // Convert from base unit to display unit
+      return convertToDisplayUnit(value, valueConfig.unitType, valueConfig.specificUnit);
+    }
+  }
+  
+  return null;
+};
+
+const extractCategoricalValue = (event: Event, selection: DataSelection, eventTypes: EventType[]): string[] => {
+  if (!selection.valueConfigId) {
+    // Parent event type - return event type name
+    const eventType = eventTypes.find(t => t.id === event.typeId);
+    return eventType ? [eventType.name] : [];
+  }
+  
+  // Handle special day of week config
+  if (selection.valueConfigId === DAY_OF_WEEK_CONFIG_ID) {
+    return [getDayOfWeek(event.timestamp)];
+  }
+  
+  const eventType = eventTypes.find(t => t.id === event.typeId);
+  if (!eventType) return [];
+  
+  const valueConfig = eventType.valueConfigs?.find(c => c.id === selection.valueConfigId);
+  if (!valueConfig) return [];
+  
+  // Get value from event.values
+  if (event.values && event.values[selection.valueConfigId] !== undefined) {
+    const value = event.values[selection.valueConfigId];
+    
+    // Handle multi-select (array of strings)
+    if (Array.isArray(value)) {
+      return value;
+    }
+    
+    // Handle rating, traffic lights, single select
+    if (typeof value === 'string') {
+      return [value];
+    }
+    
+    if (typeof value === 'number') {
+      // For ratings, convert number to string
+      return [value.toString()];
+    }
+  }
+  
+  return [];
+};
+
+const getEventsForSelection = (events: Event[], selection: DataSelection): Event[] => {
+  if (!selection.valueConfigId) {
+    // Parent event type - filter by event type
+    return events.filter(e => e.typeId === selection.eventTypeId);
+  }
+  
+  // Special configs are always available (derived from timestamp)
+  if (selection.valueConfigId === DAY_OF_WEEK_CONFIG_ID || selection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
+    return events.filter(e => e.typeId === selection.eventTypeId);
+  }
+  
+  // Value config - filter by event type and check if value exists
+  return events.filter(e => {
+    if (e.typeId !== selection.eventTypeId) return false;
+    if (!e.values) return false;
+    return e.values[selection.valueConfigId!] !== undefined;
+  });
+};
+
+// Data processing functions for different chart types
+const processScatterData = (
+  events: Event[],
+  selection1: DataSelection,
+  selection2: DataSelection,
+  eventTypes: EventType[]
+): ScatterDataPoint[] => {
+  const scatterPoints: ScatterDataPoint[] = [];
+  
+  // Find events that have both values
+  events.forEach(event => {
+    const xValue = extractNumericValue(event, selection1, eventTypes);
+    const yValue = extractNumericValue(event, selection2, eventTypes);
+    
+    if (xValue !== null && yValue !== null) {
+      scatterPoints.push({
+        x: xValue,
+        y: yValue,
+        event,
+        timestamp: event.timestamp,
+      });
+    }
+  });
+  
+  return scatterPoints;
+};
+
+const getAllPossibleCategories = (categoricalSelection: DataSelection, eventTypes: EventType[]): string[] => {
+  if (!categoricalSelection.valueConfigId) {
+    // Parent event type - return empty array (can't determine all possible categories)
+    return [];
+  }
+  
+  // Handle special day of week config
+  if (categoricalSelection.valueConfigId === DAY_OF_WEEK_CONFIG_ID) {
+    return getAllDaysOfWeek();
+  }
+  
+  const eventType = eventTypes.find(t => t.id === categoricalSelection.eventTypeId);
+  if (!eventType) return [];
+  
+  const valueConfig = eventType.valueConfigs?.find(c => c.id === categoricalSelection.valueConfigId);
+  if (!valueConfig) return [];
+  
+  // Get all possible categories based on value config type
+  if (valueConfig.valueType === 'rating') {
+    if (valueConfig.ratingSubType === 'stars') {
+      return ['1', '2', '3', '4', '5'];
+    } else if (valueConfig.ratingSubType === 'numbers') {
+      return ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    } else if (valueConfig.ratingSubType === 'levels') {
+      return ['very_low', 'low', 'medium', 'high', 'very_high'];
+    }
+  } else if (valueConfig.valueType === 'traffic_lights') {
+    return ['red', 'amber', 'green'];
+  } else if (valueConfig.valueType === 'custom' && valueConfig.customValueConfig?.options) {
+    return valueConfig.customValueConfig.options.map(opt => opt.label);
+  }
+  
+  return [];
+};
+
+const processBarChartData = (
+  events: Event[],
+  numericSelection: DataSelection,
+  categoricalSelection: DataSelection,
+  eventTypes: EventType[]
+): BarChartDataPoint[] => {
+  // Get all possible categories
+  const allPossibleCategories = getAllPossibleCategories(categoricalSelection, eventTypes);
+  
+  // Filter events to only those matching numeric or categorical selections
+  const relevantEvents = events.filter(event => {
+    // Check if event matches numeric selection
+    const matchesNumeric = numericSelection.eventTypeId === event.typeId && 
+      extractNumericValue(event, numericSelection, eventTypes) !== null;
+    
+    // Check if event matches categorical selection  
+    const matchesCategorical = categoricalSelection.eventTypeId === event.typeId &&
+      extractCategoricalValue(event, categoricalSelection, eventTypes).length > 0;
+    
+    return matchesNumeric || matchesCategorical;
+  });
+  
+  // Group events by day (timestamp normalized to start of day)
+  const eventsByDay: {[dayKey: string]: Event[]} = {};
+  
+  relevantEvents.forEach(event => {
+    const dayStart = new Date(event.timestamp);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayKey = dayStart.getTime().toString();
+    
+    if (!eventsByDay[dayKey]) {
+      eventsByDay[dayKey] = [];
+    }
+    eventsByDay[dayKey].push(event);
+  });
+  
+  // For each category, store daily averages
+  const categoryDailyAverages: {[category: string]: number[]} = {};
+  const categoryColors: {[category: string]: string} = {};
+  
+  // Initialize all possible categories with empty arrays
+  allPossibleCategories.forEach(category => {
+    categoryDailyAverages[category] = [];
+  });
+  
+  // Get color from categorical event type
+  const categoricalEventType = eventTypes.find(t => t.id === categoricalSelection.eventTypeId);
+  const defaultColor = categoricalEventType?.color;
+  
+  // Process each day
+  Object.values(eventsByDay).forEach(dayEvents => {
+    // Get all numeric values from events matching numeric selection (can be from different event types)
+    const numericValues: number[] = [];
+    dayEvents.forEach(event => {
+      const numericValue = extractNumericValue(event, numericSelection, eventTypes);
+      if (numericValue !== null) {
+        numericValues.push(numericValue);
+      }
+    });
+    
+    // Get all categorical values from events matching categorical selection (can be from different event types)
+    const categoricalValues = new Set<string>();
+    dayEvents.forEach(event => {
+      const categories = extractCategoricalValue(event, categoricalSelection, eventTypes);
+      categories.forEach(cat => categoricalValues.add(cat));
+    });
+    
+    // Only process days where BOTH numeric and categorical values exist
+    if (numericValues.length > 0 && categoricalValues.size > 0) {
+      // Calculate daily average of numeric values for this day
+      const dailyAverage = numericValues.reduce((sum, val) => sum + val, 0) / numericValues.length;
+      
+      // Add this daily average to each category found on this day
+      categoricalValues.forEach(category => {
+        if (!categoryDailyAverages[category]) {
+          categoryDailyAverages[category] = [];
+        }
+        categoryDailyAverages[category].push(dailyAverage);
+        
+        // Set color if not already set
+        if (!categoryColors[category] && defaultColor) {
+          categoryColors[category] = defaultColor;
+        }
+      });
+    }
+  });
+  
+  // Helper function to sort categories
+  const sortCategories = (a: string, b: string): number => {
+    // Try to parse as numbers first
+    const aNum = parseFloat(a);
+    const bNum = parseFloat(b);
+    
+    if (!isNaN(aNum) && !isNaN(bNum)) {
+      return aNum - bNum; // Numeric sort
+    }
+    
+    // For days of week, use Monday-Sunday order
+    const dayOrder: {[key: string]: number} = {
+      'Monday': 1,
+      'Tuesday': 2,
+      'Wednesday': 3,
+      'Thursday': 4,
+      'Friday': 5,
+      'Saturday': 6,
+      'Sunday': 7,
+    };
+    
+    if (dayOrder[a] !== undefined && dayOrder[b] !== undefined) {
+      return dayOrder[a] - dayOrder[b];
+    }
+    
+    // For levels, use predefined order
+    const levelOrder: {[key: string]: number} = {
+      'very_low': 1,
+      'low': 2,
+      'medium': 3,
+      'high': 4,
+      'very_high': 5,
+    };
+    
+    if (levelOrder[a] !== undefined && levelOrder[b] !== undefined) {
+      return levelOrder[a] - levelOrder[b];
+    }
+    
+    // For traffic lights, use predefined order
+    const trafficLightOrder: {[key: string]: number} = {
+      'red': 1,
+      'amber': 2,
+      'green': 3,
+    };
+    
+    if (trafficLightOrder[a] !== undefined && trafficLightOrder[b] !== undefined) {
+      return trafficLightOrder[a] - trafficLightOrder[b];
+    }
+    
+    // Default to alphabetical
+    return a.localeCompare(b);
+  };
+  
+  // Use all possible categories, sorted in order
+  const sortedCategories = allPossibleCategories.length > 0 
+    ? [...allPossibleCategories].sort(sortCategories)
+    : Object.keys(categoryDailyAverages).sort(sortCategories);
+  
+  // Calculate average of daily averages for each category (including empty ones)
+  return sortedCategories.map(category => {
+    const dailyAverages = categoryDailyAverages[category] || [];
+    return {
+      category,
+      average: dailyAverages.length > 0 
+        ? dailyAverages.reduce((sum, val) => sum + val, 0) / dailyAverages.length 
+        : 0,
+      count: dailyAverages.length, // Number of days with this category
+      color: categoryColors[category] || defaultColor,
+    };
+  });
+};
+
+const processMatrixData = (
+  events: Event[],
+  selection1: DataSelection,
+  selection2: DataSelection,
+  eventTypes: EventType[]
+): MatrixDataPoint[] => {
+  const matrixMap: {[key: string]: number} = {};
+  
+  // Get all possible categories for both selections
+  const allCategories1 = getAllPossibleCategories(selection1, eventTypes);
+  const allCategories2 = getAllPossibleCategories(selection2, eventTypes);
+  
+  // Filter events for each selection
+  const events1 = getEventsForSelection(events, selection1);
+  const events2 = getEventsForSelection(events, selection2);
+  
+  // Group events by day (timestamp normalized to start of day)
+  const events1ByDay: {[dayKey: string]: Event[]} = {};
+  const events2ByDay: {[dayKey: string]: Event[]} = {};
+  
+  events1.forEach(event => {
+    const dayStart = new Date(event.timestamp);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayKey = dayStart.getTime().toString();
+    if (!events1ByDay[dayKey]) {
+      events1ByDay[dayKey] = [];
+    }
+    events1ByDay[dayKey].push(event);
+  });
+  
+  events2.forEach(event => {
+    const dayStart = new Date(event.timestamp);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayKey = dayStart.getTime().toString();
+    if (!events2ByDay[dayKey]) {
+      events2ByDay[dayKey] = [];
+    }
+    events2ByDay[dayKey].push(event);
+  });
+  
+  // Find days where both event types have data
+  const commonDays = Object.keys(events1ByDay).filter(dayKey => events2ByDay[dayKey]);
+  
+  // For each common day, create matrix entries for all combinations
+  commonDays.forEach(dayKey => {
+    const dayEvents1 = events1ByDay[dayKey];
+    const dayEvents2 = events2ByDay[dayKey];
+    
+    // Get all categories from selection1 events on this day
+    const categories1Set = new Set<string>();
+    dayEvents1.forEach(event => {
+      const categories = extractCategoricalValue(event, selection1, eventTypes);
+      categories.forEach(cat => categories1Set.add(cat));
+    });
+    
+    // Get all categories from selection2 events on this day
+    const categories2Set = new Set<string>();
+    dayEvents2.forEach(event => {
+      const categories = extractCategoricalValue(event, selection2, eventTypes);
+      categories.forEach(cat => categories2Set.add(cat));
+    });
+    
+    // Create matrix entries for all combinations on this day
+    categories1Set.forEach(cat1 => {
+      categories2Set.forEach(cat2 => {
+        const key = `${cat1}|||${cat2}`;
+        matrixMap[key] = (matrixMap[key] || 0) + 1;
+      });
+    });
+  });
+  
+  // Initialize all possible combinations with 0 if they don't exist
+  if (allCategories1.length > 0 && allCategories2.length > 0) {
+    allCategories1.forEach(cat1 => {
+      allCategories2.forEach(cat2 => {
+        const key = `${cat1}|||${cat2}`;
+        if (!(key in matrixMap)) {
+          matrixMap[key] = 0;
+        }
+      });
+    });
+  }
+  
+  // Convert to array
+  return Object.entries(matrixMap).map(([key, count]) => {
+    const [category1, category2] = key.split('|||');
+    return {category1, category2, count};
+  });
+};
+
+const processEventSummaryBarChartData = (
+  events: Event[],
+  selection: DataSelection,
+  eventTypes: EventType[]
+): BarChartDataPoint[] => {
+  // Filter events to only include those matching the selection
+  const filteredEvents = getEventsForSelection(events, selection);
+  
+  // Get all possible categories
+  const allPossibleCategories = getAllPossibleCategories(selection, eventTypes);
+  
+  const categoryMap: {[category: string]: {count: number; color?: string}} = {};
+  
+  filteredEvents.forEach(event => {
+    const categories = extractCategoricalValue(event, selection, eventTypes);
+    
+    categories.forEach(category => {
+      if (!categoryMap[category]) {
+        categoryMap[category] = {count: 0};
+        
+        // Try to get color from event type
+        const eventType = eventTypes.find(t => t.id === selection.eventTypeId);
+        if (eventType) {
+          categoryMap[category].color = eventType.color;
+        }
+      }
+      categoryMap[category].count += 1;
+    });
+  });
+  
+  // Helper function to sort categories
+  const sortCategories = (a: string, b: string): number => {
+    // Try to parse as numbers first
+    const aNum = parseFloat(a);
+    const bNum = parseFloat(b);
+    
+    if (!isNaN(aNum) && !isNaN(bNum)) {
+      return aNum - bNum; // Numeric sort
+    }
+    
+    // For days of week, use Monday-Sunday order
+    const dayOrder: {[key: string]: number} = {
+      'Monday': 1,
+      'Tuesday': 2,
+      'Wednesday': 3,
+      'Thursday': 4,
+      'Friday': 5,
+      'Saturday': 6,
+      'Sunday': 7,
+    };
+    
+    if (dayOrder[a] !== undefined && dayOrder[b] !== undefined) {
+      return dayOrder[a] - dayOrder[b];
+    }
+    
+    // For levels, use predefined order
+    const levelOrder: {[key: string]: number} = {
+      'very_low': 1,
+      'low': 2,
+      'medium': 3,
+      'high': 4,
+      'very_high': 5,
+    };
+    
+    if (levelOrder[a] !== undefined && levelOrder[b] !== undefined) {
+      return levelOrder[a] - levelOrder[b];
+    }
+    
+    // For traffic lights, use predefined order
+    const trafficLightOrder: {[key: string]: number} = {
+      'red': 1,
+      'amber': 2,
+      'green': 3,
+    };
+    
+    if (trafficLightOrder[a] !== undefined && trafficLightOrder[b] !== undefined) {
+      return trafficLightOrder[a] - trafficLightOrder[b];
+    }
+    
+    // Default to alphabetical
+    return a.localeCompare(b);
+  };
+  
+  // Use all possible categories, sorted in order
+  const sortedCategories = allPossibleCategories.length > 0 
+    ? [...allPossibleCategories].sort(sortCategories)
+    : Object.keys(categoryMap).sort(sortCategories);
+  
+  // Get color from event type
+  const eventType = eventTypes.find(t => t.id === selection.eventTypeId);
+  const defaultColor = eventType?.color;
+  
+  // Convert to bar chart format with counts
+  return sortedCategories.map(category => {
+    const data = categoryMap[category] || {count: 0};
+    return {
+      category,
+      average: data.count, // Use count as the "average" value for bar chart
+      count: data.count,
+      color: data.color || defaultColor,
+    };
+  });
+};
+
+const processSummaryData = (
+  events: Event[],
+  selection: DataSelection,
+  eventTypes: EventType[]
+): SummaryDataPoint[] => {
+  // Filter events to only include those matching the selection
+  const filteredEvents = getEventsForSelection(events, selection);
+  
+  const categoryMap: {[category: string]: {count: number; color?: string}} = {};
+  
+  filteredEvents.forEach(event => {
+    const categories = extractCategoricalValue(event, selection, eventTypes);
+    
+    categories.forEach(category => {
+      if (!categoryMap[category]) {
+        categoryMap[category] = {count: 0};
+        
+        // Try to get color from event type
+        if (!selection.valueConfigId) {
+          const eventType = eventTypes.find(t => t.id === event.typeId);
+          if (eventType) {
+            categoryMap[category].color = eventType.color;
+          }
+        }
+      }
+      categoryMap[category].count += 1;
+    });
+  });
+  
+  const totalCount = Object.values(categoryMap).reduce((sum, data) => sum + data.count, 0);
+  
+  // Convert to array and calculate percentages
+  return Object.entries(categoryMap).map(([category, data]) => ({
+    category,
+    count: data.count,
+    percentage: totalCount > 0 ? (data.count / totalCount) * 100 : 0,
+    color: data.color,
+  })).sort((a, b) => b.count - a.count); // Sort by count descending
+};
+
+// Generate graph name from data selections
+const generateGraphName = (
+  dataSelection1?: DataSelection,
+  dataSelection2?: DataSelection,
+  eventTypes?: EventType[],
+  fallbackIndex?: number
+): string => {
+  const parts: string[] = [];
+  
+  if (dataSelection1) {
+    // Format: "EventType: ValueConfig" or just "EventType" if no value config
+    if (dataSelection1.valueConfigId && eventTypes) {
+      const eventType = eventTypes.find(t => t.id === dataSelection1.eventTypeId);
+      const valueConfig = eventType?.valueConfigs?.find(c => c.id === dataSelection1.valueConfigId);
+      if (eventType && valueConfig) {
+        parts.push(`${eventType.name}: ${valueConfig.label}`);
+      } else {
+        // Fallback to label if event type not found
+        parts.push(dataSelection1.label);
+      }
+    } else {
+      // No value config, just event type name
+      parts.push(dataSelection1.label);
+    }
+  }
+  
+  if (dataSelection2) {
+    // Format: "EventType: ValueConfig" or just "EventType" if no value config
+    if (dataSelection2.valueConfigId && eventTypes) {
+      const eventType = eventTypes.find(t => t.id === dataSelection2.eventTypeId);
+      const valueConfig = eventType?.valueConfigs?.find(c => c.id === dataSelection2.valueConfigId);
+      if (eventType && valueConfig) {
+        parts.push(`${eventType.name}: ${valueConfig.label}`);
+      } else {
+        // Fallback to label if event type not found
+        parts.push(dataSelection2.label);
+      }
+    } else {
+      // No value config, just event type name
+      parts.push(dataSelection2.label);
+    }
+  }
+  
+  if (parts.length > 0) {
+    return parts.join(' vs. ');
+  }
+  
+  // Fallback to default name
+  return fallbackIndex !== undefined ? `Hippograph ${fallbackIndex}` : 'Hippograph';
+};
+
 const GraphScreen = () => {
   const [graphs, setGraphs] = useState<Graph[]>([]);
   const [selectedGraphId, setSelectedGraphId] = useState<string | null>(null);
-  const [data, setData] = useState<DataPoint[]>([]);
+  const [data, setData] = useState<DataPoint[]>([]); // Legacy data for bar charts
+  const [scatterData, setScatterData] = useState<ScatterDataPoint[]>([]);
+  const [barChartData, setBarChartData] = useState<BarChartDataPoint[]>([]);
+  const [matrixData, setMatrixData] = useState<MatrixDataPoint[]>([]);
+  const [summaryData, setSummaryData] = useState<SummaryDataPoint[]>([]);
+  const [chartType, setChartType] = useState<'scatter' | 'bar' | 'matrix' | 'summary' | 'line' | 'legacy' | null>(null);
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
+  const [events, setEvents] = useState<Event[]>([]);
   const [totalEvents, setTotalEvents] = useState(0);
   const [showPresetMenu, setShowPresetMenu] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showDataSelectionModal, setShowDataSelectionModal] = useState(false);
   const [showGraphSelector, setShowGraphSelector] = useState(false);
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -34,6 +708,7 @@ const GraphScreen = () => {
   const nameInputRef = useRef<TextInput>(null);
   const flatListRef = useRef<FlatList>(null);
   const dataCacheRef = useRef<{[graphId: string]: DataPoint[]}>({}); // Cache data per graph
+  const cogAnimationRefs = useRef<Map<string, LottieView | null>>(new Map());
 
   const selectedGraph = graphs.find(g => g.id === selectedGraphId);
   const selectedGraphIndex = graphs.findIndex(g => g.id === selectedGraphId);
@@ -92,7 +767,7 @@ const GraphScreen = () => {
         const defaultGraph: Graph = {
           id: Date.now().toString(),
           name: 'My first Hippograph',
-          dateRangePreset: '7days',
+          dateRangePreset: 'all',
           visibleEventTypeIds: defaultVisibleIds,
           createdAt: Date.now(),
           updatedAt: Date.now(),
@@ -101,8 +776,15 @@ const GraphScreen = () => {
         setGraphs([defaultGraph]);
         setSelectedGraphId(defaultGraph.id);
       } else {
-        setGraphs(savedGraphs);
-        setSelectedGraphId(savedGraphs[0].id);
+        // Migrate old graphs to new structure if needed
+        const migratedGraphs = savedGraphs.map(graph => {
+          // If graph doesn't have dataSelection1 but has visibleEventTypeIds, it's a legacy graph
+          // No automatic migration - keep them as-is so they continue to work in legacy mode
+          // User can manually convert by using the data selection modal
+          return graph;
+        });
+        setGraphs(migratedGraphs);
+        setSelectedGraphId(migratedGraphs[0].id);
       }
     } catch (error) {
       console.error('Error loading graphs:', error);
@@ -120,19 +802,13 @@ const GraphScreen = () => {
 
   const createNewGraph = async () => {
     try {
-      // Get enabled event types (currently toggled on)
-      const enabledTypeIds = await StorageService.getEnabledEventTypes();
-      
-      // Use enabled types if available, otherwise use all event types
-      const defaultVisibleIds = enabledTypeIds && enabledTypeIds.length > 0 
-        ? enabledTypeIds 
-        : eventTypes.map(t => t.id);
-      
+      // Create new graph with new data selection system
       const newGraph: Graph = {
         id: Date.now().toString(),
-        name: `Hippograph ${graphs.length + 1}`,
-        dateRangePreset: '7days',
-        visibleEventTypeIds: defaultVisibleIds,
+        name: generateGraphName(undefined, undefined, eventTypes, graphs.length + 1),
+        dateRangePreset: 'all',
+        dataSelection1: undefined,
+        dataSelection2: undefined,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -140,6 +816,8 @@ const GraphScreen = () => {
       setGraphs(prev => [...prev, newGraph]);
       setSelectedGraphId(newGraph.id);
       setShowGraphSelector(false);
+      // Open data selection modal for the new graph
+      setTimeout(() => setShowDataSelectionModal(true), 300);
     } catch (error) {
       console.error('Error creating graph:', error);
     }
@@ -191,20 +869,70 @@ const GraphScreen = () => {
     if (!selectedGraph) return;
     
     try {
-      const events = await StorageService.getEvents();
+      const allEvents = await StorageService.getEvents();
       const types = await StorageService.getEventTypes();
       setEventTypes(types);
+      setEvents(allEvents);
+      setTotalEvents(allEvents.length);
 
       // Get date range based on selection
       const days = getDaysForDateRange();
-      const processedData = processEventsData(events, days);
       
-      // Cache data for this graph
-      dataCacheRef.current[selectedGraph.id] = processedData;
-      
-      // Always set data, even if empty, to ensure component knows data was loaded
-      setData(processedData);
-      setTotalEvents(events.length);
+      // Filter events by date range
+      const startDate = days.length > 0 ? days[0].getTime() : 0;
+      const endDate = days.length > 0 ? days[days.length - 1].getTime() + 24 * 60 * 60 * 1000 : Date.now();
+      const events = allEvents.filter(e => e.timestamp >= startDate && e.timestamp < endDate);
+
+      const {dataSelection1, dataSelection2} = selectedGraph;
+
+      // Determine chart type and process data
+      if (dataSelection1 && dataSelection2) {
+        // Two selections
+        if (dataSelection1.dataType === 'numeric' && dataSelection2.dataType === 'numeric') {
+          // Scatter plot
+          const scatter = processScatterData(events, dataSelection1, dataSelection2, types);
+          setScatterData(scatter);
+          setChartType('scatter');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        } else if (
+          (dataSelection1.dataType === 'numeric' && dataSelection2.dataType === 'categorical') ||
+          (dataSelection1.dataType === 'categorical' && dataSelection2.dataType === 'numeric')
+        ) {
+          // Bar chart (numeric + categorical)
+          const numericSel = dataSelection1.dataType === 'numeric' ? dataSelection1 : dataSelection2;
+          const categoricalSel = dataSelection1.dataType === 'categorical' ? dataSelection1 : dataSelection2;
+          const bars = processBarChartData(events, numericSel, categoricalSel, types);
+          setBarChartData(bars);
+          setChartType('bar');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        } else {
+          // Matrix chart (2 categorical)
+          const matrix = processMatrixData(events, dataSelection1, dataSelection2, types);
+          setMatrixData(matrix);
+          setChartType('matrix');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        }
+      } else if (dataSelection1) {
+        // Single selection
+        if (dataSelection1.dataType === 'numeric') {
+          // Line graph
+          const processedData = processEventsData(events, days, dataSelection1, types);
+          setData(processedData);
+          setChartType('line');
+          dataCacheRef.current[selectedGraph.id] = processedData;
+        } else {
+          // Event summary - show as bar chart with counts
+          const barData = processEventSummaryBarChartData(events, dataSelection1, types);
+          setBarChartData(barData);
+          setChartType('bar');
+          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+        }
+      } else {
+        // No data selections - show empty state instead of falling back to legacy mode
+        setChartType(null);
+        setData([]);
+        dataCacheRef.current[selectedGraph.id] = [];
+      }
     } catch (error) {
       console.error('Error loading graph data:', error);
     }
@@ -232,7 +960,7 @@ const GraphScreen = () => {
         numDays = 365; // Max 1 year
         break;
       default:
-        numDays = 7;
+        numDays = 90;
     }
     
     // Get the offset for this graph (default to 0 if not set)
@@ -303,22 +1031,34 @@ const GraphScreen = () => {
     return '';
   };
 
-  const processEventsData = (events: Event[], days: Date[]): DataPoint[] => {
+  const processEventsData = (events: Event[], days: Date[], dataSelection?: DataSelection, types?: EventType[]): DataPoint[] => {
     if (!selectedGraph) return [];
     
-    // Filter events by visible event types
-    const filteredEvents = selectedGraph.visibleEventTypeIds.length > 0 
-      ? events.filter(e => selectedGraph.visibleEventTypeIds.includes(e.typeId))
-      : events;
+    const eventTypesArray = types || eventTypes;
     
-    // Get selected unit value config if any
-    const selectedUnitValue = selectedGraph.selectedUnitValue;
-    const selectedEventType = selectedUnitValue 
-      ? eventTypes.find(t => t.id === selectedUnitValue.eventTypeId)
-      : null;
-    const selectedValueConfig = selectedUnitValue && selectedEventType
-      ? selectedEventType.valueConfigs?.find(c => c.id === selectedUnitValue.valueConfigId)
-      : null;
+    // Filter events by selection (new mode) or visible event types (legacy mode)
+    let filteredEvents = events;
+    if (dataSelection) {
+      // New mode - filter events matching the data selection
+      filteredEvents = getEventsForSelection(events, dataSelection);
+    } else if (selectedGraph.visibleEventTypeIds && selectedGraph.visibleEventTypeIds.length > 0) {
+      // Legacy mode - filter by visible event types
+      filteredEvents = events.filter(e => selectedGraph.visibleEventTypeIds!.includes(e.typeId));
+    }
+    
+    // Get unit value info from either dataSelection (new) or selectedUnitValue (legacy)
+    let unitValueEventTypeId: string | undefined;
+    let unitValueConfigId: string | undefined;
+    
+    if (dataSelection && dataSelection.valueConfigId) {
+      // New mode - single numeric selection
+      unitValueEventTypeId = dataSelection.eventTypeId;
+      unitValueConfigId = dataSelection.valueConfigId;
+    } else if (selectedGraph.selectedUnitValue) {
+      // Legacy mode
+      unitValueEventTypeId = selectedGraph.selectedUnitValue.eventTypeId;
+      unitValueConfigId = selectedGraph.selectedUnitValue.valueConfigId;
+    }
     
     return days.map((day, index) => {
       const dayStart = day.getTime();
@@ -339,28 +1079,43 @@ const GraphScreen = () => {
       // Note: Unit values are calculated from ALL events, not just visible ones
       // This allows the line graph to work independently of event type visibility
       let unitValue: number | undefined;
-      if (selectedUnitValue && selectedValueConfig) {
+      if (unitValueEventTypeId && unitValueConfigId) {
         // Filter ALL events for this day (not just visible ones)
         const allDayEvents = events.filter(
           e => e.timestamp >= dayStart && e.timestamp < dayEnd,
         );
         
         // Filter events matching the selected event type
-        const matchingEvents = allDayEvents.filter(e => e.typeId === selectedUnitValue.eventTypeId);
+        const matchingEvents = allDayEvents.filter(e => e.typeId === unitValueEventTypeId);
         
         if (matchingEvents.length > 0) {
-          // Extract unit values from matching events
+          // Extract unit values from matching events and convert to display units
           const values: number[] = [];
           matchingEvents.forEach(event => {
-            if (event.values && event.values[selectedUnitValue.valueConfigId] !== undefined) {
-              const val = event.values[selectedUnitValue.valueConfigId];
+            if (dataSelection && dataSelection.valueConfigId) {
+              // New mode - use extractNumericValue which handles unit conversion
+              const convertedValue = extractNumericValue(event, dataSelection, eventTypesArray);
+              if (convertedValue !== null) {
+                values.push(convertedValue);
+              }
+            } else if (event.values && event.values[unitValueConfigId!] !== undefined) {
+              // Legacy mode - extract and convert manually
+              const val = event.values[unitValueConfigId!];
               // Skip array values (multi-select), only handle single values
               if (Array.isArray(val)) return;
               const numVal = typeof val === 'string' ? parseFloat(val) : val;
               if (typeof numVal === 'number' && !isNaN(numVal) && numVal !== null && numVal !== undefined) {
-                values.push(numVal);
+                // Convert to display unit
+                const eventType = eventTypesArray.find(t => t.id === event.typeId);
+                const valueConfig = eventType?.valueConfigs?.find(c => c.id === unitValueConfigId);
+                if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
+                  const convertedVal = convertToDisplayUnit(numVal, valueConfig.unitType, valueConfig.specificUnit);
+                  values.push(convertedVal);
+                } else {
+                  values.push(numVal);
+                }
               }
-            } else if (event.typeId === selectedUnitValue.eventTypeId && event.value !== undefined) {
+            } else if (event.typeId === unitValueEventTypeId && event.value !== undefined) {
               // Legacy single value support
               const numVal = typeof event.value === 'string' ? parseFloat(event.value) : event.value;
               if (!isNaN(numVal) && numVal !== null && numVal !== undefined) {
@@ -403,7 +1158,7 @@ const GraphScreen = () => {
   };
 
   const toggleEventTypeVisibility = (typeId: string) => {
-    if (!selectedGraph) return;
+    if (!selectedGraph || !selectedGraph.visibleEventTypeIds) return;
     
     // Toggle visibility independently of unit value selection
     const newVisible = selectedGraph.visibleEventTypeIds.includes(typeId)
@@ -466,6 +1221,7 @@ const GraphScreen = () => {
       case '90days':
         return '90 days';
       case 'all':
+        return 'All time';
       default:
         return '7 days';
     }
@@ -480,6 +1236,17 @@ const GraphScreen = () => {
     setIsEditingName(false);
   };
 
+  const handleDataSelectionsChange = (selection1?: DataSelection, selection2?: DataSelection) => {
+    if (!selectedGraph) return;
+    // Generate new name based on selections
+    const newName = generateGraphName(selection1, selection2, eventTypes);
+    updateGraph({
+      dataSelection1: selection1,
+      dataSelection2: selection2,
+      name: newName,
+    });
+  };
+
   const getPresetLabelForGraph = (g: Graph): string => {
     switch (g.dateRangePreset) {
       case '7days':
@@ -489,9 +1256,243 @@ const GraphScreen = () => {
       case '90days':
         return '90 days';
       case 'all':
+        return 'All time';
       default:
         return '7 days';
     }
+  };
+
+  const renderBarChart = (data: BarChartDataPoint[], graph: Graph) => {
+    if (data.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text variant="body" color="textSecondary">No data for selected combination</Text>
+        </View>
+      );
+    }
+
+    // Check if this is an event summary (single categorical selection with no numeric)
+    const isEventSummary = !graph.dataSelection2 && graph.dataSelection1?.dataType === 'categorical';
+    
+    // Get unit label for y-axis title
+    let unitLabelForTitle = '';
+    const numericSelection = (graph.dataSelection1?.dataType === 'numeric' ? graph.dataSelection1 : graph.dataSelection2) || 
+                            (graph.dataSelection2?.dataType === 'numeric' ? graph.dataSelection2 : graph.dataSelection1);
+    const categoricalSelection = (graph.dataSelection1?.dataType === 'categorical' ? graph.dataSelection1 : graph.dataSelection2) ||
+                                 (graph.dataSelection2?.dataType === 'categorical' ? graph.dataSelection2 : graph.dataSelection1);
+    
+    // Check if numeric selection is time of day
+    const isTimeOfDay = numericSelection?.valueConfigId === TIME_OF_DAY_CONFIG_ID;
+    
+    if (numericSelection?.valueConfigId) {
+      if (isTimeOfDay) {
+        // Special handling for time of day - show "hours"
+        unitLabelForTitle = 'hours';
+      } else {
+        const eventType = eventTypes.find(t => t.id === numericSelection.eventTypeId);
+        const valueConfig = eventType?.valueConfigs?.find(c => c.id === numericSelection.valueConfigId);
+        if (valueConfig?.valueType === 'units' && valueConfig.unitType && valueConfig.specificUnit) {
+          // Get the short unit label (e.g., "km" instead of "Kilometres (km)")
+          unitLabelForTitle = getShortUnitLabel(valueConfig.unitType, valueConfig.specificUnit);
+        }
+      }
+    }
+    
+    const yAxisTitle = isEventSummary 
+      ? 'Total counts'
+      : (numericSelection?.label 
+        ? (unitLabelForTitle ? `${numericSelection.label} (${unitLabelForTitle})` : numericSelection.label)
+        : 'Value');
+    const xAxisTitle = categoricalSelection?.label || 'Category';
+
+    // For time of day, always use 0-24 hour range
+    const maxAverage = isTimeOfDay ? 24 : Math.max(...data.map(d => d.average), 1);
+    const xAxisHeight = 30; // Space for category labels (reduced since we only show 2 letters)
+    const chartHeight = 280; // Reduced to fit without scrolling
+    // Calculate available width: screen width - wrapper padding - card margins - card padding - y-axis width
+    const wrapperPadding = theme.spacing.xs; // graphCardWrapper paddingHorizontal
+    const cardMargin = theme.spacing.md; // chartCard margin
+    const cardPadding = theme.spacing.md; // Card padding="md"
+    const yAxisWidth = 40;
+    const yAxisTitleWidth = 30; // Width for y-axis title
+    const chartWidth = screenWidth - (wrapperPadding * 2) - (cardMargin * 2) - (cardPadding * 2) - yAxisTitleWidth - yAxisWidth;
+    const availableHeight = chartHeight - xAxisHeight; // Height available for bars (220px)
+    const barWidth = Math.max(20, (chartWidth / data.length) - 20); // Bar width with spacing
+    
+    // Generate y-axis tick values (from max to min, top to bottom)
+    // For event summaries, ensure we show all whole numbers from 0 to maxAverage
+    let yTicks: number[] = [];
+    if (isEventSummary) {
+      // For counts, show all whole numbers from 0 to maxAverage (rounded up)
+      const maxCount = Math.ceil(maxAverage);
+      for (let i = maxCount; i >= 0; i--) {
+        yTicks.push(i);
+      }
+    } else if (isTimeOfDay) {
+      // For time of day, show evenly spaced ticks from 0 to 24
+      const numTicks = 12; // Show every 2 hours (0, 2, 4, ..., 24)
+      for (let i = numTicks; i >= 0; i--) {
+        const tickValue = (24 / numTicks) * i;
+        yTicks.push(tickValue);
+      }
+    } else {
+      // For numeric values, use evenly spaced ticks
+      const numTicks = 5;
+      for (let i = numTicks; i >= 0; i--) {
+        const tickValue = (maxAverage / numTicks) * i;
+        yTicks.push(tickValue);
+      }
+    }
+
+    return (
+      <View style={styles.chartContainer}>
+        <View style={styles.barChartWithAxes}>
+          {/* Y-axis title */}
+          <View style={styles.yAxisTitleContainer}>
+            <Text style={styles.yAxisTitle} numberOfLines={2}>
+              {yAxisTitle}
+            </Text>
+          </View>
+          <View style={styles.barChartContent}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.verticalBarChartContainer}>
+            {/* Y-axis labels */}
+            <View style={[styles.yAxisContainer, {height: chartHeight}]}>
+              {yTicks.map((tick, index) => {
+                const positionFromBottom = (tick / maxAverage) * availableHeight;
+                let labelText: string;
+                if (isEventSummary) {
+                  labelText = tick.toString();
+                } else if (isTimeOfDay) {
+                  // Format as 24-hour time (HH:00)
+                  const hours = Math.floor(tick);
+                  labelText = `${hours.toString().padStart(2, '0')}:00`;
+                } else {
+                  labelText = tick.toFixed(1);
+                }
+                return (
+                  <Text 
+                    key={index} 
+                    style={[
+                      styles.yAxisLabel,
+                      {
+                        position: 'absolute',
+                        bottom: xAxisHeight + positionFromBottom,
+                        transform: [{translateY: 5}], // Center the label on the grid line
+                      }
+                    ]}
+                  >
+                    {labelText}
+                  </Text>
+                );
+              })}
+            </View>
+            
+            {/* Chart area */}
+            <View style={[styles.verticalBarChartArea, {height: chartHeight}]}>
+              {/* Y-axis grid lines */}
+              <View style={[styles.yAxisGrid, {bottom: xAxisHeight, height: availableHeight}]}>
+                {yTicks.map((tick, index) => {
+                  const positionFromBottom = (tick / maxAverage) * availableHeight;
+                  return (
+                    <View 
+                      key={index} 
+                      style={[
+                        styles.gridLine,
+                        {bottom: positionFromBottom}
+                      ]} 
+                    />
+                  );
+                })}
+              </View>
+              
+              {/* Bars */}
+              <View style={[styles.verticalBarsContainer, {height: availableHeight, bottom: xAxisHeight}]}>
+                {data.map((item, index) => {
+                  const barHeight = (item.average / maxAverage) * availableHeight;
+                  const color = item.color || theme.colors.primary;
+                  
+                  return (
+                    <View key={index} style={[styles.verticalBarWrapper, {height: availableHeight}]}>
+                      <View style={styles.verticalBarContainer}>
+                        <View 
+                          style={[
+                            styles.verticalBar, 
+                            {
+                              height: barHeight,
+                              width: barWidth,
+                              backgroundColor: color,
+                              position: 'absolute',
+                              bottom: 0,
+                            }
+                          ]} 
+                        />
+                      </View>
+                      <Text style={styles.verticalBarLabel} numberOfLines={1}>
+                        {item.category.substring(0, 2)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+        {/* X-axis title */}
+        <View style={styles.xAxisTitleContainer}>
+          <Text style={styles.xAxisTitle} numberOfLines={2}>
+            {xAxisTitle}
+          </Text>
+        </View>
+      </View>
+      </View>
+      </View>
+    );
+  };
+
+  const renderSummaryChart = (data: SummaryDataPoint[]) => {
+    if (data.length === 0) {
+      return (
+        <View style={styles.emptyChart}>
+          <Text variant="body" color="textSecondary">No data</Text>
+        </View>
+      );
+    }
+
+    const maxCount = Math.max(...data.map(d => d.count), 1);
+    const chartWidth = screenWidth - theme.spacing.md * 4 - theme.spacing.lg * 2;
+    const barHeight = 40;
+    const maxBarWidth = chartWidth - 150; // Space for labels and percentages
+
+    return (
+      <ScrollView style={styles.chartContainer}>
+        <View style={styles.barChartContainer}>
+          {data.map((item, index) => {
+            const barWidth = (item.count / maxCount) * maxBarWidth;
+            const color = item.color || theme.colors.primary;
+            
+            return (
+              <View key={index} style={styles.barChartRow}>
+                <Text style={styles.barChartLabel} numberOfLines={1}>
+                  {item.category}
+                </Text>
+                <View style={styles.barChartBarContainer}>
+                  <View 
+                    style={[
+                      styles.barChartBar, 
+                      {width: barWidth, backgroundColor: color}
+                    ]} 
+                  />
+                  <Text style={styles.barChartValue}>
+                    {item.count} ({item.percentage.toFixed(0)}%)
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+    );
   };
 
   const renderGraphCard = (graph: Graph) => {
@@ -504,13 +1505,15 @@ const GraphScreen = () => {
     const maxUnitValue = graph.selectedUnitValue && graphData.length > 0
       ? Math.max(...graphData.map(d => d.unitValue || 0).filter(v => v > 0), 1)
       : 0;
-    const visibleEventTypesArray = eventTypes.filter(t => graph.visibleEventTypeIds.includes(t.id));
+    const visibleEventTypesArray = graph.visibleEventTypeIds 
+      ? eventTypes.filter(t => graph.visibleEventTypeIds!.includes(t.id))
+      : [];
     const canNavigate = graph.dateRangePreset !== 'all';
     const currentOffset = dateOffsets[graph.id] || 0;
 
     return (
       <View style={styles.graphCardWrapper}>
-        <Card padding="lg" style={styles.chartCard}>
+        <Card padding="md" style={styles.chartCard}>
           {/* Graph Name */}
           <View style={styles.graphNameContainer}>
             {isSelected && isEditingName ? (
@@ -529,21 +1532,31 @@ const GraphScreen = () => {
                 returnKeyType="done"
               />
             ) : (
-              <TouchableOpacity
-                style={styles.graphNameButton}
-                onPress={() => {
-                  if (isSelected) {
-                    setIsEditingName(true);
-                    setTimeout(() => nameInputRef.current?.focus(), 100);
-                  }
-                }}>
-                <Text variant="subheading" style={styles.graphNameText}>
+              <View style={styles.graphNameButton}>
+                <Text variant="subheading" style={styles.graphNameText} numberOfLines={1}>
                   {graph.name}
                 </Text>
-                {isSelected && (
-                  <EditIcon size={18} color={theme.colors.textSecondary} />
-                )}
-              </TouchableOpacity>
+                <View style={styles.graphNameActions}>
+                  {isSelected && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setIsEditingName(true);
+                        setTimeout(() => nameInputRef.current?.focus(), 100);
+                      }}
+                      hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                      <EditIcon size={18} color={theme.colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      confirmDeleteGraph(graph.id, graph.name);
+                    }}
+                    hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                    <DeleteIcon size={22} color={theme.colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
             )}
           </View>
 
@@ -591,15 +1604,34 @@ const GraphScreen = () => {
               style={styles.typeFilterButton}
               onPress={() => {
                 if (isSelected) {
-                  setShowFilterModal(true);
+                  // Play cog animation
+                  const animationRef = cogAnimationRefs.current.get(graph.id);
+                  if (animationRef) {
+                    animationRef.play();
+                  }
+                  // Use new data selection modal for new graphs (with or without dataSelection1)
+                  // Only use legacy filter modal if graph has visibleEventTypeIds (legacy graph)
+                  if (graph.visibleEventTypeIds) {
+                    setShowFilterModal(true);
+                  } else {
+                    setShowDataSelectionModal(true);
+                  }
                 }
               }}>
-              <Ionicons 
-                name="funnel-outline" 
-                size={22} 
-                color={theme.colors.text} 
+              <LottieView
+                ref={(ref) => {
+                  if (ref) {
+                    cogAnimationRefs.current.set(graph.id, ref);
+                  } else {
+                    cogAnimationRefs.current.delete(graph.id);
+                  }
+                }}
+                source={require('../../assets/animations/gear-spin.json')}
+                loop={false}
+                autoPlay={false}
+                style={styles.cogAnimation}
               />
-              {graph.visibleEventTypeIds.length < eventTypes.length && (
+              {graph.visibleEventTypeIds && graph.visibleEventTypeIds.length < eventTypes.length && (
                 <View style={styles.filterBadge}>
                   <Text style={styles.filterBadgeText}>{graph.visibleEventTypeIds.length}</Text>
                 </View>
@@ -608,7 +1640,53 @@ const GraphScreen = () => {
           </View>
 
           {/* Chart */}
-          {isSelected && graphData.length > 0 ? (() => {
+          {isSelected && graph.dataSelection1 === undefined ? (
+            // Empty state for new graphs with no data selections
+            <View style={styles.emptyChart}>
+              <Text variant="body" color="textSecondary" style={styles.emptyText}>
+                Select data to display
+              </Text>
+              <Button
+                title="Select data"
+                onPress={() => setShowDataSelectionModal(true)}
+                variant="primary"
+                size="medium"
+                style={{marginTop: theme.spacing.md}}
+              />
+            </View>
+          ) : isSelected && graph.dataSelection1 ? (
+            // New chart rendering based on data selections
+            <View>
+                  {chartType === 'scatter' && (
+                    <ScatterGraph
+                      scatterData={scatterData}
+                      graph={graph}
+                      eventTypes={eventTypes}
+                      styles={styles}
+                    />
+                  )}
+                  {chartType === 'bar' && renderBarChart(barChartData, graph)}
+                  {chartType === 'matrix' && (
+                    <MatrixGraph
+                      matrixData={matrixData}
+                      graph={graph}
+                      eventTypes={eventTypes}
+                      styles={styles}
+                    />
+                  )}
+                  {chartType === 'summary' && renderSummaryChart(summaryData)}
+                  {chartType === 'line' && graphData.length > 0 && (
+                <LineGraph
+                  graphData={graphData}
+                  dataSelection1={graph.dataSelection1!}
+                  eventTypes={eventTypes}
+                  dateRangePreset={graph.dateRangePreset}
+                  styles={styles}
+                />
+              )}
+            </View>
+          ) : isSelected && graphData.length > 0 && graph.dataSelection1 === undefined ? (() => {
+            // Legacy chart rendering - only show if no dataSelection1 (legacy graph)
             // Calculate available width once for the entire chart
             const cardMargin = theme.spacing.md * 2; // Left and right margins
             const cardPadding = theme.spacing.lg * 2; // Left and right padding
@@ -721,11 +1799,44 @@ const GraphScreen = () => {
                           // Only show events from visible event types
                           <View style={styles.eventCirclesContainer}>
                             {point.events
-                              .filter(event => graph.visibleEventTypeIds.includes(event.typeId))
+                              .filter(event => graph.visibleEventTypeIds?.includes(event.typeId) ?? true)
                               .map((event, eventIndex) => {
                                 const eventType = eventTypes.find(t => t.id === event.typeId);
                                 const circleColor = eventType?.color || theme.colors.primary;
-                                const emoji = eventType?.icon || '●';
+                                // Get emoji from event's selected custom value option, or fall back to event type emoji
+                                let emoji = eventType?.icon || '●';
+                                if (eventType && event.values) {
+                                  // Check if event has any custom value configs with selected options that have emojis
+                                  if (eventType.valueConfigs) {
+                                    for (const config of eventType.valueConfigs) {
+                                      if (config.valueType === 'custom' && config.customValueConfig) {
+                                        const value = event.values[config.id];
+                                        if (value) {
+                                          if (config.customValueConfig.selectionType === 'single') {
+                                            // Single select: value is option ID
+                                            const option = config.customValueConfig.options?.find(
+                                              opt => opt.id === value.toString()
+                                            );
+                                            if (option?.emoji) {
+                                              emoji = option.emoji;
+                                              break;
+                                            }
+                                          } else if (config.customValueConfig.selectionType === 'multi') {
+                                            // Multi select: value is comma-separated option IDs
+                                            const selectedIds = value.toString().split(',').filter(v => v.trim());
+                                            const firstOption = selectedIds
+                                              .map(id => config.customValueConfig?.options?.find(opt => opt.id === id))
+                                              .find(opt => opt?.emoji);
+                                            if (firstOption?.emoji) {
+                                              emoji = firstOption.emoji;
+                                              break;
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
                                 const isFuture = event.timestamp > Date.now();
                                 return (
                                   <View
@@ -749,13 +1860,13 @@ const GraphScreen = () => {
                           // Only show events from visible event types
                           <View style={styles.eventDotsContainer}>
                             {point.events
-                              .filter(event => graph.visibleEventTypeIds.includes(event.typeId))
+                              .filter(event => graph.visibleEventTypeIds?.includes(event.typeId) ?? true)
                               .map((event, eventIndex) => {
                                 const eventType = eventTypes.find(t => t.id === event.typeId);
                                 const circleColor = eventType?.color || theme.colors.primary;
                                 const dotSize = is90DayView ? 8 : 10; // Smaller for 90 days
                                 const spacing = is90DayView ? 2 : 3;
-                                const filteredEvents = point.events.filter(e => graph.visibleEventTypeIds.includes(e.typeId));
+                                const filteredEvents = point.events.filter(e => graph.visibleEventTypeIds?.includes(e.typeId) ?? true);
                                 return (
                                   <View
                                     key={event.id}
@@ -925,7 +2036,18 @@ const GraphScreen = () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text variant="heading">HippoGraphs</Text>
+        <View style={styles.titleRow}>
+          <Text variant="heading">HippoGraphs</Text>
+          <TouchableOpacity
+            onPress={() => {
+              createNewGraph();
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+            style={styles.addGraphButton}
+            activeOpacity={0.7}>
+            <PlusIcon size={16} color={theme.colors.text} />
+          </TouchableOpacity>
+        </View>
         <TouchableOpacity
           style={styles.graphSelectorButton}
           onPress={() => setShowGraphSelector(true)}>
@@ -1064,7 +2186,6 @@ const GraphScreen = () => {
               <TouchableOpacity
                 style={[
                   styles.presetOption,
-                  {borderBottomWidth: 0},
                   selectedGraph.dateRangePreset === '90days' && styles.presetOptionActive
                 ]}
                 onPress={() => handlePresetChange('90days')}>
@@ -1072,13 +2193,37 @@ const GraphScreen = () => {
                   90 days
                 </Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.presetOption,
+                  {borderBottomWidth: 0},
+                  selectedGraph.dateRangePreset === 'all' && styles.presetOptionActive
+                ]}
+                onPress={() => handlePresetChange('all')}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'all' && styles.presetOptionTextActive]}>
+                  All time
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </Modal>
       )}
 
-      {/* Event Type Filter Modal */}
+      {/* Data Selection Modal (for new chart system) */}
       {selectedGraph && (
+        <DataSelectionModal
+          visible={showDataSelectionModal}
+          eventTypes={eventTypes}
+          events={events}
+          dataSelection1={selectedGraph.dataSelection1}
+          dataSelection2={selectedGraph.dataSelection2}
+          onClose={() => setShowDataSelectionModal(false)}
+          onSelectionsChange={handleDataSelectionsChange}
+        />
+      )}
+
+      {/* Event Type Filter Modal (for legacy system) */}
+      {selectedGraph && selectedGraph.visibleEventTypeIds && (
         <EventTypeFilterModal
           visible={showFilterModal}
           eventTypes={eventTypes}
@@ -1092,6 +2237,7 @@ const GraphScreen = () => {
           onUnitValueChange={(unitValue) => {
             updateGraph({selectedUnitValue: unitValue});
           }}
+          title="Select event types"
         />
       )}
 
@@ -1118,6 +2264,21 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  addGraphButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.colors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
   graphSelectorButton: {
     width: 40,
     height: 40,
@@ -1130,14 +2291,30 @@ const styles = StyleSheet.create({
   },
   graphNameContainer: {
     marginBottom: theme.spacing.md,
+    width: '100%',
   },
   graphNameButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs,
+    justifyContent: 'space-between',
+    width: '100%',
+    minHeight: 24,
   },
   graphNameText: {
     flex: 1,
+    flexShrink: 1,
+    marginRight: theme.spacing.sm,
+    color: theme.colors.text,
+  },
+  graphNameActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    flexShrink: 0,
+    flexGrow: 0,
+  },
+  deleteButton: {
+    padding: theme.spacing.xs,
   },
   graphNameInputContainer: {
     marginBottom: 0,
@@ -1148,6 +2325,40 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surfaceElevated,
     paddingVertical: theme.spacing.sm,
     minHeight: undefined,
+  },
+  dataSelectionInfo: {
+    marginBottom: theme.spacing.md,
+  },
+  dataSelectionLabel: {
+    marginBottom: theme.spacing.xs,
+  },
+  dataSelectionTags: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+    flexWrap: 'wrap',
+  },
+  dataSelectionTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.colors.surfaceElevated,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    gap: theme.spacing.xs,
+  },
+  dataSelectionTagNumber: {
+    backgroundColor: theme.colors.primary,
+    color: '#FFFFFF',
+    fontWeight: theme.typography.fontWeight.bold,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    textAlign: 'center',
+    lineHeight: 18,
+    fontSize: 12,
+  },
+  dataSelectionTagText: {
+    color: theme.colors.text,
   },
   filterContainer: {
     flexDirection: 'row',
@@ -1228,6 +2439,10 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.md,
     minWidth: 48,
   },
+  cogAnimation: {
+    width: 22,
+    height: 22,
+  },
   filterBadge: {
     position: 'absolute',
     top: -6,
@@ -1251,18 +2466,23 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   chartContainer: {
-    marginTop: theme.spacing.md,
     position: 'relative',
     width: '100%',
     overflow: 'hidden', // Prevent overflow
   },
+  lineGraphChartArea: {
+    position: 'relative',
+    overflow: 'hidden',
+    // flex: 1 removed - using explicit width/height instead
+  },
   lineGraphOverlay: {
     position: 'absolute',
-    top: theme.spacing.xs, // Match chart top padding
     left: theme.spacing.xs, // Match chart padding
-    right: theme.spacing.xs, // Match chart padding
-    height: 250,
-    paddingBottom: theme.spacing.sm,
+    // Height, top, and width are set dynamically
+  },
+  lineGraphXAxisContainer: {
+    position: 'relative',
+    // Width and height are set dynamically
   },
   lineGraphPoint: {
     position: 'absolute',
@@ -1355,6 +2575,16 @@ const styles = StyleSheet.create({
     position: 'relative',
     height: 20,
     marginTop: theme.spacing.xs,
+  },
+  lineGraphXAxisLabels: {
+    position: 'relative',
+    height: 20,
+    width: '100%',
+  },
+  lineGraphXAxisTitleContainer: {
+    paddingTop: theme.spacing.xs,
+    paddingLeft: theme.spacing.xs,
+    alignItems: 'center',
   },
   xAxisLabelsBorder: {
     borderTopWidth: 1,
@@ -1611,6 +2841,180 @@ const styles = StyleSheet.create({
   paginationDotActive: {
     width: 24,
     backgroundColor: theme.colors.primary,
+  },
+  // New chart type styles
+  emptyChart: {
+    paddingVertical: theme.spacing.xxl,
+    paddingHorizontal: theme.spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 200,
+  },
+  scatterPlot: {
+    position: 'relative',
+    marginVertical: theme.spacing.md,
+  },
+  scatterAxis: {
+    position: 'absolute',
+    backgroundColor: theme.colors.border,
+  },
+  scatterPoint: {
+    position: 'absolute',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  scatterAxisLabel: {
+    position: 'absolute',
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+  },
+  barChartContainer: {
+    paddingVertical: theme.spacing.md,
+  },
+  barChartRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: theme.spacing.md,
+  },
+  barChartLabel: {
+    width: 100,
+    fontSize: 12,
+    color: theme.colors.text,
+    marginRight: theme.spacing.sm,
+  },
+  barChartBarContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  barChartBar: {
+    height: 30,
+    borderRadius: theme.borderRadius.sm,
+  },
+  barChartValue: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginLeft: theme.spacing.sm,
+  },
+  verticalBarChartContainer: {
+    flexDirection: 'row',
+    gap: 0,
+    minWidth: screenWidth - (theme.spacing.xs * 2) - (theme.spacing.md * 2) - (theme.spacing.lg * 2) - 40,
+  },
+  yAxisContainer: {
+    width: 40,
+    paddingRight: 0,
+    marginRight: 0,
+    position: 'relative',
+  },
+  yAxisLabel: {
+    fontSize: 10,
+    color: theme.colors.textSecondary,
+  },
+  barChartWithAxes: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  barChartContent: {
+    flex: 1,
+  },
+  lineGraphContent: {
+    flex: 1,
+    flexDirection: 'row', // Place y-axis labels and chart area side by side for line graphs
+  },
+  yAxisTitleContainer: {
+    width: 30,
+    paddingRight: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 120, // Center vertically with chart (chartHeight / 2 - 20)
+  },
+  yAxisTitle: {
+    fontSize: 11,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+    textAlign: 'center',
+    transform: [{rotate: '-90deg'}],
+    width: 280, // chartHeight
+  },
+  xAxisTitleContainer: {
+    paddingTop: 0,
+    marginTop: 0,
+    paddingLeft: theme.spacing.xs,
+    alignItems: 'center',
+    paddingBottom: 0,
+  },
+  xAxisTitle: {
+    fontSize: 11,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+    textAlign: 'center',
+  },
+  verticalBarChartArea: {
+    flex: 1,
+    position: 'relative',
+  },
+  yAxisGrid: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
+  gridLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: theme.colors.border,
+  },
+  verticalBarsContainer: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingHorizontal: 2,
+    justifyContent: 'space-around',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  },
+  verticalBarWrapper: {
+    flex: 1,
+    alignItems: 'center',
+    marginHorizontal: theme.spacing.sm,
+  },
+  verticalBarContainer: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  verticalBarValueContainer: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 4,
+  },
+  verticalBar: {
+    borderRadius: theme.borderRadius.sm,
+    marginTop: 0,
+  },
+  verticalBarValue: {
+    fontSize: 10,
+    color: theme.colors.text,
+    fontWeight: theme.typography.fontWeight.semibold,
+    textAlign: 'center',
+  },
+  verticalBarLabel: {
+    fontSize: 10,
+    color: theme.colors.text,
+    textAlign: 'center',
+    marginTop: 0,
+    width: '100%',
+  },
+  verticalBarCount: {
+    fontSize: 9,
+    color: theme.colors.textSecondary,
+    textAlign: 'center',
+    marginTop: 2,
   },
 });
 

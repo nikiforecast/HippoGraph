@@ -10,12 +10,14 @@ import {
   Keyboard,
   Dimensions,
   Platform,
+  InteractionManager,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {Ionicons} from '@expo/vector-icons';
 import {GestureHandlerRootView, LongPressGestureHandler, PanGestureHandler} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {BottomModal, Text, Button, Card, theme} from '../design-system';
+import type {BottomModalRef} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType, CustomValueConfig, CustomValueOption, CustomValueSelectionType} from '../types';
 
@@ -88,6 +90,8 @@ const SPECIFIC_UNITS: Record<UnitType, {value: SpecificUnit, label: string}[]> =
   volume: [
     {value: 'ml', label: 'Millilitres (ml)'},
     {value: 'litres', label: 'Litres (L)'},
+    {value: 'cup', label: 'Cups (cup)'},
+    {value: 'unit', label: 'Alcohol units (unit)'},
   ],
   duration: [
     {value: 'seconds', label: 'Seconds'},
@@ -140,8 +144,11 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [newOptionLabel, setNewOptionLabel] = useState<string>('');
   const [focusedOptionId, setFocusedOptionId] = useState<string | null>(null);
   const [selectionTypeExpanded, setSelectionTypeExpanded] = useState(false);
+  const [isRequired, setIsRequired] = useState<boolean>(false);
   const [draggedOptionId, setDraggedOptionId] = useState<string | null>(null);
-  const [dragStartY, setDragStartY] = useState(0);
+  const [dragStartIndex, setDragStartIndex] = useState<number | null>(null);
+  const [lastDragOverIndex, setLastDragOverIndex] = useState<number | null>(null);
+  const lastReorderTime = useRef<number>(0);
   const [draggedValueConfigId, setDraggedValueConfigId] = useState<string | null>(null);
   const [valueConfigDragStartY, setValueConfigDragStartY] = useState(0);
   
@@ -152,8 +159,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
   const [selectedRatingSubTypes, setSelectedRatingSubTypes] = useState<Set<RatingSubType>>(new Set());
   
   // Refs
-  const scrollViewRef = useRef<ScrollView>(null);
+  const bottomModalRef = useRef<BottomModalRef>(null);
   const colorScaleAnims = useRef(COLORS.map(() => new Animated.Value(1))).current;
+  const optionInputRefs = useRef<Map<string, TextInput>>(new Map());
+  const optionInputLayouts = useRef<Map<string, {y: number, height: number}>>(new Map());
+  const dragY = useRef(new Animated.Value(0)).current;
+  const longPressTimers = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
 
   // Load event types and set next color when modal opens for new event type
@@ -343,6 +354,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setEditingValueId(config.id);
     
     // Pre-populate fields based on value type
+    setIsRequired(config.required || false);
     if (config.valueType === 'custom') {
       // Handle custom value editing
       setNewOptionLabel(config.label);
@@ -405,6 +417,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           label,
           valueType: 'rating',
           ratingSubType: ratingSubType,
+          required: existingConfig?.required || false,
         };
       } else {
         // For units and other types
@@ -415,6 +428,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           valueType: newValueType,
           unitType: newValueType === 'units' ? newUnitType : undefined,
           specificUnit: newValueType === 'units' ? newSpecificUnit : undefined,
+          required: existingConfig?.required || false,
         };
       }
       
@@ -449,6 +463,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
             valueType: 'units',
             unitType: unitType,
             specificUnit: defaultSpecificUnit,
+            required: false,
           });
         });
       }
@@ -469,6 +484,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
             label,
             valueType: 'rating',
             ratingSubType: ratingSubType,
+            required: false,
           });
         });
       }
@@ -480,6 +496,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
           id: `${baseTimestamp}_${counter++}_traffic_lights`,
           label,
           valueType: 'traffic_lights' as ValueType,
+          required: false,
         });
       }
 
@@ -554,6 +571,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
     setCustomValueSelectionType('single');
     setCustomValueOptions([]);
     setFocusedOptionId(null);
+    setIsRequired(false);
   };
 
 
@@ -613,6 +631,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
 
   return (
     <BottomModal
+        ref={bottomModalRef}
         visible={visible}
         onClose={handleModalClose}
         title={isAddingValue ? (editingValueId ? 'Edit value' : 'Add value') : (eventType ? 'Edit event type' : 'Create event type')}
@@ -634,8 +653,10 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
             (() => {
               const hasValidName = newOptionLabel.trim() !== '';
               const needsOptions = customValueSelectionType === 'single' || customValueSelectionType === 'multi';
-              const hasValidOptions = customValueOptions.filter(o => o.label.trim() !== '').length > 0;
-              const shouldShowButton = hasValidName && (!needsOptions || hasValidOptions);
+              const validOptionsCount = customValueOptions.filter(o => o.label.trim() !== '').length;
+              // Require at least 2 options for single/multi select types
+              const hasEnoughOptions = !needsOptions || validOptionsCount >= 2;
+              const shouldShowButton = hasValidName && hasEnoughOptions;
               
               return shouldShowButton ? (
                 <View style={styles.doneButtonContainer}>
@@ -651,8 +672,8 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       if (customValueSelectionType === 'single' || customValueSelectionType === 'multi') {
                         const validOptions = customValueOptions.filter(o => o.label.trim() !== '');
                         
-                        if (validOptions.length === 0) {
-                          Alert.alert('Error', 'Please add at least one option');
+                        if (validOptions.length < 2) {
+                          Alert.alert('Error', 'Please add at least two options');
                           return;
                         }
                         
@@ -664,6 +685,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                             selectionType: customValueSelectionType,
                             options: validOptions,
                           },
+                          required: isRequired,
                         };
 
                         console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
@@ -690,6 +712,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                           customValueConfig: {
                             selectionType: customValueSelectionType,
                           },
+                          required: isRequired,
                         };
 
                         console.log('Saving custom value config:', JSON.stringify(newConfig, null, 2));
@@ -750,12 +773,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
       }>
       {isAddingValue ? (
         // Add Value View  
-        <ScrollView 
-          ref={scrollViewRef} 
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          contentContainerStyle={{paddingBottom: theme.spacing.lg}}>
+        // Note: We don't use our own ScrollView here - BottomModal already provides one
+        // The layout measurements from onLayout are relative to BottomModal's ScrollView content
+        <View>
           {navigationStack.length === 0 ? (
             // Main menu
             <View style={[styles.listContainer, styles.mainMenuContainer]}>
@@ -772,9 +792,9 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
                 <View style={styles.listItemRight}>
                   {(() => {
-                    // Show checkmark if there are any non-duration unit types selected
-                    const nonDurationUnits = Array.from(selectedUnitTypes).filter(ut => ut !== 'duration');
-                    return nonDurationUnits.length > 0 && (
+                    // Show checkmark if there are any non-duration, non-speed unit types selected
+                    const nonTimeUnits = Array.from(selectedUnitTypes).filter(ut => ut !== 'duration' && ut !== 'speed');
+                    return nonTimeUnits.length > 0 && (
                       <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
                         <Text style={styles.listItemCheckmarkSmall}>✓</Text>
                       </View>
@@ -805,18 +825,91 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
               </TouchableOpacity>
 
+              {/* Time - with chevron for navigation */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => setNavigationStack(['time'])}>
+                <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>⏱️</Text>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Time</Text>
+                    <Text style={styles.listItemSubtitle}>Duration, Pace</Text>
+                  </View>
+                </View>
+                <View style={styles.listItemRight}>
+                  {(() => {
+                    // Show checkmark if duration or pace is selected
+                    const hasDuration = selectedUnitTypes.has('duration');
+                    const hasPace = selectedUnitTypes.has('speed');
+                    return (hasDuration || hasPace) && (
+                      <View style={[styles.listItemCheckbox, styles.listItemCheckboxSelected, styles.listItemCheckboxSmall, {marginRight: 0}]}>
+                        <Text style={styles.listItemCheckmarkSmall}>✓</Text>
+                      </View>
+                    );
+                  })()}
+                  <Text style={styles.listItemChevron}>›</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Custom Values - with chevron for navigation */}
+              <TouchableOpacity
+                style={styles.listItem}
+                onPress={() => {
+                  setNavigationStack(['custom']);
+                  setSelectionTypeExpanded(false);
+                }}>
+                <View style={styles.listItemLeft}>
+                  <Text style={styles.listItemIcon}>✍️</Text>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Custom values</Text>
+                    <Text style={styles.listItemSubtitle}>Create your own options</Text>
+                  </View>
+                </View>
+                <View style={styles.listItemRight}>
+                  <Text style={styles.listItemChevron}>›</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* Free text - always selected (required) */}
+              <TouchableOpacity
+                style={styles.listItem}
+                disabled>
+                <View style={styles.listItemLeft}>
+                  <View style={styles.listItemTextContainer}>
+                    <Text style={styles.listItemTitle}>Free text (required)</Text>
+                    <Text style={styles.listItemSubtitle}>Add a note to any recorded event</Text>
+                  </View>
+                </View>
+                <View style={[styles.listItemCheckbox, styles.listItemCheckboxDisabled]}>
+                  <Text style={styles.listItemCheckmarkDisabled}>✓</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : navigationStack[0] === 'time' && navigationStack.length === 1 ? (
+            // Time options selection (Duration, Pace)
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack([])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+
               {/* Duration - selectable */}
               <TouchableOpacity
                 style={styles.listItem}
                 onPress={() => {
                   if (editingValueId) {
                     // In edit mode, update the existing config
+                    const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                     const updatedConfig: ValueConfig = {
                       id: editingValueId,
                       label: generateValueLabel('units', 'duration', 'minutes'),
                       valueType: 'units',
                       unitType: 'duration',
                       specificUnit: 'minutes',
+                      required: existingConfig?.required || false,
                     };
                     setValueConfigs(prev => prev.map(vc => 
                       vc.id === editingValueId ? updatedConfig : vc
@@ -832,6 +925,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         unitType: 'duration',
                         specificUnit: 'minutes',
                         showInList: prev.length < 3, // First 3 are visible by default
+                        required: false,
                       };
                       return [...prev, newConfig];
                     });
@@ -859,37 +953,102 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 </View>
               </TouchableOpacity>
 
-              {/* Custom Values - with chevron for navigation */}
+              {/* Pace - navigate to specific units */}
               <TouchableOpacity
                 style={styles.listItem}
                 onPress={() => {
-                  setNavigationStack(['custom']);
-                  setSelectionTypeExpanded(false);
+                  // Navigate to pace units selection
+                  setNavigationStack(['time', 'pace']);
+                  setNewUnitType('speed');
+                  // Set default specific unit for pace
+                  if (SPECIFIC_UNITS['speed'] && SPECIFIC_UNITS['speed'].length > 0) {
+                    setNewSpecificUnit(SPECIFIC_UNITS['speed'][0].value);
+                  }
                 }}>
                 <View style={styles.listItemLeft}>
-                  <Text style={styles.listItemIcon}>✍️</Text>
+                  <Text style={styles.listItemIcon}>🐢</Text>
                   <View style={styles.listItemTextContainer}>
-                    <Text style={styles.listItemTitle}>Custom values</Text>
-                    <Text style={styles.listItemSubtitle}>Create your own options</Text>
+                    <Text style={styles.listItemTitle}>Pace</Text>
+                    <Text style={styles.listItemSubtitle}>Minutes per km or mile</Text>
                   </View>
                 </View>
-                <Text style={styles.listItemChevron}>›</Text>
+                <View style={styles.listItemRight}>
+                  <Text style={styles.listItemChevron}>›</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : navigationStack[0] === 'time' && navigationStack.length === 2 && navigationStack[1] === 'pace' ? (
+            // Pace specific unit selection
+            <View style={styles.listContainer}>
+              {/* Back button */}
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={() => setNavigationStack(['time'])}>
+                <Text style={styles.backButtonIcon}>‹</Text>
+                <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
 
-              {/* Free text - always selected (required) */}
-              <TouchableOpacity
-                style={styles.listItem}
-                disabled>
-                <View style={styles.listItemLeft}>
-                  <View style={styles.listItemTextContainer}>
-                    <Text style={styles.listItemTitle}>Free text (required)</Text>
-                    <Text style={styles.listItemSubtitle}>Add a note to any recorded event</Text>
-                  </View>
-                </View>
-                <View style={[styles.listItemCheckbox, styles.listItemCheckboxDisabled]}>
-                  <Text style={styles.listItemCheckmarkDisabled}>✓</Text>
-                </View>
-              </TouchableOpacity>
+              {SPECIFIC_UNITS['speed']?.map(su => {
+                const isSelected = editingValueId && newSpecificUnit === su.value;
+                
+                return (
+                  <TouchableOpacity
+                    key={su.value}
+                    style={styles.listItem}
+                    onPress={() => {
+                      // Create or update value config with the specific pace unit and close
+                      const label = generateValueLabel('units', 'speed', su.value);
+                      
+                      if (editingValueId) {
+                        // In edit mode, update the existing config
+                        const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
+                        const updatedConfig: ValueConfig = {
+                          id: editingValueId,
+                          label,
+                          valueType: 'units',
+                          unitType: 'speed',
+                          specificUnit: su.value,
+                          required: existingConfig?.required || false,
+                        };
+                        setValueConfigs(prev => prev.map(vc => 
+                          vc.id === editingValueId ? updatedConfig : vc
+                        ));
+                      } else {
+                        setValueConfigs(prev => {
+                          const newConfig: ValueConfig = {
+                            id: Date.now().toString() + Math.random(),
+                            label,
+                            valueType: 'units',
+                            unitType: 'speed',
+                            specificUnit: su.value,
+                            showInList: prev.length < 3, // First 3 are visible by default
+                            required: false,
+                          };
+                          return [...prev, newConfig];
+                        });
+                      }
+                      
+                      // Close modal
+                      handleCancelAddValue();
+                    }}>
+                    <View style={styles.listItemLeft}>
+                      <View style={styles.listItemTextContainer}>
+                        <Text style={styles.listItemTitle}>{su.label}</Text>
+                      </View>
+                    </View>
+                    <View style={[
+                      styles.listItemCheckbox,
+                      isSelected && styles.listItemCheckboxSelected
+                    ]}>
+                      {isSelected ? (
+                        <Text style={styles.listItemCheckmark}>✓</Text>
+                      ) : (
+                        <View style={styles.listItemCheckboxCircle} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           ) : navigationStack[0] === 'units' && navigationStack.length === 1 ? (
             // Unit types selection (Volume, Measurements, Distance, Weight, Height)
@@ -902,7 +1061,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
 
-              {UNIT_TYPES.map(ut => (
+              {UNIT_TYPES.filter(ut => ut.value !== 'speed').map(ut => (
                 <TouchableOpacity
                   key={ut.value}
                   style={styles.listItem}
@@ -959,11 +1118,13 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       
                       if (editingValueId) {
                         // In edit mode, update the existing config
+                        const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                         const updatedConfig: ValueConfig = {
                           id: editingValueId,
                           label,
                           valueType: 'rating',
                           ratingSubType: subtype.value,
+                          required: existingConfig?.required || false,
                         };
                         setValueConfigs(prev => prev.map(vc => 
                           vc.id === editingValueId ? updatedConfig : vc
@@ -976,6 +1137,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                             valueType: 'rating',
                             ratingSubType: subtype.value,
                             showInList: prev.length < 3, // First 3 are visible by default
+                            required: false,
                           };
                           return [...prev, newConfig];
                         });
@@ -1009,10 +1171,12 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 onPress={() => {
                   if (editingValueId) {
                     // In edit mode, update the existing config
+                    const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                     const updatedConfig: ValueConfig = {
                       id: editingValueId,
                       label: generateValueLabel('traffic_lights'),
                       valueType: 'traffic_lights',
+                      required: existingConfig?.required || false,
                     };
                     setValueConfigs(prev => prev.map(vc => 
                       vc.id === editingValueId ? updatedConfig : vc
@@ -1026,6 +1190,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                         label,
                         valueType: 'traffic_lights',
                         showInList: prev.length < 3, // First 3 are visible by default
+                        required: false,
                       };
                       return [...prev, newConfig];
                     });
@@ -1078,12 +1243,14 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       
                       if (editingValueId) {
                         // In edit mode, update the existing config
+                        const existingConfig = valueConfigs.find(vc => vc.id === editingValueId);
                         const updatedConfig: ValueConfig = {
                           id: editingValueId,
                           label,
                           valueType: 'units',
                           unitType: unitType,
                           specificUnit: su.value,
+                          required: existingConfig?.required || false,
                         };
                         setValueConfigs(prev => prev.map(vc => 
                           vc.id === editingValueId ? updatedConfig : vc
@@ -1097,6 +1264,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                             unitType: unitType,
                             specificUnit: su.value,
                             showInList: prev.length < 3, // First 3 are visible by default
+                            required: false,
                           };
                           return [...prev, newConfig];
                         });
@@ -1229,51 +1397,189 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 {customValueOptions.map((option, index) => {
                   const isDragging = draggedOptionId === option.id;
                   
+                  const dragAnimatedStyle = isDragging ? {
+                    transform: [{
+                      translateY: dragY,
+                    }],
+                    zIndex: 1000,
+                    elevation: 1000,
+                  } : {};
+                  
                   return (
-                  <View key={option.id} style={[styles.optionInputRow, isDragging && styles.optionInputRowDragging]}>
+                  <Animated.View 
+                    key={option.id} 
+                    style={[
+                      styles.optionInputRow, 
+                      isDragging && styles.optionInputRowDragging,
+                      dragAnimatedStyle,
+                    ]}
+                    onLayout={(event) => {
+                      const {y, height} = event.nativeEvent.layout;
+                      optionInputLayouts.current.set(option.id, {y, height});
+                    }}>
                     {/* Drag handle */}
-                    <LongPressGestureHandler
-                      minDurationMs={300}
-                      onActivated={() => {
-                        setDraggedOptionId(option.id);
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      }}>
-                      <PanGestureHandler
-                        onGestureEvent={(event) => {
-                          if (isDragging && draggedOptionId === option.id) {
-                            const currentY = event.nativeEvent.translationY + dragStartY;
-                            const itemHeight = 60;
-                            const newIndex = Math.round(currentY / itemHeight);
-                            const clampedIndex = Math.max(0, Math.min(customValueOptions.length - 1, index + newIndex));
+                    <PanGestureHandler
+                      enabled={draggedOptionId === option.id || draggedOptionId === null}
+                      minPointers={1}
+                      onGestureEvent={(event) => {
+                        if (draggedOptionId === option.id && dragStartIndex !== null) {
+                          const translationY = event.nativeEvent.translationY;
+                          dragY.setValue(translationY);
+                          
+                          // Throttle reordering to reduce flickering (only check every 100ms)
+                          const now = Date.now();
+                          if (now - lastReorderTime.current < 100) {
+                            return;
+                          }
+                          lastReorderTime.current = now;
+                          
+                          const draggedLayout = optionInputLayouts.current.get(option.id);
+                          
+                          if (draggedLayout) {
+                            // Calculate the current Y position of the dragged item center
+                            const draggedCenterY = draggedLayout.y + draggedLayout.height / 2 + translationY;
+                            const currentIndex = customValueOptions.findIndex(o => o.id === option.id);
                             
-                            if (clampedIndex !== index && clampedIndex >= 0 && clampedIndex < customValueOptions.length) {
-                              setCustomValueOptions(prev => {
-                                const newOptions = [...prev];
-                                const [movedItem] = newOptions.splice(index, 1);
-                                newOptions.splice(clampedIndex, 0, movedItem);
-                                return newOptions;
-                              });
+                            // Find target index by checking which item's center we're closest to
+                            let targetIndex = currentIndex;
+                            let minDistance = Infinity;
+                            
+                            for (let i = 0; i < customValueOptions.length; i++) {
+                              if (i === currentIndex) continue;
+                              
+                              const optLayout = optionInputLayouts.current.get(customValueOptions[i].id);
+                              if (optLayout) {
+                                const optCenterY = optLayout.y + optLayout.height / 2;
+                                const distance = Math.abs(draggedCenterY - optCenterY);
+                                
+                                // If we're closer to this item's center than previous best
+                                if (distance < minDistance) {
+                                  minDistance = distance;
+                                  // If dragged center is above this item's center, insert before
+                                  // Otherwise insert after
+                                  targetIndex = draggedCenterY < optCenterY ? i : i + 1;
+                                }
+                              }
+                            }
+                            
+                            // Clamp target index
+                            targetIndex = Math.max(0, Math.min(customValueOptions.length - 1, targetIndex));
+                            
+                            // Only update if we've moved to a different position
+                            // Use a threshold to prevent flickering when near boundaries
+                            if (targetIndex !== currentIndex && targetIndex !== lastDragOverIndex) {
+                              // Additional check: only reorder if we've moved at least half an item height
+                              const currentLayout = optionInputLayouts.current.get(customValueOptions[currentIndex].id);
+                              const targetLayout = optionInputLayouts.current.get(customValueOptions[targetIndex]?.id);
+                              
+                              if (currentLayout && (targetLayout || targetIndex === 0 || targetIndex === customValueOptions.length - 1)) {
+                                const threshold = currentLayout.height / 2;
+                                const actualTranslation = Math.abs(translationY);
+                                
+                                if (actualTranslation > threshold || Math.abs(targetIndex - currentIndex) > 1) {
+                                  setLastDragOverIndex(targetIndex);
+                                  setCustomValueOptions(prev => {
+                                    const newOptions = [...prev];
+                                    const [movedItem] = newOptions.splice(currentIndex, 1);
+                                    newOptions.splice(targetIndex, 0, movedItem);
+                                    return newOptions;
+                                  });
+                                  // Update dragStartIndex to the new position
+                                  setDragStartIndex(targetIndex);
+                                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                }
+                              }
                             }
                           }
-                        }}
-                        onHandlerStateChange={(event) => {
-                          if (event.nativeEvent.state === 5) { // END
-                            setDraggedOptionId(null);
-                            setDragStartY(0);
-                          } else if (event.nativeEvent.state === 2 && draggedOptionId === option.id) { // ACTIVE
-                            setDragStartY(event.nativeEvent.translationY);
+                        }
+                      }}
+                      onHandlerStateChange={(event) => {
+                        const state = event.nativeEvent.state;
+                        if (state === 2) { // ACTIVE - gesture started
+                          // Check if this is a long press (we'll use a timeout instead of LongPressGestureHandler)
+                          if (draggedOptionId === null) {
+                            // Clear any existing timer for this option
+                            const existingTimer = longPressTimers.current.get(option.id);
+                            if (existingTimer) {
+                              clearTimeout(existingTimer);
+                            }
+                            
+                            // Start long press timer
+                            const longPressTimer = setTimeout(() => {
+                              Keyboard.dismiss();
+                              setDraggedOptionId(option.id);
+                              setDragStartIndex(index);
+                              setLastDragOverIndex(null);
+                              longPressTimers.current.delete(option.id);
+                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                            }, 200);
+                            
+                            // Store timer in ref
+                            longPressTimers.current.set(option.id, longPressTimer);
                           }
-                        }}>
-                        <View style={styles.dragHandle}>
-                          <Ionicons 
-                            name="reorder-three-outline" 
-                            size={24} 
-                            color={theme.colors.textSecondary} 
-                          />
-                        </View>
-                      </PanGestureHandler>
-                    </LongPressGestureHandler>
+                        } else if (state === 5) { // END
+                          // Clear long press timer if it exists
+                          const timer = longPressTimers.current.get(option.id);
+                          if (timer) {
+                            clearTimeout(timer);
+                            longPressTimers.current.delete(option.id);
+                          }
+                          
+                          if (draggedOptionId === option.id) {
+                            // Reset drag state
+                            dragY.setValue(0);
+                            setDraggedOptionId(null);
+                            setDragStartIndex(null);
+                            setLastDragOverIndex(null);
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                          }
+                        } else if (state === 1 || state === 3) { // FAILED or CANCELLED
+                          // Clear long press timer if gesture fails
+                          const timer = longPressTimers.current.get(option.id);
+                          if (timer) {
+                            clearTimeout(timer);
+                            longPressTimers.current.delete(option.id);
+                          }
+                        }
+                      }}>
+                      <View style={styles.dragHandle}>
+                        <Ionicons 
+                          name="reorder-three-outline" 
+                          size={24} 
+                          color={isDragging ? theme.colors.primary : theme.colors.textSecondary} 
+                        />
+                      </View>
+                    </PanGestureHandler>
+                    <View style={styles.optionEmojiWrapper}>
+                      <TextInput
+                        style={styles.optionEmojiInput}
+                        value={option.emoji || ''}
+                        onChangeText={(text) => {
+                          setCustomValueOptions(prev => prev.map(o => 
+                            o.id === option.id ? {...o, emoji: text} : o
+                          ));
+                        }}
+                        placeholder=""
+                        maxLength={10}
+                        keyboardType="default"
+                        returnKeyType="next"
+                        onSubmitEditing={() => {
+                          const inputRef = optionInputRefs.current.get(option.id);
+                          inputRef?.focus();
+                        }}
+                      />
+                      {!option.emoji && (
+                        <Text style={styles.optionEmojiPlaceholder} pointerEvents="none">😊</Text>
+                      )}
+                    </View>
                     <TextInput
+                      ref={(ref) => {
+                        if (ref) {
+                          optionInputRefs.current.set(option.id, ref);
+                        } else {
+                          optionInputRefs.current.delete(option.id);
+                        }
+                      }}
                       style={[styles.input, styles.optionInput]}
                       value={option.label}
                       onChangeText={(text) => {
@@ -1286,17 +1592,80 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       returnKeyType="done"
                       autoFocus={option.id === focusedOptionId}
                       onFocus={() => {
-                        // Scroll to bottom when any input is focused
-                        setTimeout(() => {
-                          scrollViewRef.current?.scrollToEnd({ animated: true });
-                        }, 300);
+                        // Scroll to show input with enough space above the Done button
+                        // Use requestAnimationFrame to ensure layout is complete, then scroll
+                        requestAnimationFrame(() => {
+                          requestAnimationFrame(() => {
+                            const layout = optionInputLayouts.current.get(option.id);
+                            if (layout && bottomModalRef.current) {
+                              // Scroll to show the input with padding (100px for button + 20px extra)
+                              const targetY = Math.max(0, layout.y - 120);
+                              bottomModalRef.current.scrollTo({ y: targetY, animated: true });
+                            } else {
+                              // Fallback to scrollToEnd if layout not available
+                              bottomModalRef.current?.scrollToEnd({ animated: true });
+                            }
+                          });
+                        });
                         if (option.id === focusedOptionId) {
                           setFocusedOptionId(null);
                         }
                       }}
-                      onBlur={() => Keyboard.dismiss()}
-                      onSubmitEditing={() => Keyboard.dismiss()}
-                      blurOnSubmit={true}
+                      onBlur={() => {
+                        // Don't dismiss keyboard immediately - let onSubmitEditing handle navigation
+                      }}
+                      onSubmitEditing={() => {
+                        // Focus on the next option field
+                        const nextIndex = index + 1;
+                        if (nextIndex < customValueOptions.length) {
+                          // Focus on next existing option
+                          const nextOption = customValueOptions[nextIndex];
+                          const nextInputRef = optionInputRefs.current.get(nextOption.id);
+                          const nextLayout = optionInputLayouts.current.get(nextOption.id);
+                          // Focus the next input
+                          nextInputRef?.focus();
+                          
+                          // Scroll to the specific position of the next input
+                          // Use the layout measurement we collected from onLayout on the View wrapper
+                          if (bottomModalRef.current) {
+                            if (nextLayout) {
+                              // Scroll to the input's position with padding for the Done button
+                              // The layout.y is relative to BottomModal's ScrollView content
+                              const targetY = Math.max(0, nextLayout.y - 120);
+                              
+                              // Scroll immediately (non-animated for instant positioning)
+                              bottomModalRef.current.scrollTo({ y: targetY, animated: false });
+                              
+                              // Then scroll again with animation after a short delay
+                              setTimeout(() => {
+                                if (bottomModalRef.current) {
+                                  bottomModalRef.current.scrollTo({ y: targetY, animated: true });
+                                }
+                              }, 50);
+                            } else {
+                              // Fallback: scroll to end if layout not available
+                              bottomModalRef.current.scrollToEnd({ animated: true });
+                            }
+                          }
+                        } else {
+                          // Add a new option and focus on it
+                          const newOption: CustomValueOption = {
+                            id: Date.now().toString() + Math.random(),
+                            label: '',
+                          };
+                          setCustomValueOptions(prev => [...prev, newOption]);
+                          setFocusedOptionId(newOption.id);
+                          
+                          // Scroll to the bottom after a delay to ensure the new input is rendered
+                          // The paddingBottom is already adjusted to account for the button
+                          setTimeout(() => {
+                            bottomModalRef.current?.scrollToEnd({ animated: true });
+                            const newInputRef = optionInputRefs.current.get(newOption.id);
+                            newInputRef?.focus();
+                          }, 100);
+                        }
+                      }}
+                      blurOnSubmit={false}
                     />
                     <TouchableOpacity
                       style={styles.deleteOptionButton}
@@ -1306,7 +1675,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       }}>
                       <Ionicons name="close-circle" size={24} color={theme.colors.textTertiary} />
                     </TouchableOpacity>
-                  </View>
+                  </Animated.View>
                   );
                 })}
                 
@@ -1324,7 +1693,7 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                     
                     // Scroll to the bottom after a delay to ensure the new input is rendered and keyboard is showing
                     setTimeout(() => {
-                      scrollViewRef.current?.scrollToEnd({ animated: true });
+                      bottomModalRef.current?.scrollToEnd({ animated: true });
                     }, 400);
                   }}
                   variant="dashed"
@@ -1334,9 +1703,38 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 />
               </View>
               )}
+
+              {/* Required Toggle */}
+              <View style={styles.customValueSection}>
+                <TouchableOpacity
+                  style={styles.toggleRow}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setIsRequired(!isRequired);
+                  }}
+                  activeOpacity={0.7}>
+                  <View style={styles.toggleRowLeft}>
+                    <Text variant="label" style={styles.toggleLabel}>
+                      Required
+                    </Text>
+                    <Text variant="body" color="textSecondary" style={styles.toggleDescription}>
+                      This value must be provided when recording an event
+                    </Text>
+                  </View>
+                  <View style={[
+                    styles.toggle,
+                    isRequired && styles.toggleActive
+                  ]}>
+                    <View style={[
+                      styles.toggleThumb,
+                      isRequired && styles.toggleThumbActive
+                    ]} />
+                  </View>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : null}
-        </ScrollView>
+        </View>
       ) : (
         // Create Event Type Form
         <>
@@ -1406,13 +1804,6 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                       setDraggedValueConfigId(config.id);
                     }}>
-                    <View style={styles.valueConfigDragHandle}>
-                      <Ionicons 
-                        name="reorder-three-outline" 
-                        size={20} 
-                        color={theme.colors.textSecondary} 
-                      />
-                    </View>
                     <View style={styles.valueConfigInfo}>
                       <Text style={styles.valueConfigLabel}>{getDisplayLabel(config)}</Text>
                       {(() => {
@@ -2151,6 +2542,41 @@ const styles = StyleSheet.create({
   deleteOptionButton: {
     padding: theme.spacing.xs,
   },
+  optionEmojiWrapper: {
+    position: 'relative',
+    width: 48,
+    height: 48,
+  },
+  optionEmojiInput: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    fontSize: 24,
+    color: theme.colors.text,
+    backgroundColor: theme.colors.surface,
+    height: 48,
+    width: 48,
+    textAlign: 'center',
+    lineHeight: 32,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  optionEmojiPlaceholder: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    fontSize: 24,
+    textAlign: 'center',
+    lineHeight: 32,
+    paddingTop: 8,
+    paddingBottom: 8,
+    opacity: 0.3,
+    pointerEvents: 'none',
+  },
   dragHandle: {
     padding: theme.spacing.xs,
     alignItems: 'center',
@@ -2269,7 +2695,45 @@ const styles = StyleSheet.create({
   speedNoteText: {
     lineHeight: 20,
   },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: theme.spacing.sm,
+  },
+  toggleRowLeft: {
+    flex: 1,
+    marginRight: theme.spacing.md,
+  },
+  toggleLabel: {
+    marginBottom: theme.spacing.xs,
+  },
+  toggleDescription: {
+    fontSize: theme.typography.fontSize.sm,
+  },
+  toggle: {
+    width: 50,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: theme.colors.border,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  toggleActive: {
+    backgroundColor: theme.colors.primary,
+  },
+  toggleThumb: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    alignSelf: 'flex-start',
+  },
+  toggleThumbActive: {
+    alignSelf: 'flex-end',
+  },
 });
 
 export default CreateEventTypeModal;
+
 

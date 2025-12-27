@@ -4,6 +4,7 @@ import {Text, theme} from '../index';
 
 export interface SelectOptionProps {
   label: string;
+  emoji?: string;
   selected?: boolean;
   onPress: () => void;
   showCheckmark?: boolean;
@@ -11,6 +12,7 @@ export interface SelectOptionProps {
 
 export const SelectOption: React.FC<SelectOptionProps> = ({
   label,
+  emoji,
   selected = false,
   onPress,
   showCheckmark = true,
@@ -24,13 +26,18 @@ export const SelectOption: React.FC<SelectOptionProps> = ({
         styles.optionBorder,
         selected && styles.optionBorderSelected,
       ]}>
-        <Text 
-          style={[
-            styles.optionText,
-            selected && styles.optionTextSelected,
-          ]}>
-          {label}
-        </Text>
+        <View style={styles.optionContent}>
+          {emoji && (
+            <Text style={styles.optionEmoji}>{emoji}</Text>
+          )}
+          <Text 
+            style={[
+              styles.optionText,
+              selected && styles.optionTextSelected,
+            ]}>
+            {label}
+          </Text>
+        </View>
         <View style={styles.checkmarkContainer}>
           {selected && showCheckmark && (
             <Text style={styles.checkmark}>✓</Text>
@@ -58,6 +65,16 @@ const styles = StyleSheet.create({
   },
   optionBorderSelected: {
     borderColor: theme.colors.primary,
+  },
+  optionContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  optionEmoji: {
+    fontSize: theme.typography.fontSize.md,
+    lineHeight: theme.typography.fontSize.md * 1.2,
   },
   optionText: {
     flex: 1,

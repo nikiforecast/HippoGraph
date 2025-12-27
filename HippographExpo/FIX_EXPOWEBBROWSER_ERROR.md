@@ -66,3 +66,4 @@ The app has been updated to handle this gracefully:
 4. Tap "Connect Strava"
 5. The authentication flow should work without errors
 
+

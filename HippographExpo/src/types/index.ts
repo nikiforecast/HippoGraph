@@ -6,6 +6,7 @@ export type UnitType = 'volume' | 'duration' | 'distance' | 'weight' | 'height' 
 export interface CustomValueOption {
   id: string;
   label: string;
+  emoji?: string; // Optional emoji for the option
 }
 
 // Custom value selection type
@@ -18,7 +19,7 @@ export interface CustomValueConfig {
 }
 
 // Specific units for each unit type
-export type VolumeUnit = 'ml' | 'litres';
+export type VolumeUnit = 'ml' | 'litres' | 'cup' | 'unit';
 export type DurationUnit = 'seconds' | 'minutes' | 'hours';
 export type DistanceUnit = 'km' | 'miles';
 export type WeightUnit = 'kg' | 'pounds';
@@ -40,6 +41,7 @@ export interface ValueConfig {
   ratingSubType?: RatingSubType; // For rating value types: 'stars' (1-5), 'numbers' (1-10), 'levels' (Very low - Very high)
   customValueConfig?: CustomValueConfig; // For custom value types
   showInList?: boolean; // Whether to show this value in the event list view (default: false, first 3 are true)
+  required?: boolean; // Whether this value is required when recording an event
 }
 
 export interface Event {
@@ -89,13 +91,26 @@ export interface CorrelationData {
 
 export type DateRangePreset = '7days' | '30days' | '90days' | 'all' | 'custom';
 
+export interface DataSelection {
+  // Either eventTypeId (for parent selection) or both (for value config)
+  eventTypeId?: string;
+  valueConfigId?: string;
+  // Metadata for display
+  label: string; // e.g., "Run", "Sleep Rating", "Mood"
+  dataType: 'numeric' | 'categorical';
+}
+
 export interface Graph {
   id: string;
   name: string;
   dateRangePreset: DateRangePreset;
   customStartDate?: number; // timestamp
   customEndDate?: number; // timestamp
-  visibleEventTypeIds: string[]; // Array of event type IDs to show
+  // New dual selection system
+  dataSelection1?: DataSelection;
+  dataSelection2?: DataSelection;
+  // Legacy fields - keep for migration
+  visibleEventTypeIds?: string[]; // Array of event type IDs to show
   selectedUnitValue?: {eventTypeId: string; valueConfigId: string}; // Selected unit value to display as line graph
   createdAt: number; // timestamp
   updatedAt: number; // timestamp

@@ -70,6 +70,8 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   // Multi-value support: store values for each value config by config.id
   const [valueConfigValues, setValueConfigValues] = useState<Record<string, string>>({});
+  // Track validation errors for required values
+  const [valueConfigErrors, setValueConfigErrors] = useState<Record<string, boolean>>({});
   const [valueConfigDurations, setValueConfigDurations] = useState<Record<string, {hours: string, minutes: string, seconds: string}>>({});
   const [valueConfigVolumes, setValueConfigVolumes] = useState<Record<string, {value: string, unit: VolumeUnit}>>({});
   const [valueConfigDistances, setValueConfigDistances] = useState<Record<string, {value: string, unit: DistanceUnit}>>({});
@@ -327,8 +329,20 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
               // Volume is stored in ml, convert to display unit
               const numValue = parseFloat(value.toString());
               const unit = config.specificUnit || 'ml';
+              let displayValue = numValue.toString();
+              if (unit === 'litres') {
+                displayValue = (numValue / 1000).toString();
+              } else if (unit === 'cup') {
+                // Round to whole number for cups to match VolumePicker
+                const cups = Math.round(numValue / 236.588);
+                displayValue = cups.toString();
+              } else if (unit === 'unit') {
+                // Round to whole number for units
+                const units = Math.round(numValue);
+                displayValue = units.toString();
+              }
               loadedVolumes[config.id] = {
-                value: unit === 'litres' ? (numValue / 1000).toString() : numValue.toString(),
+                value: displayValue,
                 unit: unit as VolumeUnit,
               };
               loadedValues[config.id] = '';
@@ -472,6 +486,9 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             if (unit === 'litres') {
               // Convert from ml to litres
               setVolumeValue((valueInMl / 1000).toString());
+            } else if (unit === 'cup') {
+              // Convert from ml to cups
+              setVolumeValue((valueInMl / 236.588).toString());
             } else {
               setVolumeValue(valueInMl.toString());
             }
@@ -801,6 +818,68 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
       const timestamp = selectedDate.getTime();
       const selectedType = eventTypes.find(t => t.id === selectedTypeId);
       
+      // Validate required values first (only in record mode)
+      if (isRecordMode && selectedType?.valueConfigs && selectedType.valueConfigs.length > 0) {
+        const errors: Record<string, boolean> = {};
+        let hasErrors = false;
+        
+        selectedType.valueConfigs.forEach(config => {
+          if (config.required) {
+            let hasValue = false;
+            
+            if (config.unitType === 'duration') {
+              const duration = valueConfigDurations[config.id];
+              if (duration) {
+                const h = parseInt(duration.hours) || 0;
+                const m = parseInt(duration.minutes) || 0;
+                const s = parseInt(duration.seconds) || 0;
+                const totalMinutes = h * 60 + m + s / 60;
+                hasValue = totalMinutes > 0;
+              }
+            } else if (config.unitType === 'volume') {
+              const volume = valueConfigVolumes[config.id];
+              hasValue = !!(volume && volume.value && parseFloat(volume.value) > 0);
+            } else if (config.unitType === 'distance') {
+              const distance = valueConfigDistances[config.id];
+              hasValue = !!(distance && distance.value && parseFloat(distance.value) > 0);
+            } else if (config.unitType === 'weight') {
+              const weight = valueConfigWeights[config.id];
+              hasValue = !!(weight && weight.value && parseFloat(weight.value) > 0);
+            } else if (config.unitType === 'height') {
+              const height = valueConfigHeights[config.id];
+              hasValue = !!(height && height.value);
+            } else if (config.unitType === 'measurements') {
+              const measurement = valueConfigMeasurements[config.id];
+              hasValue = !!(measurement && parseFloat(measurement) > 0);
+            } else {
+              const val = valueConfigValues[config.id];
+              hasValue = !!(val && val.trim());
+            }
+            
+            if (!hasValue) {
+              errors[config.id] = true;
+              hasErrors = true;
+            }
+          }
+        });
+        
+        if (hasErrors) {
+          setValueConfigErrors(errors);
+          // Scroll to first error
+          const firstErrorId = Object.keys(errors)[0];
+          if (firstErrorId && valueConfigPositions.current[firstErrorId] !== undefined) {
+            mainScrollViewRef.current?.scrollTo({
+              y: valueConfigPositions.current[firstErrorId] - 20,
+              animated: true,
+            });
+          }
+          return;
+        }
+        
+        // Clear errors if validation passes
+        setValueConfigErrors({});
+      }
+      
       // Check if this is a multi-value event type (has valueConfigs)
       let values: Record<string, string | number> | undefined;
       let value: string | number | undefined;
@@ -827,9 +906,17 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             if (volume && volume.value) {
               const numValue = parseFloat(volume.value);
               if (numValue > 0) {
-                // Convert to ml if needed (litres * 1000)
+                // Convert to ml if needed (litres * 1000, cups * 236.588)
                 const unit = config.specificUnit || 'ml';
-                const valueInMl = unit === 'litres' ? numValue * 1000 : numValue;
+                let valueInMl = numValue;
+                if (unit === 'litres') {
+                  valueInMl = numValue * 1000;
+                } else if (unit === 'cup') {
+                  valueInMl = numValue * 236.588;
+                } else if (unit === 'unit') {
+                  // Unit is stored as-is (whole number)
+                  valueInMl = Math.round(numValue);
+                }
                 values![config.id] = valueInMl;
               }
             }
@@ -966,7 +1053,13 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
             // Special handling for volume - convert to ml
             const numValue = parseFloat(volumeValue) || 0;
             if (numValue > 0) {
-              value = volumeUnit === 'litres' ? numValue * 1000 : numValue;
+              if (volumeUnit === 'litres') {
+                value = numValue * 1000;
+              } else if (volumeUnit === 'cup') {
+                value = numValue * 236.588;
+              } else {
+                value = numValue;
+              }
               specificUnit = volumeUnit;
             }
           } else if (unitType === 'distance') {
@@ -1346,6 +1439,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                         }
 
                         const handleUnitValueChange = (v: string) => {
+                          // Clear error when user starts typing
+                          if (valueConfigErrors[config.id]) {
+                            setValueConfigErrors(prev => {
+                              const updated = {...prev};
+                              delete updated[config.id];
+                              return updated;
+                            });
+                          }
                           // Configure instant layout animation for Done button appearance
                           LayoutAnimation.configureNext({
                             duration: 0,
@@ -1440,6 +1541,7 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               customValue={valueConfigValues[config.id]}
                               textValue={valueConfigValues[config.id]}
                               inputMode={inputModes[config.id] || 'picker'}
+                              error={valueConfigErrors[config.id]}
                               onInputModeToggle={() => {
                                 setInputModes(prev => ({
                                   ...prev,
@@ -1447,6 +1549,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 }));
                               }}
                               onDurationChange={(field, value) => {
+                                // Clear error when user starts typing
+                                if (valueConfigErrors[config.id]) {
+                                  setValueConfigErrors(prev => {
+                                    const updated = {...prev};
+                                    delete updated[config.id];
+                                    return updated;
+                                  });
+                                }
                                 // Configure instant layout animation for Done button appearance
                                 LayoutAnimation.configureNext({
                                   duration: 0,
@@ -1464,6 +1574,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                               }}
                               onUnitValueChange={handleUnitValueChange}
                               onRatingValueChange={(value) => {
+                                // Clear error when user starts typing
+                                if (valueConfigErrors[config.id]) {
+                                  setValueConfigErrors(prev => {
+                                    const updated = {...prev};
+                                    delete updated[config.id];
+                                    return updated;
+                                  });
+                                }
                                 // Configure instant layout animation for Done button appearance
                                 LayoutAnimation.configureNext({
                                   duration: 0,
@@ -1477,6 +1595,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 });
                               }}
                               onCustomValueChange={(value) => {
+                                // Clear error when user starts typing
+                                if (valueConfigErrors[config.id]) {
+                                  setValueConfigErrors(prev => {
+                                    const updated = {...prev};
+                                    delete updated[config.id];
+                                    return updated;
+                                  });
+                                }
                                 // Configure instant layout animation for Done button appearance
                                 LayoutAnimation.configureNext({
                                   duration: 0,
@@ -1490,6 +1616,14 @@ const EditEventNoteModal: React.FC<EditEventNoteModalProps> = ({
                                 });
                               }}
                               onTextValueChange={(value) => {
+                                // Clear error when user starts typing
+                                if (valueConfigErrors[config.id]) {
+                                  setValueConfigErrors(prev => {
+                                    const updated = {...prev};
+                                    delete updated[config.id];
+                                    return updated;
+                                  });
+                                }
                                 // Configure instant layout animation for Done button appearance
                                 LayoutAnimation.configureNext({
                                   duration: 0,

@@ -92,3 +92,4 @@ npx expo run:ios
 
 This will regenerate all native code from scratch.
 
+

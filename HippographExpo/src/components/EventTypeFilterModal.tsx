@@ -1,8 +1,8 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useMemo} from 'react';
 import {View, StyleSheet, Modal, TouchableOpacity, ScrollView} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {Text, Button, theme} from '../design-system';
-import {EventType} from '../types';
+import {EventType, Event} from '../types';
 
 interface EventTypeFilterModalProps {
   visible: boolean;
@@ -10,9 +10,11 @@ interface EventTypeFilterModalProps {
   selectedEventTypeIds: string[];
   onClose: () => void;
   onSelectionChange: (selectedIds: string[]) => void;
+  events?: Event[]; // Optional: if provided, filter out event types with no events
   showUnitValueSelection?: boolean;
   selectedUnitValue?: {eventTypeId: string; valueConfigId: string} | undefined;
   onUnitValueChange?: (unitValue: {eventTypeId: string; valueConfigId: string} | undefined) => void;
+  title?: string; // Optional: custom title for the modal
 }
 
 const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
@@ -21,11 +23,45 @@ const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
   selectedEventTypeIds,
   onClose,
   onSelectionChange,
+  events,
   showUnitValueSelection = false,
   selectedUnitValue,
   onUnitValueChange,
+  title = 'Filter event types',
 }) => {
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
+
+  // Filter event types to only show those that have events logged
+  const filteredEventTypes = useMemo(() => {
+    // If events prop is not provided (undefined or null), show all types (for backward compatibility with GraphScreen)
+    if (events === undefined || events === null) {
+      return eventTypes;
+    }
+    
+    // Events prop is provided - filter to only show event types that have logged events
+    // Ensure events is an array
+    if (!Array.isArray(events)) {
+      return [];
+    }
+    
+    // If events array is empty, return empty array (no event types to show)
+    if (events.length === 0) {
+      return [];
+    }
+    
+    // Get unique event type IDs that have events
+    const eventTypeIdsWithEvents = new Set(events.map(event => event.typeId));
+    
+    // Filter to only show event types that have at least one event
+    return eventTypes.filter(type => eventTypeIdsWithEvents.has(type.id));
+  }, [eventTypes, events]);
+  
+  // Check if we should show empty state (events prop provided but no events logged)
+  const showEmptyState = useMemo(() => {
+    const hasEventsProp = events !== undefined && events !== null;
+    const eventsIsEmpty = Array.isArray(events) && events.length === 0;
+    return hasEventsProp && (eventsIsEmpty || filteredEventTypes.length === 0);
+  }, [events, filteredEventTypes.length]);
 
   useEffect(() => {
     // Auto-expand event type when modal opens if unit value is selected
@@ -45,7 +81,7 @@ const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
   };
 
   const selectAllEventTypes = () => {
-    onSelectionChange(eventTypes.map(type => type.id));
+    onSelectionChange(filteredEventTypes.map(type => type.id));
   };
 
   const deselectAllEventTypes = () => {
@@ -62,28 +98,48 @@ const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
         />
         <View style={styles.container}>
           <View style={styles.header}>
-            <Text variant="subheading">Filter event types</Text>
+            <Text variant="subheading">{title}</Text>
             <TouchableOpacity onPress={onClose}>
               <Text style={styles.close}>✕</Text>
             </TouchableOpacity>
           </View>
 
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={selectAllEventTypes}>
-              <Text variant="label" color="primary">Select All</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={deselectAllEventTypes}>
-              <Text variant="label" color="textSecondary">Deselect All</Text>
-            </TouchableOpacity>
-          </View>
+          {filteredEventTypes.length > 0 && (
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={styles.actionButton}
+                onPress={selectAllEventTypes}>
+                <Text variant="label" color="primary">Select All</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.actionButton}
+                onPress={deselectAllEventTypes}>
+                <Text variant="label" color="primary">Deselect All</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           <ScrollView style={styles.list}>
-            {/* Event types - expandable with unit values */}
-            {eventTypes.map(type => {
+            {(() => {
+              // Explicit check: if events prop provided and filtered list is empty, show empty state
+              const hasEventsProp = events !== undefined && events !== null;
+              const shouldShowEmpty = showEmptyState || (hasEventsProp && filteredEventTypes.length === 0);
+              
+              if (shouldShowEmpty) {
+                return (
+                  <View style={styles.emptyState}>
+                    <Text variant="body" color="textSecondary" style={styles.emptyStateText}>
+                      No events recorded yet
+                    </Text>
+                    <Text variant="body" color="textSecondary" style={styles.emptyStateSubtext}>
+                      Record some events to filter them here
+                    </Text>
+                  </View>
+                );
+              }
+              
+              // Event types - expandable with unit values  
+              return filteredEventTypes.map(type => {
               const hasUnitConfigs = showUnitValueSelection && type.valueConfigs && type.valueConfigs.some(config => config.valueType === 'units' || config.unitType);
               const isExpanded = expandedEventTypeId === type.id;
               
@@ -174,7 +230,8 @@ const EventTypeFilterModal: React.FC<EventTypeFilterModalProps> = ({
                     })}
                 </View>
               );
-            })}
+            });
+            })()}
           </ScrollView>
 
           <View style={styles.footer}>
@@ -219,8 +276,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: theme.spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
   },
   close: {
     fontSize: 24,
@@ -231,12 +286,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
   },
   actionButton: {
-    paddingVertical: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
   },
   list: {
     maxHeight: 400,
@@ -256,9 +311,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     borderWidth: 2,
     marginRight: theme.spacing.md,
     justifyContent: 'center',
@@ -266,7 +321,7 @@ const styles = StyleSheet.create({
   },
   checkmark: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 18,
     fontWeight: 'bold',
   },
   emoji: {
@@ -279,9 +334,24 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
   },
+  emptyState: {
+    paddingVertical: theme.spacing.xl,
+    paddingHorizontal: theme.spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyStateText: {
+    textAlign: 'center',
+    marginBottom: theme.spacing.sm,
+  },
+  emptyStateSubtext: {
+    textAlign: 'center',
+    fontSize: 14,
+  },
   footer: {
     paddingHorizontal: theme.spacing.lg,
     paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.lg,
   },
 });
 

@@ -1,11 +1,11 @@
-import React, {useState, useEffect} from 'react';
-import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch, ActivityIndicator, TextInput} from 'react-native';
+import React, {useState, useEffect, useMemo} from 'react';
+import {View, StyleSheet, ScrollView, TouchableOpacity, Alert, Animated, Switch, ActivityIndicator, TextInput, Platform, Modal, Clipboard} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {Card, Text, theme, Tabs, Button} from '../design-system';
 import StorageService from '../services/StorageService';
-import {EventType} from '../types';
+import {EventType, Event} from '../types';
 import CreateEventTypeModal from './CreateEventTypeModal';
 
 // Lazy load StravaService to avoid breaking app if native modules aren't available
@@ -72,11 +72,26 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const [lastSync, setLastSync] = useState<number | null>(null);
   const [showCodeInput, setShowCodeInput] = useState(false);
   const [authCode, setAuthCode] = useState('');
+  const [csvLoading, setCsvLoading] = useState(false);
+  const [showCsvModal, setShowCsvModal] = useState(false);
+  const [csvInput, setCsvInput] = useState('');
 
   useEffect(() => {
-    loadEventTypes();
-    loadEnabledEventTypes();
-    checkStravaConnection();
+    // Load event types first, then use them for enabled types to avoid duplicate calls
+    const initialize = async () => {
+      const types = await StorageService.getEventTypes();
+      setEventTypes(types);
+      
+      // Load enabled event types using the already-loaded types
+      await loadEnabledEventTypesWithTypes(types);
+      
+      // Check Strava connection after a short delay to avoid blocking UI
+      setTimeout(() => {
+        checkStravaConnection();
+      }, 100);
+    };
+    
+    initialize();
   }, []);
 
   // Validate lastSync timestamp whenever it changes or component mounts
@@ -107,9 +122,12 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       const connected = await service.isConnected();
       setStravaConnected(connected);
       if (connected) {
-        const athlete = await service.getAthlete();
+        // Load athlete and sync time in parallel for better performance
+        const [athlete, syncTime] = await Promise.all([
+          service.getAthlete(),
+          service.getLastSync(),
+        ]);
         setStravaAthlete(athlete);
-        const syncTime = await service.getLastSync();
         // getLastSync() now validates and clears invalid timestamps, so syncTime should be null if invalid
         // Also validate here as a safety check
         if (syncTime && syncTime > Date.now()) {
@@ -269,9 +287,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     setEventTypes(types);
   };
 
-  const loadEnabledEventTypes = async () => {
+  const loadEnabledEventTypesWithTypes = async (types: EventType[]) => {
     try {
-      const types = await StorageService.getEventTypes();
       const enabled = await StorageService.getEnabledEventTypes();
       
       if (enabled !== null) {
@@ -280,16 +297,20 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         const enabledSet = new Set(enabled);
         setEnabledEventTypes(enabledSet);
       } else {
-        // No saved data at all - first time, only enable Exercise and Water consumption by default
-        const exerciseId = types.find(t => t.name === 'Exercise' && t.isPreset)?.id;
+        // No saved data at all - first time, only enable Water consumption by default
         const waterId = types.find(t => t.name === 'Water consumption' && t.isPreset)?.id;
-        const defaultEnabledIds = [exerciseId, waterId].filter(Boolean) as string[];
+        const defaultEnabledIds = [waterId].filter(Boolean) as string[];
         setEnabledEventTypes(new Set(defaultEnabledIds));
         await StorageService.saveEnabledEventTypes(defaultEnabledIds);
       }
     } catch (error) {
       console.error('Error loading enabled event types:', error);
     }
+  };
+
+  const loadEnabledEventTypes = async () => {
+    const types = await StorageService.getEventTypes();
+    await loadEnabledEventTypesWithTypes(types);
   };
 
   const toggleEventTypeEnabled = async (typeId: string) => {
@@ -315,6 +336,8 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
   const handleEventTypeCreated = async () => {
     // Get the current type IDs before reloading
     const existingTypeIds = new Set(eventTypes.map(t => t.id));
+    // Track which event type was being edited (if any)
+    const editedTypeId = editingEventType?.id;
     
     await loadEventTypes();
     const types = await StorageService.getEventTypes();
@@ -323,7 +346,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     // Get current enabled set
     const currentEnabled = enabled !== null ? new Set(enabled) : new Set<string>();
     
-    // Only enable truly NEW types (types that didn't exist before)
+    // Enable NEW types (types that didn't exist before)
     let hasNewTypes = false;
     types.forEach(type => {
       // Only enable if this is a NEW type (not in existingTypeIds) and not already enabled
@@ -333,12 +356,21 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
       }
     });
     
+    // Enable the event type if it was edited
+    if (editedTypeId && !currentEnabled.has(editedTypeId)) {
+      currentEnabled.add(editedTypeId);
+      hasNewTypes = true;
+    }
+    
     setEnabledEventTypes(currentEnabled);
     
-    // Save if we added new types
+    // Save if we added new types or enabled an edited type
     if (hasNewTypes) {
       await StorageService.saveEnabledEventTypes(Array.from(currentEnabled));
     }
+    
+    // Clear editing state
+    setEditingEventType(null);
   };
 
   const handleDeleteEventType = async (typeId: string) => {
@@ -407,14 +439,246 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
     );
   };
 
-  // Filter event types based on active tab
-  const filteredEventTypes = eventTypes.filter(type => {
-    if (activeTab === 'preset') {
-      return type.isPreset === true;
-    } else {
-      return !type.isPreset; // Custom types (isPreset is false or undefined)
+  const generateCSVTemplate = () => {
+    // Use tabs for better spreadsheet compatibility
+    const headers = [
+      'timestamp',
+      'eventTypeId',
+      'eventTypeName',
+      'note',
+      'values',
+    ];
+    
+    const now = Date.now();
+    const exampleRows: string[] = [];
+    
+    if (eventTypes.length === 0) {
+      exampleRows.push(`${now}\tCREATE_EVENT_TYPES_FIRST\tExample\tCreate event types first in Settings\t`);
+      exampleRows.push('');
+      exampleRows.push('You must create at least one event type before importing events.');
+      return [headers.join('\t'), ...exampleRows].join('\n');
     }
-  });
+    
+    // Create ONE example row for EACH event type
+    eventTypes.forEach((eventType, index) => {
+      const hoursAgo = index * 3600000; // Spread examples across hours
+      const timestamp = now - hoursAgo;
+      
+      // Check if this event type has value configs
+      const ratingConfig = eventType.valueConfigs?.find(vc => vc.valueType === 'rating');
+      const unitConfig = eventType.valueConfigs?.find(vc => vc.valueType === 'units');
+      
+      let valueExample = '';
+      if (ratingConfig) {
+        // Example with rating value
+        valueExample = `{"${ratingConfig.id}":4}`;
+      } else if (unitConfig) {
+        // Example with unit value  
+        valueExample = `{"${unitConfig.id}":5.2}`;
+      }
+      // else: leave empty for simple events
+      
+      exampleRows.push(`${timestamp}\t${eventType.id}\t${eventType.name}\tExample note for ${eventType.name}\t${valueExample}`);
+    });
+    
+    exampleRows.push('');
+    exampleRows.push('--- INSTRUCTIONS ---');
+    exampleRows.push('1. Each row above is an example event for each of your event types');
+    exampleRows.push('2. Copy the rows you want, modify the timestamp/note/values as needed');
+    exampleRows.push('3. To generate timestamps: in Excel/Sheets use =(NOW()-DAYS_AGO)*86400000');
+    exampleRows.push('4. DO NOT change the eventTypeId column - these IDs MUST match exactly');
+    exampleRows.push('5. Values column: use JSON format {"valueConfigId":number} or leave empty');
+    exampleRows.push('6. Select all your data rows (including headers) and paste into the app');
+    
+    return [headers.join('\t'), ...exampleRows].join('\n');
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      setCsvLoading(true);
+      const csvContent = generateCSVTemplate();
+      
+      // Copy to clipboard (works in Expo Go)
+      Clipboard.setString(csvContent);
+      
+      Alert.alert(
+        'Template copied!',
+        'Template copied to clipboard!\n\n1. Open Excel, Google Sheets, or Numbers\n2. Select cell A1\n3. Paste (Cmd+V)\n4. Data will split into columns\n5. Add your events (one per row)\n6. Select all cells with data\n7. Copy\n8. Use "Paste CSV" button to import',
+        [{text: 'Got it'}]
+      );
+    } catch (error) {
+      console.error('Error copying template:', error);
+      Alert.alert('Error', 'Failed to copy template to clipboard. Please try again.');
+    } finally {
+      setCsvLoading(false);
+    }
+  };
+
+  const parseCSV = (csvText: string): any[] => {
+    const lines = csvText.split('\n').filter(line => line.trim());
+    if (lines.length < 2) {
+      throw new Error('CSV file is empty or invalid');
+    }
+    
+    // Detect separator (tab or comma)
+    const separator = lines[0].includes('\t') ? '\t' : ',';
+    
+    const headers = lines[0].split(separator).map(h => h.trim().replace(/^"|"$/g, ''));
+    const rows: any[] = [];
+    
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i];
+      
+      if (separator === '\t') {
+        // Simple tab-separated parsing
+        const values = line.split('\t');
+        const row: any = {};
+        headers.forEach((header, index) => {
+          row[header] = (values[index] || '').trim();
+        });
+        rows.push(row);
+      } else {
+        // CSV parsing with quote handling
+        const values: string[] = [];
+        let currentValue = '';
+        let insideQuotes = false;
+        
+        for (let j = 0; j < line.length; j++) {
+          const char = line[j];
+          
+          if (char === '"') {
+            insideQuotes = !insideQuotes;
+          } else if (char === ',' && !insideQuotes) {
+            values.push(currentValue.trim());
+            currentValue = '';
+          } else {
+            currentValue += char;
+          }
+        }
+        values.push(currentValue.trim());
+        
+        const row: any = {};
+        headers.forEach((header, index) => {
+          let value = values[index] || '';
+          value = value.replace(/^"|"$/g, '');
+          row[header] = value;
+        });
+        
+        rows.push(row);
+      }
+    }
+    
+    return rows;
+  };
+
+  const handleUploadCSV = () => {
+    setShowCsvModal(true);
+  };
+
+  const handleImportCSV = async () => {
+    if (!csvInput.trim()) {
+      Alert.alert('Error', 'Please paste CSV content');
+      return;
+    }
+
+    try {
+      setCsvLoading(true);
+      
+      const rows = parseCSV(csvInput);
+      
+      if (rows.length === 0) {
+        Alert.alert('Error', 'No valid data found in CSV');
+        setCsvLoading(false);
+        return;
+      }
+      
+      // Get valid event type IDs
+      const validEventTypeIds = new Set(eventTypes.map(et => et.id));
+      
+      // Validate and import events
+      let imported = 0;
+      let errors = 0;
+      let invalidTypeIds: string[] = [];
+      
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        try {
+          const timestamp = parseInt(row.timestamp);
+          if (isNaN(timestamp)) {
+            console.warn('Skipping row - invalid timestamp:', row);
+            errors++;
+            continue;
+          }
+          
+          // Validate event type ID
+          if (!row.eventTypeId || !validEventTypeIds.has(row.eventTypeId)) {
+            console.warn('Skipping row - invalid eventTypeId:', row.eventTypeId);
+            if (row.eventTypeId && !invalidTypeIds.includes(row.eventTypeId)) {
+              invalidTypeIds.push(row.eventTypeId);
+            }
+            errors++;
+            continue;
+          }
+          
+          const event: Event = {
+            id: `${Date.now()}_${i}_${Math.random().toString(36).substr(2, 9)}`,
+            typeId: row.eventTypeId,
+            timestamp,
+            note: row.note || undefined,
+            values: row.values && row.values.trim() ? JSON.parse(row.values) : undefined,
+          };
+          
+          console.log('Importing event:', event.id, event.typeId, new Date(event.timestamp).toLocaleString());
+          await StorageService.addEvent(event);
+          imported++;
+          
+          // Small delay to ensure unique IDs
+          if (i < rows.length - 1) {
+            await new Promise(resolve => setTimeout(resolve, 1));
+          }
+        } catch (error) {
+          console.error('Error importing row:', row, error);
+          errors++;
+        }
+      }
+      
+      console.log(`CSV Import complete: ${imported} imported, ${errors} errors`);
+      
+      setShowCsvModal(false);
+      setCsvInput('');
+      
+      let message = `Successfully imported ${imported} event${imported !== 1 ? 's' : ''}`;
+      if (errors > 0) {
+        message += `\n\n${errors} row${errors !== 1 ? 's' : ''} skipped due to errors.`;
+      }
+      if (invalidTypeIds.length > 0) {
+        message += `\n\nInvalid event type IDs found:\n${invalidTypeIds.join(', ')}`;
+        message += `\n\nUse "Copy template" to get valid IDs for your event types.`;
+      }
+      if (imported > 0) {
+        message += '\n\nGo to the Events tab to see your imported events.';
+      }
+      
+      Alert.alert('Import complete', message, [{text: 'OK'}]);
+      
+    } catch (error) {
+      console.error('Error importing CSV:', error);
+      Alert.alert('Error', 'Failed to import CSV. Please check the format and try again.');
+    } finally {
+      setCsvLoading(false);
+    }
+  };
+
+  // Filter event types based on active tab
+  const filteredEventTypes = useMemo(() => {
+    return eventTypes.filter(type => {
+      if (activeTab === 'preset') {
+        return type.isPreset === true;
+      } else {
+        return !type.isPreset; // Custom types (isPreset is false or undefined)
+      }
+    });
+  }, [eventTypes, activeTab]);
 
   const renderRightActions = (
     progress: Animated.AnimatedInterpolation<number>,
@@ -646,6 +910,41 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
           </Card>
         </View>
 
+        {/* CSV Import/Export Section */}
+        <View style={styles.section}>
+          <Text variant="label" style={styles.sectionTitle}>
+            Import / Export events
+          </Text>
+          <Card padding="md" style={styles.appSettingsCard}>
+            <View style={styles.csvContainer}>
+              <Text variant="body" color="textSecondary" style={styles.csvDescription}>
+                Copy template to clipboard and paste into a spreadsheet. The template includes examples showing how to format values (e.g., ratings, measurements).
+              </Text>
+              <Text variant="body" color="textSecondary" style={[styles.csvDescription, {fontSize: 11, marginTop: 4, fontStyle: 'italic'}]}>
+                Tip: For the values column, use JSON format like {`{"quality":4}`} for a rating of 4, or leave empty for simple events.
+              </Text>
+              <View style={styles.csvActions}>
+                <Button
+                  title={csvLoading ? 'Processing...' : 'Copy template'}
+                  onPress={handleDownloadTemplate}
+                  variant="outline"
+                  size="medium"
+                  disabled={csvLoading}
+                  style={styles.csvButton}
+                />
+                <Button
+                  title={csvLoading ? 'Processing...' : 'Paste CSV'}
+                  onPress={handleUploadCSV}
+                  variant="primary"
+                  size="medium"
+                  disabled={csvLoading}
+                  style={styles.csvButton}
+                />
+              </View>
+            </View>
+          </Card>
+        </View>
+
         {/* App Settings Section */}
         <View style={styles.section}>
           <Text variant="label" style={styles.sectionTitle}>
@@ -676,6 +975,66 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({onBack}) => {
         onEventTypeCreated={handleEventTypeCreated}
         eventType={editingEventType}
       />
+
+      {/* CSV Import Modal */}
+      <Modal
+        visible={showCsvModal}
+        animationType="slide"
+        presentationStyle="pageSheet">
+        <SafeAreaView style={styles.csvModalContainer}>
+          <View style={styles.csvModalHeader}>
+            <Text variant="heading">Import CSV</Text>
+            <TouchableOpacity onPress={() => {
+              setShowCsvModal(false);
+              setCsvInput('');
+            }}>
+              <Text style={styles.close}>✕</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={styles.csvModalContent}>
+            <Text variant="body" color="textSecondary" style={styles.csvModalInstructions}>
+              After editing in a spreadsheet:{'\n'}
+              1. Select all cells with data{'\n'}
+              2. Copy (Cmd+C){'\n'}
+              3. Paste below{'\n\n'}
+              <Text style={{fontWeight: '600'}}>Values column format (JSON):</Text>{'\n'}
+              • Single value: {`{"quality":4}`}{'\n'}
+              • Multiple: {`{"distance":5.2,"duration":30}`}{'\n'}
+              • Leave empty if not needed
+            </Text>
+            <TextInput
+              style={styles.csvTextInput}
+              value={csvInput}
+              onChangeText={setCsvInput}
+              placeholder="Paste CSV content here..."
+              placeholderTextColor={theme.colors.textTertiary}
+              multiline
+              numberOfLines={10}
+              textAlignVertical="top"
+            />
+            <View style={styles.csvModalActions}>
+              <Button
+                title="Cancel"
+                onPress={() => {
+                  setShowCsvModal(false);
+                  setCsvInput('');
+                }}
+                variant="outline"
+                size="medium"
+                style={styles.csvModalButton}
+              />
+              <Button
+                title={csvLoading ? 'Importing...' : 'Import'}
+                onPress={handleImportCSV}
+                variant="primary"
+                size="medium"
+                disabled={csvLoading || !csvInput.trim()}
+                style={styles.csvModalButton}
+              />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </GestureHandlerRootView>
     </SafeAreaView>
   );
@@ -864,6 +1223,63 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
   },
   codeButton: {
+    flex: 1,
+  },
+  csvContainer: {
+    gap: theme.spacing.md,
+  },
+  csvDescription: {
+    fontSize: theme.typography.fontSize.sm,
+  },
+  csvActions: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+  },
+  csvButton: {
+    flex: 1,
+  },
+  csvModalContainer: {
+    flex: 1,
+    backgroundColor: theme.colors.surface,
+  },
+  csvModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  close: {
+    fontSize: 24,
+    color: theme.colors.text,
+    lineHeight: 24,
+  },
+  csvModalContent: {
+    flex: 1,
+    padding: theme.spacing.lg,
+  },
+  csvModalInstructions: {
+    fontSize: theme.typography.fontSize.sm,
+    marginBottom: theme.spacing.md,
+  },
+  csvTextInput: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.md,
+    fontSize: theme.typography.fontSize.md,
+    color: theme.colors.text,
+    minHeight: 200,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  csvModalActions: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.lg,
+  },
+  csvModalButton: {
     flex: 1,
   },
 });
