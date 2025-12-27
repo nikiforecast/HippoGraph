@@ -7,6 +7,8 @@ import {Card, Text, Button, Input, theme} from '../design-system';
 import StorageService from '../services/StorageService';
 import {Event, EventType, Graph, DateRangePreset, DataSelection, UnitType, SpecificUnit} from '../types';
 import {EditIcon} from '../components/EditIcon';
+import {PlusIcon} from '../components/PlusIcon';
+import {DeleteIcon} from '../components/DeleteIcon';
 import EventTypeFilterModal from '../components/EventTypeFilterModal';
 import DataSelectionModal from '../components/DataSelectionModal';
 import LineGraph from '../components/LineGraph';
@@ -1528,21 +1530,31 @@ const GraphScreen = () => {
                 returnKeyType="done"
               />
             ) : (
-              <TouchableOpacity
-                style={styles.graphNameButton}
-                onPress={() => {
-                  if (isSelected) {
-                    setIsEditingName(true);
-                    setTimeout(() => nameInputRef.current?.focus(), 100);
-                  }
-                }}>
-                <Text variant="subheading" style={styles.graphNameText}>
+              <View style={styles.graphNameButton}>
+                <Text variant="subheading" style={styles.graphNameText} numberOfLines={1}>
                   {graph.name}
                 </Text>
-                {isSelected && (
-                  <EditIcon size={18} color={theme.colors.textSecondary} />
-                )}
-              </TouchableOpacity>
+                <View style={styles.graphNameActions}>
+                  {isSelected && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setIsEditingName(true);
+                        setTimeout(() => nameInputRef.current?.focus(), 100);
+                      }}
+                      hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                      <EditIcon size={18} color={theme.colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      confirmDeleteGraph(graph.id, graph.name);
+                    }}
+                    hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+                    <DeleteIcon size={22} color={theme.colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
             )}
           </View>
 
@@ -2022,7 +2034,18 @@ const GraphScreen = () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text variant="heading">HippoGraphs</Text>
+        <View style={styles.titleRow}>
+          <Text variant="heading">HippoGraphs</Text>
+          <TouchableOpacity
+            onPress={() => {
+              createNewGraph();
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+            style={styles.addGraphButton}
+            activeOpacity={0.7}>
+            <PlusIcon size={16} color={theme.colors.text} />
+          </TouchableOpacity>
+        </View>
         <TouchableOpacity
           style={styles.graphSelectorButton}
           onPress={() => setShowGraphSelector(true)}>
@@ -2229,6 +2252,21 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     paddingBottom: theme.spacing.md,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  addGraphButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.colors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
   graphSelectorButton: {
     width: 40,
     height: 40,
@@ -2241,14 +2279,30 @@ const styles = StyleSheet.create({
   },
   graphNameContainer: {
     marginBottom: theme.spacing.md,
+    width: '100%',
   },
   graphNameButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.xs,
+    justifyContent: 'space-between',
+    width: '100%',
+    minHeight: 24,
   },
   graphNameText: {
     flex: 1,
+    flexShrink: 1,
+    marginRight: theme.spacing.sm,
+    color: theme.colors.text,
+  },
+  graphNameActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    flexShrink: 0,
+    flexGrow: 0,
+  },
+  deleteButton: {
+    padding: theme.spacing.xs,
   },
   graphNameInputContainer: {
     marginBottom: 0,

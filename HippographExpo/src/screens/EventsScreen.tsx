@@ -13,6 +13,7 @@ import {Event, EventType} from '../types';
 import EditEventNoteModal from './EditEventNoteModal';
 import CreateEventTypeModal from './CreateEventTypeModal';
 import {Ionicons} from '@expo/vector-icons';
+import {PlusIcon} from '../components/PlusIcon';
 
 interface EventsScreenProps {
   onOpenSettings?: () => void;
@@ -881,8 +882,17 @@ const EventsScreen: React.FC<EventsScreenProps> = ({
   return (
     <GestureHandlerRootView style={styles.container}>
       <View style={styles.header}>
-        <View>
+        <View style={styles.titleRow}>
           <Text variant="heading">Events</Text>
+          <TouchableOpacity
+            onPress={() => {
+              setCreateTypeModalVisible(true);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+            style={styles.addTypeButton}
+            activeOpacity={0.7}>
+            <PlusIcon size={16} color={theme.colors.text} />
+          </TouchableOpacity>
         </View>
         <View style={styles.headerButtons}>
           <TouchableOpacity
@@ -1109,6 +1119,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 1000,
     elevation: 10,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  addTypeButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.colors.surfaceElevated,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
   },
   headerButtons: {
     flexDirection: 'row',
