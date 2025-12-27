@@ -161,23 +161,133 @@ const extractCategoricalValue = (event: Event, selection: DataSelection, eventTy
   return [];
 };
 
-const getEventsForSelection = (events: Event[], selection: DataSelection): Event[] => {
-  if (!selection.valueConfigId) {
-    // Parent event type - filter by event type
-    return events.filter(e => e.typeId === selection.eventTypeId);
+// Helper function to evaluate a filter condition against an event
+const evaluateFilterCondition = (
+  event: Event,
+  filter: {valueConfigId: string; operator: string; value: string | number | string[]},
+  eventTypes: EventType[]
+): boolean => {
+  const eventType = eventTypes.find(t => t.id === event.typeId);
+  if (!eventType) return false;
+  
+  // Handle special configs
+  let eventValue: string | number | string[] | null = null;
+  
+  if (filter.valueConfigId === DAY_OF_WEEK_CONFIG_ID) {
+    eventValue = getDayOfWeek(event.timestamp);
+  } else if (filter.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
+    eventValue = getTimeOfDay(event.timestamp);
+  } else {
+    // Get value from event.values
+    if (event.values && event.values[filter.valueConfigId] !== undefined) {
+      const rawValue = event.values[filter.valueConfigId];
+      
+      // Convert to appropriate type
+      if (Array.isArray(rawValue)) {
+        eventValue = rawValue;
+      } else if (typeof rawValue === 'number') {
+        // For numeric comparisons, keep as number
+        const valueConfig = eventType.valueConfigs?.find(c => c.id === filter.valueConfigId);
+        if (valueConfig && valueConfig.unitType) {
+          // Convert to display unit for comparison
+          eventValue = convertToDisplayUnit(rawValue, valueConfig.unitType, valueConfig.specificUnit);
+        } else {
+          // For ratings stored as numbers, convert to string for categorical comparison
+          eventValue = rawValue.toString();
+        }
+      } else {
+        eventValue = rawValue;
+      }
+    }
   }
   
-  // Special configs are always available (derived from timestamp)
-  if (selection.valueConfigId === DAY_OF_WEEK_CONFIG_ID || selection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
-    return events.filter(e => e.typeId === selection.eventTypeId);
+  if (eventValue === null || eventValue === undefined) return false;
+  
+  // Evaluate operator
+  switch (filter.operator) {
+    case 'equals':
+      if (Array.isArray(eventValue)) {
+        return eventValue.includes(filter.value as string);
+      }
+      return String(eventValue) === String(filter.value);
+    
+    case 'not_equals':
+      if (Array.isArray(eventValue)) {
+        return !eventValue.includes(filter.value as string);
+      }
+      return String(eventValue) !== String(filter.value);
+    
+    case 'greater_than':
+      const numVal = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal) && !isNaN(filterNum) && numVal > filterNum;
+    
+    case 'less_than':
+      const numVal2 = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum2 = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal2) && !isNaN(filterNum2) && numVal2 < filterNum2;
+    
+    case 'greater_than_or_equal':
+      const numVal3 = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum3 = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal3) && !isNaN(filterNum3) && numVal3 >= filterNum3;
+    
+    case 'less_than_or_equal':
+      const numVal4 = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum4 = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal4) && !isNaN(filterNum4) && numVal4 <= filterNum4;
+    
+    case 'in':
+      if (!Array.isArray(filter.value)) return false;
+      const filterValueArray = filter.value as string[];
+      if (Array.isArray(eventValue)) {
+        return eventValue.some(v => filterValueArray.includes(v));
+      }
+      return filterValueArray.includes(String(eventValue));
+    
+    case 'not_in':
+      if (!Array.isArray(filter.value)) return false;
+      const filterValueArray2 = filter.value as string[];
+      if (Array.isArray(eventValue)) {
+        return !eventValue.some(v => filterValueArray2.includes(v));
+      }
+      return !filterValueArray2.includes(String(eventValue));
+    
+    default:
+      return true;
+  }
+};
+
+const getEventsForSelection = (events: Event[], selection: DataSelection, eventTypes: EventType[] = []): Event[] => {
+  let filtered = events;
+  
+  // First filter by event type
+  if (selection.eventTypeId) {
+    filtered = filtered.filter(e => e.typeId === selection.eventTypeId);
   }
   
-  // Value config - filter by event type and check if value exists
-  return events.filter(e => {
-    if (e.typeId !== selection.eventTypeId) return false;
-    if (!e.values) return false;
-    return e.values[selection.valueConfigId!] !== undefined;
-  });
+  // Then filter by value config existence
+  if (selection.valueConfigId) {
+    // Special configs are always available (derived from timestamp)
+    if (selection.valueConfigId !== DAY_OF_WEEK_CONFIG_ID && selection.valueConfigId !== TIME_OF_DAY_CONFIG_ID) {
+      filtered = filtered.filter(e => {
+        if (!e.values) return false;
+        return e.values[selection.valueConfigId!] !== undefined;
+      });
+    }
+  }
+  
+  // Apply filter conditions if any
+  if (selection.filters && selection.filters.length > 0 && eventTypes.length > 0) {
+    filtered = filtered.filter(event => {
+      // All filter conditions must pass (AND logic)
+      return selection.filters!.every(filter => 
+        evaluateFilterCondition(event, filter, eventTypes)
+      );
+    });
+  }
+  
+  return filtered;
 };
 
 // Data processing functions for different chart types
@@ -414,8 +524,8 @@ const processMatrixData = (
   const allCategories2 = getAllPossibleCategories(selection2, eventTypes);
   
   // Filter events for each selection
-  const events1 = getEventsForSelection(events, selection1);
-  const events2 = getEventsForSelection(events, selection2);
+  const events1 = getEventsForSelection(events, selection1, eventTypes);
+  const events2 = getEventsForSelection(events, selection2, eventTypes);
   
   // Group events by day (timestamp normalized to start of day)
   const events1ByDay: {[dayKey: string]: Event[]} = {};
@@ -497,7 +607,7 @@ const processEventSummaryBarChartData = (
   eventTypes: EventType[]
 ): BarChartDataPoint[] => {
   // Filter events to only include those matching the selection
-  const filteredEvents = getEventsForSelection(events, selection);
+  const filteredEvents = getEventsForSelection(events, selection, eventTypes);
   
   // Get all possible categories
   const allPossibleCategories = getAllPossibleCategories(selection, eventTypes);
@@ -601,7 +711,7 @@ const processSummaryData = (
   eventTypes: EventType[]
 ): SummaryDataPoint[] => {
   // Filter events to only include those matching the selection
-  const filteredEvents = getEventsForSelection(events, selection);
+  const filteredEvents = getEventsForSelection(events, selection, eventTypes);
   
   const categoryMap: {[category: string]: {count: number; color?: string}} = {};
   
@@ -1040,7 +1150,7 @@ const GraphScreen = () => {
     let filteredEvents = events;
     if (dataSelection) {
       // New mode - filter events matching the data selection
-      filteredEvents = getEventsForSelection(events, dataSelection);
+      filteredEvents = getEventsForSelection(events, dataSelection, eventTypesArray);
     } else if (selectedGraph.visibleEventTypeIds && selectedGraph.visibleEventTypeIds.length > 0) {
       // Legacy mode - filter by visible event types
       filteredEvents = events.filter(e => selectedGraph.visibleEventTypeIds!.includes(e.typeId));
