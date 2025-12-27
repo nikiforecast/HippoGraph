@@ -181,24 +181,32 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
             >
               <View style={styles.matrixContainer}>
                 {/* Data rows */}
-                {categories1.map((cat1, rowIndex) => (
-                  <View key={rowIndex} style={styles.matrixRow}>
-                    <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
-                      <Text style={styles.matrixHeaderText} numberOfLines={2}>
-                        {cat1}
-                      </Text>
-                    </View>
+                {categories1.map((cat1, rowIndex) => {
+                  const isLastRow = rowIndex === categories1.length - 1;
+                  return (
+                    <View key={rowIndex} style={styles.matrixRow}>
+                      <View style={[
+                        styles.matrixCell, 
+                        {width: cellSize, height: cellSize},
+                        isLastRow && styles.matrixCellLastRow
+                      ]}>
+                        <Text style={styles.matrixHeaderText} numberOfLines={2}>
+                          {cat1}
+                        </Text>
+                      </View>
                     {categories2.map((cat2, colIndex) => {
                       const count = dataMap[`${cat1}|||${cat2}`] || 0;
                       const intensity = count / maxCount;
                       const backgroundColor = `rgba(99, 102, 241, ${intensity})`;
+                      const isLastColumn = colIndex === categories2.length - 1;
                       
                       return (
                         <View 
                           key={colIndex} 
                           style={[
                             styles.matrixCell, 
-                            {width: cellSize, height: cellSize, backgroundColor}
+                            {width: cellSize, height: cellSize, backgroundColor},
+                            isLastColumn && styles.matrixCellLastColumn
                           ]}
                         >
                           {count > 0 && (
@@ -212,14 +220,24 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
                 
                 {/* Footer row with x-axis categories */}
                 <View style={styles.matrixRow}>
-                  <View style={[styles.matrixCell, {width: cellSize, height: cellSize}]} />
-                  {categories2.map((cat2, index) => (
-                    <View key={index} style={[styles.matrixCell, {width: cellSize, height: cellSize}]}>
-                      <Text style={styles.matrixHeaderText} numberOfLines={2}>
-                        {cat2}
-                      </Text>
-                    </View>
-                  ))}
+                  <View style={[styles.matrixCell, styles.matrixCellLastRow, {width: cellSize, height: cellSize}]} />
+                  {categories2.map((cat2, index) => {
+                    const isLastColumn = index === categories2.length - 1;
+                    return (
+                      <View 
+                        key={index} 
+                        style={[
+                          styles.matrixCell, 
+                          styles.matrixCellLastRow,
+                          {width: cellSize, height: cellSize},
+                          isLastColumn && styles.matrixCellLastColumn
+                        ]}>
+                        <Text style={styles.matrixHeaderText} numberOfLines={2}>
+                          {cat2}
+                        </Text>
+                      </View>
+                    );
+                  })}
                 </View>
               </View>
             </ScrollView>
@@ -269,11 +287,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   matrixCell: {
-    borderWidth: 1,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderBottomWidth: 0,
+    borderRightWidth: 0,
     borderColor: theme.colors.border,
     justifyContent: 'center',
     alignItems: 'center',
     padding: theme.spacing.xs,
+  },
+  matrixCellLastColumn: {
+    borderRightWidth: 1,
+  },
+  matrixCellLastRow: {
+    borderBottomWidth: 1,
   },
   matrixHeaderText: {
     fontSize: 10,
