@@ -143,14 +143,16 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
     dataMap[`${d.category1}|||${d.category2}`] = d.count;
   });
 
-  // Calculate dimensions to fit in card
+  // Calculate dimensions to fit in card - making it slightly wider
   const wrapperPadding = theme.spacing.md * 2; // Left and right padding from wrapper
   const cardMargin = theme.spacing.md * 2; // Left and right margins from card
   const cardPadding = theme.spacing.md * 2; // Left and right padding from card
   const yAxisTitleWidth = 30; // Width for y-axis title
-  const availableWidth = screenWidth - wrapperPadding - cardMargin - cardPadding - yAxisTitleWidth;
+  const spacingBuffer = theme.spacing.xs; // Small spacing buffer
+  const availableWidth = screenWidth - wrapperPadding - cardMargin - cardPadding - yAxisTitleWidth - spacingBuffer;
   
-  const cellSize = Math.min(60, Math.floor(availableWidth / (categories2.length + 1)) - 2);
+  // Increased max cell size and reduced spacing for wider cells
+  const cellSize = Math.min(65, Math.floor(availableWidth / (categories2.length + 1)) - 1);
   const maxMatrixHeight = 300; // Max height for matrix to fit in card
   const xAxisTitleHeight = 30; // Height for x-axis title
   
@@ -216,7 +218,8 @@ const MatrixGraph: React.FC<MatrixGraphProps> = ({
                       );
                     })}
                   </View>
-                ))}
+                  );
+                })}
                 
                 {/* Footer row with x-axis categories */}
                 <View style={styles.matrixRow}>
