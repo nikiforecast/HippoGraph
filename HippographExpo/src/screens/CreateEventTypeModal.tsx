@@ -17,6 +17,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {GestureHandlerRootView, LongPressGestureHandler, PanGestureHandler} from 'react-native-gesture-handler';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import {BottomModal, Text, Button, Card, theme} from '../design-system';
+import type {BottomModalRef} from '../design-system';
 import StorageService from '../services/StorageService';
 import {EventType, ValueType, UnitType, SpecificUnit, ValueConfig, RatingSubType, CustomValueConfig, CustomValueOption, CustomValueSelectionType} from '../types';
 
@@ -1325,33 +1326,6 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 />
               </View>
 
-              {/* Required Toggle */}
-              <View style={styles.customValueSection}>
-                <TouchableOpacity
-                  style={styles.toggleRow}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setIsRequired(!isRequired);
-                  }}
-                  activeOpacity={0.7}>
-                  <View style={styles.toggleRowLeft}>
-                    <Text variant="label" style={styles.toggleLabel}>
-                      Required
-                    </Text>
-                   
-                  </View>
-                  <View style={[
-                    styles.toggle,
-                    isRequired && styles.toggleActive
-                  ]}>
-                    <View style={[
-                      styles.toggleThumb,
-                      isRequired && styles.toggleThumbActive
-                    ]} />
-                  </View>
-                </TouchableOpacity>
-              </View>
-
               {/* Selection Type */}
               <View style={styles.customValueSection}>
                 <Text variant="label" style={styles.inputLabel}>
@@ -1729,6 +1703,35 @@ const CreateEventTypeModal: React.FC<CreateEventTypeModalProps> = ({
                 />
               </View>
               )}
+
+              {/* Required Toggle */}
+              <View style={styles.customValueSection}>
+                <TouchableOpacity
+                  style={styles.toggleRow}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setIsRequired(!isRequired);
+                  }}
+                  activeOpacity={0.7}>
+                  <View style={styles.toggleRowLeft}>
+                    <Text variant="label" style={styles.toggleLabel}>
+                      Required
+                    </Text>
+                    <Text variant="body" color="textSecondary" style={styles.toggleDescription}>
+                      This value must be provided when recording an event
+                    </Text>
+                  </View>
+                  <View style={[
+                    styles.toggle,
+                    isRequired && styles.toggleActive
+                  ]}>
+                    <View style={[
+                      styles.toggleThumb,
+                      isRequired && styles.toggleThumbActive
+                    ]} />
+                  </View>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : null}
         </View>
