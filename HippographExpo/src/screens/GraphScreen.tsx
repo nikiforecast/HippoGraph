@@ -1221,6 +1221,7 @@ const GraphScreen = () => {
       case '90days':
         return '90 days';
       case 'all':
+        return 'All time';
       default:
         return '7 days';
     }
@@ -1255,6 +1256,7 @@ const GraphScreen = () => {
       case '90days':
         return '90 days';
       case 'all':
+        return 'All time';
       default:
         return '7 days';
     }
@@ -2184,12 +2186,22 @@ const GraphScreen = () => {
               <TouchableOpacity
                 style={[
                   styles.presetOption,
-                  {borderBottomWidth: 0},
                   selectedGraph.dateRangePreset === '90days' && styles.presetOptionActive
                 ]}
                 onPress={() => handlePresetChange('90days')}>
                 <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === '90days' && styles.presetOptionTextActive]}>
                   90 days
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.presetOption,
+                  {borderBottomWidth: 0},
+                  selectedGraph.dateRangePreset === 'all' && styles.presetOptionActive
+                ]}
+                onPress={() => handlePresetChange('all')}>
+                <Text style={[styles.presetOptionText, selectedGraph.dateRangePreset === 'all' && styles.presetOptionTextActive]}>
+                  All time
                 </Text>
               </TouchableOpacity>
             </View>
