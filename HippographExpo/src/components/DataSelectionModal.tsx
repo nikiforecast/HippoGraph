@@ -1009,7 +1009,9 @@ const styles = StyleSheet.create({
   },
   filterItem: {
     backgroundColor: theme.colors.surface,
-    borderRadius: theme.borderRadius.md,
+    borderRadius: theme.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     padding: theme.spacing.md,
   },
   filterEdit: {
