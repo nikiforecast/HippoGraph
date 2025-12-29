@@ -161,23 +161,133 @@ const extractCategoricalValue = (event: Event, selection: DataSelection, eventTy
   return [];
 };
 
-const getEventsForSelection = (events: Event[], selection: DataSelection): Event[] => {
-  if (!selection.valueConfigId) {
-    // Parent event type - filter by event type
-    return events.filter(e => e.typeId === selection.eventTypeId);
+// Helper function to evaluate a filter condition against an event
+const evaluateFilterCondition = (
+  event: Event,
+  filter: {valueConfigId: string; operator: string; value: string | number | string[]},
+  eventTypes: EventType[]
+): boolean => {
+  const eventType = eventTypes.find(t => t.id === event.typeId);
+  if (!eventType) return false;
+  
+  // Handle special configs
+  let eventValue: string | number | string[] | null = null;
+  
+  if (filter.valueConfigId === DAY_OF_WEEK_CONFIG_ID) {
+    eventValue = getDayOfWeek(event.timestamp);
+  } else if (filter.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
+    eventValue = getTimeOfDay(event.timestamp);
+  } else {
+    // Get value from event.values
+    if (event.values && event.values[filter.valueConfigId] !== undefined) {
+      const rawValue = event.values[filter.valueConfigId];
+      
+      // Convert to appropriate type
+      if (Array.isArray(rawValue)) {
+        eventValue = rawValue;
+      } else if (typeof rawValue === 'number') {
+        // For numeric comparisons, keep as number
+        const valueConfig = eventType.valueConfigs?.find(c => c.id === filter.valueConfigId);
+        if (valueConfig && valueConfig.unitType) {
+          // Convert to display unit for comparison
+          eventValue = convertToDisplayUnit(rawValue, valueConfig.unitType, valueConfig.specificUnit);
+        } else {
+          // For ratings stored as numbers, convert to string for categorical comparison
+          eventValue = rawValue.toString();
+        }
+      } else {
+        eventValue = rawValue;
+      }
+    }
   }
   
-  // Special configs are always available (derived from timestamp)
-  if (selection.valueConfigId === DAY_OF_WEEK_CONFIG_ID || selection.valueConfigId === TIME_OF_DAY_CONFIG_ID) {
-    return events.filter(e => e.typeId === selection.eventTypeId);
+  if (eventValue === null || eventValue === undefined) return false;
+  
+  // Evaluate operator
+  switch (filter.operator) {
+    case 'equals':
+      if (Array.isArray(eventValue)) {
+        return eventValue.includes(filter.value as string);
+      }
+      return String(eventValue) === String(filter.value);
+    
+    case 'not_equals':
+      if (Array.isArray(eventValue)) {
+        return !eventValue.includes(filter.value as string);
+      }
+      return String(eventValue) !== String(filter.value);
+    
+    case 'greater_than':
+      const numVal = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal) && !isNaN(filterNum) && numVal > filterNum;
+    
+    case 'less_than':
+      const numVal2 = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum2 = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal2) && !isNaN(filterNum2) && numVal2 < filterNum2;
+    
+    case 'greater_than_or_equal':
+      const numVal3 = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum3 = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal3) && !isNaN(filterNum3) && numVal3 >= filterNum3;
+    
+    case 'less_than_or_equal':
+      const numVal4 = typeof eventValue === 'number' ? eventValue : parseFloat(String(eventValue));
+      const filterNum4 = typeof filter.value === 'number' ? filter.value : parseFloat(String(filter.value));
+      return !isNaN(numVal4) && !isNaN(filterNum4) && numVal4 <= filterNum4;
+    
+    case 'in':
+      if (!Array.isArray(filter.value)) return false;
+      const filterValueArray = filter.value as string[];
+      if (Array.isArray(eventValue)) {
+        return eventValue.some(v => filterValueArray.includes(v));
+      }
+      return filterValueArray.includes(String(eventValue));
+    
+    case 'not_in':
+      if (!Array.isArray(filter.value)) return false;
+      const filterValueArray2 = filter.value as string[];
+      if (Array.isArray(eventValue)) {
+        return !eventValue.some(v => filterValueArray2.includes(v));
+      }
+      return !filterValueArray2.includes(String(eventValue));
+    
+    default:
+      return true;
+  }
+};
+
+const getEventsForSelection = (events: Event[], selection: DataSelection, eventTypes: EventType[] = []): Event[] => {
+  let filtered = events;
+  
+  // First filter by event type
+  if (selection.eventTypeId) {
+    filtered = filtered.filter(e => e.typeId === selection.eventTypeId);
   }
   
-  // Value config - filter by event type and check if value exists
-  return events.filter(e => {
-    if (e.typeId !== selection.eventTypeId) return false;
-    if (!e.values) return false;
-    return e.values[selection.valueConfigId!] !== undefined;
-  });
+  // Then filter by value config existence
+  if (selection.valueConfigId) {
+    // Special configs are always available (derived from timestamp)
+    if (selection.valueConfigId !== DAY_OF_WEEK_CONFIG_ID && selection.valueConfigId !== TIME_OF_DAY_CONFIG_ID) {
+      filtered = filtered.filter(e => {
+        if (!e.values) return false;
+        return e.values[selection.valueConfigId!] !== undefined;
+      });
+    }
+  }
+  
+  // Apply filter conditions if any
+  if (selection.filters && selection.filters.length > 0 && eventTypes.length > 0) {
+    filtered = filtered.filter(event => {
+      // All filter conditions must pass (AND logic)
+      return selection.filters!.every(filter => 
+        evaluateFilterCondition(event, filter, eventTypes)
+      );
+    });
+  }
+  
+  return filtered;
 };
 
 // Data processing functions for different chart types
@@ -189,8 +299,16 @@ const processScatterData = (
 ): ScatterDataPoint[] => {
   const scatterPoints: ScatterDataPoint[] = [];
   
-  // Find events that have both values
-  events.forEach(event => {
+  // Filter events for each selection (applies filters)
+  const filteredEvents1 = getEventsForSelection(events, selection1, eventTypes);
+  const filteredEvents2 = getEventsForSelection(events, selection2, eventTypes);
+  
+  // Find events that appear in both filtered sets and have both values
+  const eventsWithBothValues = filteredEvents1.filter(e1 => 
+    filteredEvents2.some(e2 => e1.id === e2.id)
+  );
+  
+  eventsWithBothValues.forEach(event => {
     const xValue = extractNumericValue(event, selection1, eventTypes);
     const yValue = extractNumericValue(event, selection2, eventTypes);
     
@@ -251,18 +369,14 @@ const processBarChartData = (
   // Get all possible categories
   const allPossibleCategories = getAllPossibleCategories(categoricalSelection, eventTypes);
   
-  // Filter events to only those matching numeric or categorical selections
-  const relevantEvents = events.filter(event => {
-    // Check if event matches numeric selection
-    const matchesNumeric = numericSelection.eventTypeId === event.typeId && 
-      extractNumericValue(event, numericSelection, eventTypes) !== null;
-    
-    // Check if event matches categorical selection  
-    const matchesCategorical = categoricalSelection.eventTypeId === event.typeId &&
-      extractCategoricalValue(event, categoricalSelection, eventTypes).length > 0;
-    
-    return matchesNumeric || matchesCategorical;
-  });
+  // Filter events for each selection (applies filters)
+  const filteredNumericEvents = getEventsForSelection(events, numericSelection, eventTypes);
+  const filteredCategoricalEvents = getEventsForSelection(events, categoricalSelection, eventTypes);
+  
+  // Combine events from both selections (union) - getEventsForSelection already filtered them
+  const relevantEvents = [...filteredNumericEvents, ...filteredCategoricalEvents].filter((event, index, self) =>
+    index === self.findIndex(e => e.id === event.id)
+  );
   
   // Group events by day (timestamp normalized to start of day)
   const eventsByDay: {[dayKey: string]: Event[]} = {};
@@ -414,8 +528,8 @@ const processMatrixData = (
   const allCategories2 = getAllPossibleCategories(selection2, eventTypes);
   
   // Filter events for each selection
-  const events1 = getEventsForSelection(events, selection1);
-  const events2 = getEventsForSelection(events, selection2);
+  const events1 = getEventsForSelection(events, selection1, eventTypes);
+  const events2 = getEventsForSelection(events, selection2, eventTypes);
   
   // Group events by day (timestamp normalized to start of day)
   const events1ByDay: {[dayKey: string]: Event[]} = {};
@@ -497,7 +611,7 @@ const processEventSummaryBarChartData = (
   eventTypes: EventType[]
 ): BarChartDataPoint[] => {
   // Filter events to only include those matching the selection
-  const filteredEvents = getEventsForSelection(events, selection);
+  const filteredEvents = getEventsForSelection(events, selection, eventTypes);
   
   // Get all possible categories
   const allPossibleCategories = getAllPossibleCategories(selection, eventTypes);
@@ -601,7 +715,7 @@ const processSummaryData = (
   eventTypes: EventType[]
 ): SummaryDataPoint[] => {
   // Filter events to only include those matching the selection
-  const filteredEvents = getEventsForSelection(events, selection);
+  const filteredEvents = getEventsForSelection(events, selection, eventTypes);
   
   const categoryMap: {[category: string]: {count: number; color?: string}} = {};
   
@@ -718,14 +832,38 @@ const GraphScreen = () => {
     loadEventTypes();
   }, []);
 
+  // Track previous filter values to detect changes
+  const prevFiltersRef = useRef<{selection1?: string; selection2?: string}>({});
+  
   useEffect(() => {
     if (selectedGraph) {
+      // Check if filters have changed by comparing stringified versions
+      const currentFilters1 = selectedGraph?.dataSelection1?.filters ? JSON.stringify(selectedGraph.dataSelection1.filters) : '';
+      const currentFilters2 = selectedGraph?.dataSelection2?.filters ? JSON.stringify(selectedGraph.dataSelection2.filters) : '';
+      const prevFilters1 = prevFiltersRef.current.selection1 || '';
+      const prevFilters2 = prevFiltersRef.current.selection2 || '';
+      
+      // Update ref
+      prevFiltersRef.current = {
+        selection1: currentFilters1,
+        selection2: currentFilters2,
+      };
+      
+      // Reload data if filters changed or graph changed
       loadData();
     } else {
       // Don't clear data when no graph is selected - keep it for when user returns
       // This prevents the line graph from disappearing when switching views
     }
-  }, [selectedGraph, selectedGraph?.dateRangePreset, selectedGraph?.visibleEventTypeIds, selectedGraph?.selectedUnitValue, dateOffsets]);
+  }, [
+    selectedGraph, 
+    selectedGraph?.dateRangePreset, 
+    selectedGraph?.visibleEventTypeIds, 
+    selectedGraph?.selectedUnitValue, 
+    selectedGraph?.dataSelection1,
+    selectedGraph?.dataSelection2,
+    dateOffsets
+  ]);
 
   useEffect(() => {
     // Auto-expand event type when filter modal opens if one is selected
@@ -865,8 +1003,9 @@ const GraphScreen = () => {
     saveGraph(updated);
   };
 
-  const loadData = async () => {
-    if (!selectedGraph) return;
+  const loadData = async (graphOverride?: Graph) => {
+    const graphToUse = graphOverride || selectedGraph;
+    if (!graphToUse) return;
     
     try {
       const allEvents = await StorageService.getEvents();
@@ -876,14 +1015,14 @@ const GraphScreen = () => {
       setTotalEvents(allEvents.length);
 
       // Get date range based on selection
-      const days = getDaysForDateRange();
+      const days = graphOverride ? getDaysForDateRangeForGraph(graphOverride) : getDaysForDateRange();
       
       // Filter events by date range
       const startDate = days.length > 0 ? days[0].getTime() : 0;
       const endDate = days.length > 0 ? days[days.length - 1].getTime() + 24 * 60 * 60 * 1000 : Date.now();
       const events = allEvents.filter(e => e.timestamp >= startDate && e.timestamp < endDate);
 
-      const {dataSelection1, dataSelection2} = selectedGraph;
+      const {dataSelection1, dataSelection2} = graphToUse;
 
       // Determine chart type and process data
       if (dataSelection1 && dataSelection2) {
@@ -893,7 +1032,7 @@ const GraphScreen = () => {
           const scatter = processScatterData(events, dataSelection1, dataSelection2, types);
           setScatterData(scatter);
           setChartType('scatter');
-          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+          dataCacheRef.current[graphToUse.id] = []; // Clear legacy cache
         } else if (
           (dataSelection1.dataType === 'numeric' && dataSelection2.dataType === 'categorical') ||
           (dataSelection1.dataType === 'categorical' && dataSelection2.dataType === 'numeric')
@@ -904,13 +1043,13 @@ const GraphScreen = () => {
           const bars = processBarChartData(events, numericSel, categoricalSel, types);
           setBarChartData(bars);
           setChartType('bar');
-          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+          dataCacheRef.current[graphToUse.id] = []; // Clear legacy cache
         } else {
           // Matrix chart (2 categorical)
           const matrix = processMatrixData(events, dataSelection1, dataSelection2, types);
           setMatrixData(matrix);
           setChartType('matrix');
-          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+          dataCacheRef.current[graphToUse.id] = []; // Clear legacy cache
         }
       } else if (dataSelection1) {
         // Single selection
@@ -919,19 +1058,19 @@ const GraphScreen = () => {
           const processedData = processEventsData(events, days, dataSelection1, types);
           setData(processedData);
           setChartType('line');
-          dataCacheRef.current[selectedGraph.id] = processedData;
+          dataCacheRef.current[graphToUse.id] = processedData;
         } else {
           // Event summary - show as bar chart with counts
           const barData = processEventSummaryBarChartData(events, dataSelection1, types);
           setBarChartData(barData);
           setChartType('bar');
-          dataCacheRef.current[selectedGraph.id] = []; // Clear legacy cache
+          dataCacheRef.current[graphToUse.id] = []; // Clear legacy cache
         }
       } else {
         // No data selections - show empty state instead of falling back to legacy mode
         setChartType(null);
         setData([]);
-        dataCacheRef.current[selectedGraph.id] = [];
+        dataCacheRef.current[graphToUse.id] = [];
       }
     } catch (error) {
       console.error('Error loading graph data:', error);
@@ -1040,7 +1179,7 @@ const GraphScreen = () => {
     let filteredEvents = events;
     if (dataSelection) {
       // New mode - filter events matching the data selection
-      filteredEvents = getEventsForSelection(events, dataSelection);
+      filteredEvents = getEventsForSelection(events, dataSelection, eventTypesArray);
     } else if (selectedGraph.visibleEventTypeIds && selectedGraph.visibleEventTypeIds.length > 0) {
       // Legacy mode - filter by visible event types
       filteredEvents = events.filter(e => selectedGraph.visibleEventTypeIds!.includes(e.typeId));
@@ -1076,12 +1215,11 @@ const GraphScreen = () => {
       });
 
       // Calculate unit value for this day if selected
-      // Note: Unit values are calculated from ALL events, not just visible ones
-      // This allows the line graph to work independently of event type visibility
+      // Use filteredEvents to ensure advanced filters are applied
       let unitValue: number | undefined;
       if (unitValueEventTypeId && unitValueConfigId) {
-        // Filter ALL events for this day (not just visible ones)
-        const allDayEvents = events.filter(
+        // Filter events for this day from the already-filtered events (which includes advanced filters)
+        const allDayEvents = filteredEvents.filter(
           e => e.timestamp >= dayStart && e.timestamp < dayEnd,
         );
         
@@ -1240,11 +1378,58 @@ const GraphScreen = () => {
     if (!selectedGraph) return;
     // Generate new name based on selections
     const newName = generateGraphName(selection1, selection2, eventTypes);
+    const updatedGraph = {
+      ...selectedGraph,
+      dataSelection1: selection1,
+      dataSelection2: selection2,
+      name: newName,
+      updatedAt: Date.now(),
+    };
     updateGraph({
       dataSelection1: selection1,
       dataSelection2: selection2,
       name: newName,
     });
+    // Explicitly reload data with updated graph to ensure filters are applied immediately
+    // Don't wait for state update - use the updated graph directly
+    setTimeout(() => {
+      // Reload with the updated graph data
+      loadData(updatedGraph);
+    }, 50);
+  };
+  
+  const getDaysForDateRangeForGraph = (graph: Graph): Date[] => {
+    if (!graph) return [];
+    
+    const days: Date[] = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let numDays: number;
+    switch (graph.dateRangePreset) {
+      case '7days':
+        numDays = 7;
+        break;
+      case '30days':
+        numDays = 30;
+        break;
+      case '90days':
+        numDays = 90;
+        break;
+      case 'all':
+        // For "all time", get all events and find the earliest date
+        return []; // Will be handled by filtering all events
+      default:
+        numDays = 30;
+    }
+
+    for (let i = 0; i < numDays; i++) {
+      const date = new Date(today);
+      date.setDate(date.getDate() - i);
+      days.unshift(date);
+    }
+
+    return days;
   };
 
   const getPresetLabelForGraph = (g: Graph): string => {
@@ -2217,7 +2402,13 @@ const GraphScreen = () => {
           events={events}
           dataSelection1={selectedGraph.dataSelection1}
           dataSelection2={selectedGraph.dataSelection2}
-          onClose={() => setShowDataSelectionModal(false)}
+          onClose={() => {
+            setShowDataSelectionModal(false);
+            // Explicitly reload data when modal closes to ensure filters are applied
+            setTimeout(() => {
+              loadData();
+            }, 100);
+          }}
           onSelectionsChange={handleDataSelectionsChange}
         />
       )}

@@ -91,6 +91,14 @@ export interface CorrelationData {
 
 export type DateRangePreset = '7days' | '30days' | '90days' | 'all' | 'custom';
 
+export type FilterOperator = 'equals' | 'not_equals' | 'greater_than' | 'less_than' | 'greater_than_or_equal' | 'less_than_or_equal' | 'in' | 'not_in';
+
+export interface FilterCondition {
+  valueConfigId: string; // The value config to filter on
+  operator: FilterOperator;
+  value: string | number | string[]; // The value(s) to compare against
+}
+
 export interface DataSelection {
   // Either eventTypeId (for parent selection) or both (for value config)
   eventTypeId?: string;
@@ -98,6 +106,8 @@ export interface DataSelection {
   // Metadata for display
   label: string; // e.g., "Run", "Sleep Rating", "Mood"
   dataType: 'numeric' | 'categorical';
+  // Advanced filtering
+  filters?: FilterCondition[]; // Conditions to filter events
 }
 
 export interface Graph {

@@ -1189,7 +1189,7 @@ const styles = StyleSheet.create({
   },
   eventsSection: {
     flex: 1,
-    paddingHorizontal: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
   },
   eventsSectionCalendar: {
     flex: 1,
