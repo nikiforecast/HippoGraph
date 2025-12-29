@@ -33,6 +33,8 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
   const [expandedEventTypeId, setExpandedEventTypeId] = useState<string | null>(null);
   const [showingFiltersFor, setShowingFiltersFor] = useState<'selection1' | 'selection2' | null>(null);
   const [editingFilter, setEditingFilter] = useState<number | null>(null);
+  const [showValueConfigPicker, setShowValueConfigPicker] = useState<number | null>(null);
+  const [showOperatorPicker, setShowOperatorPicker] = useState<number | null>(null);
 
   // Filter event types to only show those that have events logged
   const filteredEventTypes = useMemo(() => {
@@ -434,6 +436,7 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
 
           {showingFiltersFor ? (
             // Filters view
+            <>
             <GestureHandlerRootView style={styles.content}>
               <ScrollView style={styles.content}>
                 <View style={styles.filtersSection}>
@@ -470,20 +473,7 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                                     <Text variant="label" style={styles.filterLabel}>If</Text>
                                     <TouchableOpacity
                                       style={styles.valueConfigButton}
-                                      onPress={() => {
-                                        const currentIndex = availableConfigs.findIndex(c => c.id === filter.valueConfigId);
-                                        const nextIndex = (currentIndex + 1) % availableConfigs.length;
-                                        const nextConfig = availableConfigs[nextIndex];
-                                        
-                                        const defaultOperator = nextConfig.dataType === 'numeric' ? 'equals' : 'equals';
-                                        const defaultValue = nextConfig.dataType === 'numeric' ? 0 : '';
-                                        
-                                        handleUpdateFilter(index, {
-                                          valueConfigId: nextConfig.id,
-                                          operator: defaultOperator,
-                                          value: defaultValue,
-                                        });
-                                      }}>
+                                      onPress={() => setShowValueConfigPicker(index)}>
                                       <Text variant="body" style={styles.filterField}>
                                         {selectedConfigInfo?.label || 'Value'}
                                       </Text>
@@ -491,12 +481,7 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                                     </TouchableOpacity>
                                     <TouchableOpacity
                                       style={styles.operatorButton}
-                                      onPress={() => {
-                                        const operators = getAvailableOperators(filterDataType);
-                                        const currentIndex = operators.indexOf(filter.operator);
-                                        const nextIndex = (currentIndex + 1) % operators.length;
-                                        handleUpdateFilter(index, { operator: operators[nextIndex] });
-                                      }}>
+                                      onPress={() => setShowOperatorPicker(index)}>
                                       <Text variant="body">{getOperatorLabel(filter.operator)}</Text>
                                       <Ionicons name="chevron-down" size={16} color={theme.colors.text} />
                                     </TouchableOpacity>
@@ -613,6 +598,129 @@ const DataSelectionModal: React.FC<DataSelectionModalProps> = ({
                 </View>
               </ScrollView>
             </GestureHandlerRootView>
+
+            {/* Value Config Picker Modal */}
+          {showValueConfigPicker !== null && (() => {
+            const filterIndex = showValueConfigPicker;
+            const currentSelection = showingFiltersFor === 'selection1' ? dataSelection1 : dataSelection2;
+            const filter = currentSelection?.filters?.[filterIndex];
+            const availableConfigs = currentSelection ? getFilterableValueConfigs(currentSelection.eventTypeId!) : [];
+            
+            return (
+              <Modal
+                transparent
+                visible={showValueConfigPicker !== null}
+                animationType="slide"
+                onRequestClose={() => setShowValueConfigPicker(null)}>
+                <View style={styles.pickerModalOverlay}>
+                  <TouchableOpacity
+                    style={styles.pickerModalBackdrop}
+                    activeOpacity={1}
+                    onPress={() => setShowValueConfigPicker(null)}
+                  />
+                  <View style={styles.pickerModalContainer}>
+                    <View style={styles.pickerModalHeader}>
+                      <Text variant="subheading">Select value</Text>
+                      <TouchableOpacity onPress={() => setShowValueConfigPicker(null)}>
+                        <Text style={styles.close}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView style={styles.pickerModalList}>
+                      {availableConfigs.map(config => {
+                        const isSelected = filter?.valueConfigId === config.id;
+                        return (
+                          <TouchableOpacity
+                            key={config.id}
+                            style={[
+                              styles.pickerModalItem,
+                              isSelected && styles.pickerModalItemSelected,
+                            ]}
+                            onPress={() => {
+                              const defaultOperator = config.dataType === 'numeric' ? 'equals' : 'equals';
+                              const defaultValue = config.dataType === 'numeric' ? 0 : '';
+                              handleUpdateFilter(filterIndex, {
+                                valueConfigId: config.id,
+                                operator: defaultOperator,
+                                value: defaultValue,
+                              });
+                              setShowValueConfigPicker(null);
+                            }}>
+                            <Text variant="body" style={isSelected ? styles.pickerModalItemTextSelected : undefined}>
+                              {config.label}
+                            </Text>
+                            {isSelected && (
+                              <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                </View>
+              </Modal>
+            );
+          })()}
+
+          {/* Operator Picker Modal */}
+          {showOperatorPicker !== null && (() => {
+            const filterIndex = showOperatorPicker;
+            const currentSelection = showingFiltersFor === 'selection1' ? dataSelection1 : dataSelection2;
+            const filter = currentSelection?.filters?.[filterIndex];
+            const selectedConfigInfo = currentSelection && filter
+              ? getFilterableValueConfigs(currentSelection.eventTypeId!).find(c => c.id === filter.valueConfigId)
+              : null;
+            const filterDataType = selectedConfigInfo?.dataType || 'categorical';
+            const operators = getAvailableOperators(filterDataType);
+            
+            return (
+              <Modal
+                transparent
+                visible={showOperatorPicker !== null}
+                animationType="slide"
+                onRequestClose={() => setShowOperatorPicker(null)}>
+                <View style={styles.pickerModalOverlay}>
+                  <TouchableOpacity
+                    style={styles.pickerModalBackdrop}
+                    activeOpacity={1}
+                    onPress={() => setShowOperatorPicker(null)}
+                  />
+                  <View style={styles.pickerModalContainer}>
+                    <View style={styles.pickerModalHeader}>
+                      <Text variant="subheading">Select operator</Text>
+                      <TouchableOpacity onPress={() => setShowOperatorPicker(null)}>
+                        <Text style={styles.close}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView style={styles.pickerModalList}>
+                      {operators.map(operator => {
+                        const isSelected = filter?.operator === operator;
+                        return (
+                          <TouchableOpacity
+                            key={operator}
+                            style={[
+                              styles.pickerModalItem,
+                              isSelected && styles.pickerModalItemSelected,
+                            ]}
+                            onPress={() => {
+                              handleUpdateFilter(filterIndex, { operator });
+                              setShowOperatorPicker(null);
+                            }}>
+                            <Text variant="body" style={isSelected ? styles.pickerModalItemTextSelected : undefined}>
+                              {getOperatorLabel(operator)}
+                            </Text>
+                            {isSelected && (
+                              <Ionicons name="checkmark" size={20} color={theme.colors.primary} />
+                            )}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                </View>
+              </Modal>
+            );
+          })()}
+            </>
           ) : (
             // Data selection view
             <>
@@ -1115,6 +1223,51 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
     fontSize: theme.typography.fontSize.md,
+  },
+  pickerModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  pickerModalBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  pickerModalContainer: {
+    backgroundColor: theme.colors.surfaceElevated,
+    borderTopLeftRadius: theme.borderRadius.xl,
+    borderTopRightRadius: theme.borderRadius.xl,
+    maxHeight: '80%',
+  },
+  pickerModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: theme.spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  pickerModalList: {
+    maxHeight: 400,
+  },
+  pickerModalItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+  },
+  pickerModalItemSelected: {
+    backgroundColor: theme.colors.surface,
+  },
+  pickerModalItemTextSelected: {
+    color: theme.colors.primary,
+    fontWeight: theme.typography.fontWeight.semibold,
   },
 });
 
