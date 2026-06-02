@@ -31,7 +31,14 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
+
+# Cursor IDE
+.cursor/
+
+# test output
+test-results/
 
 # typescript
 *.tsbuildinfo
