@@ -2,56 +2,57 @@
 
 A cross-platform mobile app for tracking events and visualizing their frequency and correlations over time.
 
-**Built with Expo** - No Xcode or Android Studio setup required! 🎉
+Built with Expo.
 
-## Current Status
-
-✅ **Minimal app working** - Clean build with basic "Hello and welcome to Hippograph" screen
-
-## Features (To Be Implemented)
+## Features
 
 - Record events with customizable buttons
-- Configure your own event types with colors
-- View frequency graphs over time
-- Analyze correlations between events
-- Control time frame (day, week, month)
+- Configure event types with colors and value inputs
+- View frequency graphs, scatter plots, and matrix views
+- Filter and analyze events over different time frames
+- Optional Strava integration for activity syncing
 - Persistent local storage
 
-## Quick Start
+## Quick start
 
 ### Prerequisites
 
 - Node.js (>=18)
-- Expo Go app on your phone (iOS or Android)
+- [Expo Go](https://expo.dev/go) on your phone (iOS or Android)
 
 ### Installation
 
 ```bash
+cd HippographExpo
 npm install
-```
-
-### Running the App
-
-```bash
 npm start
 ```
 
-Then scan the QR code with Expo Go on your phone.
+Scan the QR code with Expo Go. Make sure your phone and computer are on the same Wi‑Fi network.
 
-## Project Structure
+## Project structure
 
 ```
 src/
-  ├── App.tsx                 # Main app component
-  ├── components/             # Reusable components (to be added)
-  ├── screens/                # Screen components (to be added)
-  ├── services/               # Business logic (to be added)
-  └── types/                  # TypeScript definitions (to be added)
+  ├── App.tsx
+  ├── components/
+  ├── design-system/
+  ├── navigation/
+  ├── screens/
+  ├── services/
+  └── types/
 ```
 
-## Development
+## Strava integration
 
-This is a work in progress. We're building features incrementally to ensure a stable foundation.
+To enable Strava syncing, create a `.env` file in `HippographExpo`:
+
+```env
+EXPO_PUBLIC_STRAVA_CLIENT_ID=your_client_id
+EXPO_PUBLIC_STRAVA_CLIENT_SECRET=your_client_secret
+```
+
+Register your app at [Strava API settings](https://www.strava.com/settings/api) and use the redirect URI `hippograph://auth`.
 
 ## License
 
