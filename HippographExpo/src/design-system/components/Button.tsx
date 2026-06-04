@@ -1,18 +1,20 @@
 import React from 'react';
 import {
-  TouchableOpacity,
+  Pressable,
   Text,
   StyleSheet,
   ActivityIndicator,
   ViewStyle,
   TextStyle,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import {theme} from '../theme';
+import {useInteractiveScale} from '../useInteractiveScale';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'dashed';
 export type ButtonSize = 'small' | 'medium' | 'large';
 
-interface ButtonProps {
+export interface ButtonProps {
   title: string;
   onPress: () => void;
   variant?: ButtonVariant;
@@ -35,6 +37,9 @@ export const Button: React.FC<ButtonProps> = ({
   style,
   textStyle,
 }) => {
+  const {animatedStyle, onHoverIn, onHoverOut, onPressIn, onPressOut} =
+    useInteractiveScale();
+
   const buttonStyles = [
     styles.base,
     styles[variant],
@@ -52,20 +57,29 @@ export const Button: React.FC<ButtonProps> = ({
   ];
 
   return (
-    <TouchableOpacity
-      style={buttonStyles}
+    <Pressable
       onPress={onPress}
       disabled={disabled || loading}
-      activeOpacity={0.7}>
-      {loading ? (
-        <ActivityIndicator
-          color={(variant === 'primary' || variant === 'secondary') ? '#FFFFFF' : theme.colors.primary}
-          size="small"
-        />
-      ) : (
-        <Text style={textStyles}>{title}</Text>
-      )}
-    </TouchableOpacity>
+      onHoverIn={disabled || loading ? undefined : onHoverIn}
+      onHoverOut={disabled || loading ? undefined : onHoverOut}
+      onPressIn={disabled || loading ? undefined : onPressIn}
+      onPressOut={disabled || loading ? undefined : onPressOut}
+      style={fullWidth ? styles.pressableFullWidth : undefined}>
+      <Animated.View style={[buttonStyles, animatedStyle]}>
+        {loading ? (
+          <ActivityIndicator
+            color={
+              variant === 'primary' || variant === 'secondary'
+                ? '#FFFFFF'
+                : theme.colors.primary
+            }
+            size="small"
+          />
+        ) : (
+          <Text style={textStyles}>{title}</Text>
+        )}
+      </Animated.View>
+    </Pressable>
   );
 };
 
@@ -76,7 +90,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexDirection: 'row',
   },
-  
+  pressableFullWidth: {
+    width: '100%',
+  },
+
   // Variants
   primary: {
     backgroundColor: theme.colors.primary,
@@ -99,7 +116,7 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderRadius: theme.borderRadius.lg,
   },
-  
+
   // Sizes
   size_small: {
     paddingHorizontal: theme.spacing.md,
@@ -116,7 +133,7 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.lg,
     minHeight: 52,
   },
-  
+
   // Text styles
   text: {
     fontWeight: theme.typography.fontWeight.semibold,
@@ -136,7 +153,7 @@ const styles = StyleSheet.create({
   text_dashed: {
     color: theme.colors.primary,
   },
-  
+
   // Text sizes
   textSize_small: {
     fontSize: theme.typography.fontSize.sm,
@@ -147,7 +164,7 @@ const styles = StyleSheet.create({
   textSize_large: {
     fontSize: theme.typography.fontSize.lg,
   },
-  
+
   // States
   disabled: {
     opacity: 0.5,
@@ -156,4 +173,3 @@ const styles = StyleSheet.create({
     width: '100%',
   },
 });
-
